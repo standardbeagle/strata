@@ -8,21 +8,7 @@ namespace Strata.Dsl.Tests;
 
 public sealed class InteractiveModuleTests
 {
-    private static readonly string ModulePath =
-        Path.Combine(AppContext.BaseDirectory, "Strata.PowerShell.psd1");
-
-    private static Collection<PSObject> Run(string script)
-    {
-        using var ps = PowerShell.Create();
-        ps.AddScript($"Import-Module '{ModulePath}' -Force").Invoke();
-        ps.Commands.Clear();
-        var result = ps.AddScript(script).Invoke();
-        if (ps.HadErrors)
-        {
-            throw new InvalidOperationException(string.Join("; ", ps.Streams.Error.Select(e => e.ToString())));
-        }
-        return result;
-    }
+    private static Collection<PSObject> Run(string script) => ModuleRunner.Run(script);
 
     private static StrataElement Single(Collection<PSObject> result)
         => result.Should().ContainSingle().Subject.BaseObject.Should().BeOfType<StrataElement>().Subject;

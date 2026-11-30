@@ -13,22 +13,7 @@ namespace Strata.Dsl.Tests;
 /// </summary>
 public sealed class TemplateTests
 {
-    private static readonly string ModulePath =
-        Path.Combine(AppContext.BaseDirectory, "Strata.PowerShell.psd1");
-
-    private static Collection<PSObject> Run(string script)
-    {
-        using var ps = PowerShell.Create();
-        ps.AddScript($"Import-Module '{ModulePath}' -Force").Invoke();
-        ps.Commands.Clear();
-        var result = ps.AddScript(script).Invoke();
-        if (ps.HadErrors)
-        {
-            var errors = string.Join("; ", ps.Streams.Error.Select(e => e.ToString()));
-            throw new InvalidOperationException($"PowerShell errors: {errors}");
-        }
-        return result;
-    }
+    private static Collection<PSObject> Run(string script) => ModuleRunner.Run(script);
 
     [Fact]
     public void Reused_template_binds_each_host_independently()
