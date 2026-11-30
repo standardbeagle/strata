@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Strata.Abstractions\Strata.Abstractions.csproj" />
-    <PackageReference Include="PowerShellStandard.Library" />
+    <!-- Compile-only: the hosting PowerShell supplies System.Management.Automation at run time. Without
+         PrivateAssets the package would hand every consumer the 5.1 reference assembly as a runtime asset. -->
+    <PackageReference Include="PowerShellStandard.Library" PrivateAssets="all" />
   </ItemGroup>
 </Project>

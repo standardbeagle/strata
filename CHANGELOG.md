@@ -9,6 +9,8 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] — 2026-11-30
+
 ### Added
 
 - **PowerShell DSL & reactive live dashboards** (`Strata.Dsl` + the `Strata.PowerShell` module) —
@@ -57,6 +59,17 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 - **`ICascadeResult.TryGetComputed`** — non-throwing computed-value lookup, letting a projection
   read optional layout properties (`position`, `z-index`, insets) without requiring the host to
   have registered the layout descriptor set.
+- **Type selectors match by object-type hierarchy** (`IKindHierarchy`) — a type selector matches a
+  node whose kind derives from the named kind, not only an exact kind match.
+
+### Fixed
+
+- `StandardBeagle.Strata.Adapters.PSObject` no longer hands consumers `PowerShellStandard.Library`
+  (the 5.1 reference `System.Management.Automation`) as a runtime dependency: it is compile-only
+  (`PrivateAssets=all`); the hosting PowerShell supplies the real assembly.
+- The PowerShell-module tests run on Windows: their runspace sets execution policy Bypass, where the
+  machine policy (Restricted on the GitHub Windows runners) refused to load `Strata.PowerShell.psm1`,
+  and a failed `Import-Module` now fails the test instead of running the script without the module.
 
 ## [0.1.0-alpha.1] — first prerelease
 
@@ -109,5 +122,6 @@ through Phases 0–9 (11 packages).
   was never adopted; the selector/stylesheet parser is hand-written. Neither package is
   referenced by any project.
 
-[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.1...HEAD
+[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.2...HEAD
+[0.1.0-alpha.2]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/standardbeagle/strata/releases/tag/v0.1.0-alpha.1
