@@ -80,4 +80,9 @@ jobs:
         run: dotnet restore Strata.sln
 
       - name: Build (AOT-warnings as errors via Directory.Build.props)
-        run: dotnet build src/Strata.Abstractions/Strata.Abstractions.csproj src/Strata.Core/Strata.Core.csproj --configuration Release --no-restore /p:TreatWarningsAsErrors=true
+        # `dotnet build` takes one project per call (two = MSB1008).
+        run: |
+          set -e
+          for p in src/Strata.Abstractions/Strata.Abstractions.csproj src/Strata.Core/Strata.Core.csproj; do
+            dotnet build "$p" --configuration Release --no-restore /p:TreatWarningsAsErrors=true
+          done
