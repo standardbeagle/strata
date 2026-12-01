@@ -1,8 +1,8 @@
 namespace Strata.Core;
 
 /// <summary>
-/// Skeleton cascade engine for Phase 0. Computes per-node matched rules and winning
-/// declarations via linear scan over all rules in the stylesheet.
+/// Cascade engine. Computes per-node matched rules and winning declarations via a linear scan
+/// over all rules in the stylesheet, walking the tree iteratively (any depth is safe).
 /// </summary>
 /// <remarks>
 /// Per tech-design §2.1, a production cascade MUST maintain a subject-keyed rule index;
@@ -31,7 +31,13 @@ public sealed class Cascade : ICascade
         ArgumentNullException.ThrowIfNull(stylesheet);
 
         var byNode = new Dictionary<ITreeNode, NodeResult>();
-        ComputeRecursive(root, stylesheet, byNode);
+
+        // Sibling questions (:last-child, A + B, :nth-child) are answered from a per-parent
+        // index built once for the whole cascade instead of re-walking the parent each time.
+        using (TreeQueryScope.Begin())
+        {
+            ComputeAll(root, stylesheet, byNode);
+        }
 
         return new CascadeResult(root, byNode, _properties, stylesheet);
     }
@@ -69,15 +75,23 @@ public sealed class Cascade : ICascade
         return Compute(cr.Root, nextSheet);
     }
 
-    private static void ComputeRecursive(
-        ITreeNode node,
+    // Iterative pre-order walk: tree depth is data, and a recursive walk turns a deep tree into
+    // an uncatchable StackOverflowException that takes the whole process down.
+    private static void ComputeAll(
+        ITreeNode root,
         IStylesheet stylesheet,
         Dictionary<ITreeNode, NodeResult> byNode)
     {
-        byNode[node] = ComputeNode(node, stylesheet);
-        foreach (var child in node.Children)
+        var pending = new Stack<ITreeNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
         {
-            ComputeRecursive(child, stylesheet, byNode);
+            var node = pending.Pop();
+            byNode[node] = ComputeNode(node, stylesheet);
+            foreach (var child in node.Children)
+            {
+                pending.Push(child);
+            }
         }
     }
 
@@ -107,8 +121,11 @@ public sealed class Cascade : ICascade
                 {
                     winning[d.Property] = candidate;
                 }
-                else if (RulePrecedenceComparer.CompareForProperty(candidate, current) < 0)
+                else if (RulePrecedenceComparer.CompareForProperty(candidate, current) <= 0)
                 {
+                    // A tie means the same rule (same importance, specificity and source order):
+                    // the declaration later in the block wins (CSS Cascade 4 §6.1, order of
+                    // appearance).
                     winning[d.Property] = candidate;
                 }
             }
