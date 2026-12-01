@@ -111,7 +111,27 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
             return existing;
         }
 
-        var node = new PsObjectNode(
+        var node = CreateNode(source, parent);
+        _cache.Add(source, node);
+        return node;
+    }
+
+    internal IEnumerable<ITreeNode> EnumerateChildren(PsObjectNode node)
+    {
+        // Children are wrapped per parent and per occurrence, not through the root-level cache:
+        // the same PSObject listed twice (or under two parents) is two nodes, each with the right
+        // Parent and position. Wrappers are reused across enumerations, so identity is stable.
+        var seen = new Dictionary<global::System.Management.Automation.PSObject, int>(ReferenceEqualityComparer.Instance);
+        foreach (var child in _childAccessor(node.Source))
+        {
+            seen.TryGetValue(child, out var occurrence);
+            seen[child] = occurrence + 1;
+            yield return node.ChildWrapper(child, occurrence, () => CreateNode(child, node));
+        }
+    }
+
+    private PsObjectNode CreateNode(global::System.Management.Automation.PSObject source, PsObjectNode? parent)
+        => new(
             source,
             this,
             parent,
@@ -120,17 +140,6 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
             _id(source),
             ToReadOnlySet(_classes(source)),
             ToReadOnlySet(_pseudoStates(source)));
-        _cache.Add(source, node);
-        return node;
-    }
-
-    internal IEnumerable<ITreeNode> EnumerateChildren(PsObjectNode node)
-    {
-        foreach (var child in _childAccessor(node.Source))
-        {
-            yield return WrapInternal(child, parent: node);
-        }
-    }
 
     private static IReadOnlySet<string> ToReadOnlySet(IEnumerable<string>? source)
     {
@@ -164,11 +173,11 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
         var first = source.TypeNames.Count > 0 ? source.TypeNames[0] : null;
         if (!string.IsNullOrEmpty(first))
         {
-            var lastDot = first.LastIndexOf('.');
-            return lastDot >= 0 ? first[(lastDot + 1)..] : first;
+            return BareTypeName(first);
         }
 
-        return source.BaseObject?.GetType().Name ?? "PSObject";
+        var type = source.BaseObject?.GetType();
+        return type is null ? "PSObject" : BareTypeName(type.Name);
     }
 
     /// <summary>
@@ -185,7 +194,8 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
         var names = source.TypeNames;
         if (names is null || names.Count == 0)
         {
-            var fallback = source.BaseObject?.GetType().Name;
+            var fallbackType = source.BaseObject?.GetType();
+            var fallback = fallbackType is null ? null : BareTypeName(fallbackType.Name);
             return string.IsNullOrEmpty(fallback) ? Array.Empty<string>() : new[] { fallback };
         }
 
@@ -198,8 +208,7 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
                 continue;
             }
 
-            var lastDot = name.LastIndexOf('.');
-            var bare = lastDot >= 0 ? name[(lastDot + 1)..] : name;
+            var bare = BareTypeName(name);
             if (seen.Add(bare))
             {
                 result.Add(bare);
@@ -209,12 +218,49 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
         return result;
     }
 
-    /// <summary>Default <see cref="IdSelector"/>: reads <c>Id</c> then <c>Name</c> properties.</summary>
+    /// <summary>
+    /// A type name as a CSS element name: namespace and generic arity/arguments stripped, so
+    /// <c>System.Collections.Generic.List`1[[System.String, System.Private.CoreLib, …]]</c>
+    /// becomes <c>List</c> (cutting at the last '.' of the whole string would land inside the
+    /// generic argument's assembly name).
+    /// </summary>
+    public static string BareTypeName(string typeName)
+    {
+        ArgumentNullException.ThrowIfNull(typeName);
+        var end = typeName.IndexOfAny(['`', '[']);
+        var name = end >= 0 ? typeName[..end] : typeName;
+        var lastDot = name.LastIndexOf('.');
+        name = lastDot >= 0 ? name[(lastDot + 1)..] : name;
+
+        // A nested type: Outer+Inner → Inner.
+        var plus = name.LastIndexOf('+');
+        return plus >= 0 ? name[(plus + 1)..] : name;
+    }
+
+    /// <summary>
+    /// Default <see cref="IdSelector"/>: reads <c>Id</c> then <c>Name</c> properties. A property
+    /// getter that throws (a ScriptProperty, a disposed object) yields no id rather than failing
+    /// the whole wrap.
+    /// </summary>
     public static string? DefaultId(global::System.Management.Automation.PSObject source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var id = source.Properties["Id"]?.Value ?? source.Properties["Name"]?.Value;
-        return id?.ToString();
+        return SafeValue(source, "Id")?.ToString() ?? SafeValue(source, "Name")?.ToString();
+    }
+
+    private static object? SafeValue(global::System.Management.Automation.PSObject source, string name)
+    {
+        try
+        {
+            return source.Properties[name]?.Value;
+        }
+        catch (Exception ex) when (ex is global::System.Management.Automation.GetValueException
+            or global::System.Management.Automation.ExtendedTypeSystemException
+            or InvalidOperationException
+            or ObjectDisposedException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -242,25 +288,59 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
 
     /// <summary>
     /// Resolve classes from a named property on the PSObject. The property value may be a
-    /// string (space-separated class names) or an <c>IEnumerable&lt;string&gt;</c>.
+    /// string of whitespace-separated class names (like an HTML <c>class</c> attribute), or any
+    /// sequence — a PowerShell array (<c>object[]</c>), <c>IEnumerable&lt;string&gt;</c> — whose
+    /// elements (unwrapped from <c>PSObject</c>) are each class names (or whitespace-separated
+    /// lists of them).
     /// </summary>
     public static ClassSelector ClassesFromProperty(string propertyName)
     {
         ArgumentNullException.ThrowIfNull(propertyName);
         return source =>
         {
-            var prop = source.Properties[propertyName];
-            if (prop?.Value is null)
+            var value = SafeValue(source, propertyName);
+            if (value is global::System.Management.Automation.PSObject wrapped)
+            {
+                value = wrapped.BaseObject;
+            }
+
+            if (value is null)
             {
                 return Array.Empty<string>();
             }
 
-            return prop.Value switch
+            var classes = new List<string>();
+            if (value is string single)
             {
-                string s => s.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-                IEnumerable<string> e => e,
-                _ => Array.Empty<string>(),
-            };
+                AddClassNames(classes, single);
+            }
+            else if (value is System.Collections.IEnumerable sequence)
+            {
+                foreach (var item in sequence)
+                {
+                    var element = item is global::System.Management.Automation.PSObject p ? p.BaseObject : item;
+                    if (element is not null)
+                    {
+                        AddClassNames(classes, element.ToString());
+                    }
+                }
+            }
+            else
+            {
+                AddClassNames(classes, value.ToString());
+            }
+
+            return classes;
         };
+    }
+
+    private static void AddClassNames(List<string> classes, string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        classes.AddRange(text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 }
