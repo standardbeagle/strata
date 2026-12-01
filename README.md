@@ -14,10 +14,11 @@ The core knows nothing about styling, rendering, or HTML. It knows about trees, 
 
 ## Status
 
-Pre-alpha. Phase 3 shipped — CSS subset selectors, cascade with specificity/inheritance/hot-reload,
-the built-in styling property set, and a Spectre.Console projection, AOT-verified end-to-end.
-Layout (Yoga), interactions, JSONPath, and the Terminal.Gui projection are still ahead. See
-[`docs/04-plan.md`](docs/04-plan.md) for the roadmap.
+Alpha. Shipped: CSS selectors and cascade (specificity, inheritance, hot reload, CSS error
+recovery with line:column diagnostics), the styling property set, Yoga layout, interactions,
+JSONPath selectors, Spectre.Console and Terminal.Gui projections, the PSObject and JsonNode adapters,
+and the PowerShell DSL (`Strata.Dsl`, `Strata.PowerShell`). See [`CHANGELOG.md`](CHANGELOG.md) and
+[`docs/04-plan.md`](docs/04-plan.md).
 
 ## Install
 
@@ -45,7 +46,9 @@ dotnet add package StandardBeagle.Strata.Adapters.PSObject --prerelease
 
 ## Target framework
 
-.NET 10.0+ (Native AOT compatible).
+Libraries target `net8.0` and `net10.0` (so PowerShell 7.4 and 7.5+ hosts can both load them) and are
+Native AOT / trim compatible. The one exception is `[expr]` typed predicates, which use reflection and are
+opt-in via `CssPredicates.Enable()`.
 
 ## License
 

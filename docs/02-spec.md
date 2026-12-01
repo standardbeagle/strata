@@ -260,6 +260,7 @@ The CSS selector grammar is a subset of [Selectors Level 4](https://drafts.csswg
 | Attribute ends | `[Name$="me"]` | |
 | Attribute contains | `[Name*="rom"]` | |
 | Attribute exists | `[CPU]` | Attribute is present (any value). |
+| Attribute compare | `[CPU > 50]`, `[CPU <= 0.5]` | `>` `>=` `<` `<=` against a number, read through `TryGetAttribute` (CLR numerics, or text that parses in the invariant culture). No reflection, so it needs no opt-in. An attribute that is missing or not a number does not match. With `CssPredicates.Enable()`, a node with no such attribute is tested against `Underlying` instead. `[CPU = 50]` compares numerically too. |
 | **Typed predicate** | `[CPU > 50 and Name.StartsWith("chr")]` | See below. |
 | Pseudo-class | `:focused`, `:not(...)`, `:has(...)`, `:nth-child(n)` | Registry-extensible. |
 | Descendant combinator | `Window Process` | Space. |
@@ -270,7 +271,7 @@ The CSS selector grammar is a subset of [Selectors Level 4](https://drafts.csswg
 
 #### Typed predicate extension
 
-The `[expr]` form is overloaded. If the expression contains an operator other than the four string operators above (`=`, `^=`, `$=`, `*=`), or contains identifiers other than the attribute name on the left, it is parsed as a **predicate expression** and compiled via `System.Linq.Dynamic.Core` against the underlying object's type at adapter registration time.
+The `[expr]` form is overloaded. A single `IDENT op NUMBER` comparison is the native attribute compare above. If the expression contains an operator other than the string operators above (`=`, `^=`, `$=`, `*=`), or contains identifiers other than the attribute name on the left, it is parsed as a **predicate expression** and compiled via `System.Linq.Dynamic.Core` against the underlying object's type at adapter registration time.
 
 ```css
 Process[CPU > 50]
@@ -288,7 +289,8 @@ Built-in:
 
 - `:focused` — `PseudoStates.Contains("focused")`
 - `:selected` — `PseudoStates.Contains("selected")`
-- `:hovered` — `PseudoStates.Contains("hovered")`
+- `:hovered` — `PseudoStates.Contains("hovered")`; `:hover` is the CSS spelling of the same state
+- `:focus` — the CSS spelling of `:focused`
 - `:root` — `Parent == null`
 - `:empty` — `!Children.Any()`
 - `:first-child`, `:last-child`, `:only-child`
@@ -311,6 +313,10 @@ public interface IPseudoClassRegistry
 ```
 
 A functional pseudo-class takes an argument string: `:has-cpu-over("50")`.
+
+An unknown pseudo-class is a selector syntax error at **parse** time (`CssParseException`, with its
+position), including inside `:not()`/`:is()`/`:where()`/`:has()`. A pseudo-class must therefore be
+registered before the sheet that uses it is parsed.
 
 #### Not supported (initial release)
 
@@ -378,6 +384,8 @@ For a node N and stylesheet S:
    - Important declarations beat non-important.
    - Within importance, higher `Specificity` wins.
    - Within specificity, larger `r.SourceOrder` wins.
+   - Within one rule, the later declaration wins (CSS Cascade 4 §6.1, order of appearance):
+     `A { color: red; color: blue; }` is blue.
 4. For inheritable properties with no winner: look up parent's computed value (recursively, up to root). If still none: use `IPropertyDescriptor.Initial`.
 5. For non-inheritable properties with no winner: use `IPropertyDescriptor.Initial`.
 
@@ -451,11 +459,39 @@ Values are parsed per `IPropertyDescriptor.Parse`. Common forms (defined in `Str
 | Ident list | `kill, meter` (used for `behavior:`) |
 | String | `"hello"` |
 
-Whitespace between tokens is insignificant. Property names are case-sensitive (lowercase by convention).
+Whitespace between tokens is insignificant. Property names are ASCII case-insensitive (`COLOR`
+is `color`). Comments may appear anywhere whitespace may, including inside a value. A `;` or `}`
+inside a quoted string does not end the declaration. Values reach `IPropertyDescriptor.Parse`
+verbatim (quotes included).
+
+Color names are case-insensitive: the 16 ANSI names (`red`, `brightred` / `bright-red`, …, plus
+`gray`/`grey`) are the terminal palette; every other CSS Color 4 keyword (`orange`, `purple`,
+`rebeccapurple`, …) carries its CSS value; `transparent` means "no color". The initial `color` is
+`transparent` — the terminal's own default foreground — so unstyled text emits no color. Keyword
+properties accept CSS spellings: `font-weight: 100`–`500`/`lighter` → `normal`,
+`600`–`900`/`bolder` → `bold`; `font-style: oblique` → `italic`;
+`text-decoration: line-through` → `strikethrough`. Parsed keywords are canonical lowercase.
 
 ### 5.4 At-rules
 
-Not supported in v1. Reserved for future media-query equivalent.
+Not supported in v1. Reserved for future media-query equivalent. An at-rule is skipped (through its
+`;` or its `{…}` block) with a diagnostic.
+
+### 5.5 Error recovery
+
+`CssStylesheetParser` follows CSS Syntax 3 error recovery: an invalid part drops only itself.
+
+| Problem | Dropped |
+|---|---|
+| Unknown property, invalid value, missing `:` | That declaration |
+| Bad selector (syntax error, unknown pseudo-class) in a selector list | The whole rule (CSS drops a list with any invalid selector) |
+| `[expr]` predicate while `CssPredicates` is not enabled | The whole rule |
+| At-rule | The at-rule |
+| Rule still open at end of file | Nothing — it is closed, as CSS does |
+
+Each problem is reported as a `CssDiagnostic(Line, Column, Message)` through
+`Parse(css, out diagnostics)`. With `new CssParseOptions { Strict = true }` the first problem throws
+a `CssParseException` carrying `Line`, `Column` and `Position` instead (for tests, CI, linters).
 
 ## 6. Interactions (Phase 5+)
 

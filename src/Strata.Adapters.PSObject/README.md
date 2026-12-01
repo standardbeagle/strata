@@ -21,5 +21,8 @@ var configured = PsObjectTreeAdapter.Create(new PsObjectTreeAdapter.Options
 });
 ```
 
-By default `Kind` comes from the object's type name and `Id` from its `Id`/`Name` property.
+By default `Kind` comes from the object's type name (namespace and generic arguments stripped:
+a `List[string]` is `List`) and `Id` from its `Id`/`Name` property (a getter that throws gives no
+id). `ClassesFromProperty` accepts a whitespace-separated string or any array/sequence of names.
+A PSObject listed twice under a parent is two nodes, each with the right `Parent` and position.
 See the [docs](https://github.com/standardbeagle/strata/tree/main/docs).
