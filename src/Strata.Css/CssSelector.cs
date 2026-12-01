@@ -23,6 +23,38 @@ public sealed class CssSelector : ISelector
     /// <summary>The original selector source for diagnostics.</summary>
     public string Source => _source;
 
+    /// <summary>True when any compound uses an <c>[expr]</c> typed predicate.</summary>
+    internal bool UsesTypedPredicates => UsesTyped(_compiled);
+
+    private static bool UsesTyped(ComplexSelector selector)
+    {
+        foreach (var part in selector.Parts)
+        {
+            if (part.TypedPredicates.Length > 0)
+            {
+                return true;
+            }
+
+            foreach (var pseudo in part.Pseudos)
+            {
+                var inner = pseudo switch
+                {
+                    NotPseudo np => np.Inner,
+                    IsPseudo ip => ip.Inner,
+                    WherePseudo wp => wp.Inner,
+                    HasPseudo hp => new[] { hp.Inner },
+                    _ => Array.Empty<ComplexSelector>(),
+                };
+                if (inner.Any(UsesTyped))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /// <inheritdoc/>
     public bool Matches(ITreeNode node, out MatchContext context)
     {
@@ -32,19 +64,51 @@ public sealed class CssSelector : ISelector
     }
 
     /// <inheritdoc/>
+    /// <remarks>Pre-order, document order. The walk is iterative, so tree depth is unbounded;
+    /// the tree must not change shape while the result is being enumerated.</remarks>
     public IEnumerable<Match> Find(ITreeNode root)
     {
         ArgumentNullException.ThrowIfNull(root);
-        if (Matches(root, out var ctx))
+        return FindIterator(root);
+    }
+
+    private IEnumerable<Match> FindIterator(ITreeNode root)
+    {
+        // An iterator's body runs in pieces on the caller's thread, so a TreeQueryScope cannot
+        // span it safely (the caller may interleave other queries). Sibling lookups fall back
+        // to walking the parent, which is correct; a cascade opens a scope for the fast path.
+        var pending = new Stack<IEnumerator<ITreeNode>>();
+        if (Matches(root, out var rootContext))
         {
-            yield return new Match(root, ctx);
+            yield return new Match(root, rootContext);
         }
 
-        foreach (var child in root.Children)
+        pending.Push(root.Children.GetEnumerator());
+        try
         {
-            foreach (var m in Find(child))
+            while (pending.Count > 0)
             {
-                yield return m;
+                var top = pending.Peek();
+                if (!top.MoveNext())
+                {
+                    pending.Pop().Dispose();
+                    continue;
+                }
+
+                var node = top.Current;
+                if (Matches(node, out var context))
+                {
+                    yield return new Match(node, context);
+                }
+
+                pending.Push(node.Children.GetEnumerator());
+            }
+        }
+        finally
+        {
+            while (pending.Count > 0)
+            {
+                pending.Pop().Dispose();
             }
         }
     }
@@ -75,11 +139,59 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
     public IPseudoClassRegistry PseudoClasses => _pseudos;
 
     /// <inheritdoc/>
+    /// <exception cref="CssParseException">The selector is not valid: a syntax error, or a
+    /// pseudo-class this language's registry does not know. The error carries the position, so
+    /// nothing that parses can fail later at match time.</exception>
     public ISelector Parse(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
+        try
+        {
+            return ParseUnlocated(source);
+        }
+        catch (SelectorSyntaxException ex)
+        {
+            var (line, column) = new LineMap(source).Locate(ex.Position);
+            throw new CssParseException(
+                ex.Reason, ex.Position, line, column,
+                $"{ex.Reason} at position {ex.Position} in selector '{source}'.");
+        }
+    }
+
+    /// <summary>Parse, reporting errors as offsets into <paramref name="source"/>.</summary>
+    internal CssSelector ParseUnlocated(string source)
+    {
         var compiled = SelectorParser.Parse(source);
+        CheckPseudoClasses(compiled);
         return new CssSelector(source, compiled, _pseudos);
+    }
+
+    /// <summary>Reject unknown simple pseudo-classes now rather than throwing during a render.</summary>
+    private void CheckPseudoClasses(ComplexSelector selector)
+    {
+        foreach (var part in selector.Parts)
+        {
+            foreach (var pseudo in part.Pseudos)
+            {
+                switch (pseudo)
+                {
+                    case SimplePseudo sp when !_pseudos.Contains(sp.Name):
+                        throw SelectorParser.Error($"Unknown pseudo-class ':{sp.Name}'", sp.Position);
+                    case NotPseudo np:
+                        Array.ForEach(np.Inner, CheckPseudoClasses);
+                        break;
+                    case IsPseudo ip:
+                        Array.ForEach(ip.Inner, CheckPseudoClasses);
+                        break;
+                    case WherePseudo wp:
+                        Array.ForEach(wp.Inner, CheckPseudoClasses);
+                        break;
+                    case HasPseudo hp:
+                        CheckPseudoClasses(hp.Inner);
+                        break;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -99,9 +211,10 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
         return result;
     }
 
-    private static string[] SplitTopLevelCommas(string source)
+    /// <summary>Split a selector list at top-level commas, keeping each item's offset.</summary>
+    internal static List<(string Text, int Offset)> SplitList(string source)
     {
-        var parts = new List<string>();
+        var parts = new List<(string, int)>();
         var depth = 0;
         var start = 0;
         for (var i = 0; i < source.Length; i++)
@@ -110,14 +223,43 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
             {
                 case '(': case '[': depth++; break;
                 case ')': case ']': depth--; break;
+                case '"': case '\'':
+                    var quote = source[i];
+                    for (i++; i < source.Length && source[i] != quote; i++)
+                    {
+                        if (source[i] == '\\')
+                        {
+                            i++;
+                        }
+                    }
+
+                    break;
                 case ',' when depth == 0:
-                    parts.Add(source[start..i].Trim());
+                    parts.Add(Trimmed(source, start, i));
                     start = i + 1;
                     break;
             }
         }
 
-        parts.Add(source[start..].Trim());
-        return parts.ToArray();
+        parts.Add(Trimmed(source, start, source.Length));
+        return parts;
     }
+
+    private static (string, int) Trimmed(string source, int start, int end)
+    {
+        while (start < end && char.IsWhiteSpace(source[start]))
+        {
+            start++;
+        }
+
+        while (end > start && char.IsWhiteSpace(source[end - 1]))
+        {
+            end--;
+        }
+
+        return (source[start..end], start);
+    }
+
+    private static string[] SplitTopLevelCommas(string source)
+        => SplitList(source).Select(p => p.Text).ToArray();
 }

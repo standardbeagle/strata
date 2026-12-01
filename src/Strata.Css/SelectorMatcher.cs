@@ -136,39 +136,48 @@ internal static class SelectorMatcher
         // when evaluated with the descendant as the candidate". This is the lenient
         // interpretation per spec §3.1; the strict "relative selector" form (with
         // implicit anchor) is deferred until a real consumer demands it.
-        foreach (var child in node.Children)
+        // Iterative pre-order walk, so a deep subtree cannot overflow the stack.
+        var pending = new Stack<IEnumerator<ITreeNode>>();
+        pending.Push(node.Children.GetEnumerator());
+        try
         {
-            if (Matches(relative, child, pseudos))
+            while (pending.Count > 0)
             {
-                return true;
+                var top = pending.Peek();
+                if (!top.MoveNext())
+                {
+                    pending.Pop().Dispose();
+                    continue;
+                }
+
+                var child = top.Current;
+                if (Matches(relative, child, pseudos))
+                {
+                    return true;
+                }
+
+                pending.Push(child.Children.GetEnumerator());
             }
 
-            if (HasDescendantMatch(relative, child, pseudos))
+            return false;
+        }
+        finally
+        {
+            while (pending.Count > 0)
             {
-                return true;
+                pending.Pop().Dispose();
             }
         }
-
-        return false;
     }
 
     private static bool MatchNthChild(NthChildPseudo nth, ITreeNode node)
     {
-        if (node.Parent is null)
+        if (!TreeQueryScope.TryLocate(node, out _, out var position))
         {
             return false;
         }
 
-        var index = 1;
-        foreach (var sibling in node.Parent.Children)
-        {
-            if (ReferenceEquals(sibling, node) || node.Equals(sibling))
-            {
-                break;
-            }
-
-            index++;
-        }
+        var index = position + 1;
 
         // index is 1-based. We want (n-th index satisfies index = a*k + b for some k >= 0).
         var diff = index - nth.B;
@@ -189,7 +198,9 @@ internal static class SelectorMatcher
     {
         if (!node.TryGetAttribute(attr.Name, out var value))
         {
-            return false;
+            // No such attribute: a comparison may still read the typed object, if the host
+            // opted into reflection-based [expr] evaluation.
+            return attr.Fallback is not null && CssPredicates.IsEnabled && attr.Fallback.Evaluate(node.Underlying);
         }
 
         if (attr.Op == AttrOp.Exists)
@@ -197,7 +208,26 @@ internal static class SelectorMatcher
             return true;
         }
 
-        var s = value?.ToString();
+        if (attr.Op is AttrOp.GreaterThan or AttrOp.GreaterOrEqual or AttrOp.LessThan or AttrOp.LessOrEqual)
+        {
+            if (!TryGetNumber(value, out var actual))
+            {
+                return false;
+            }
+
+            var operand = attr.Number!.Value;
+            return attr.Op switch
+            {
+                AttrOp.GreaterThan => actual > operand,
+                AttrOp.GreaterOrEqual => actual >= operand,
+                AttrOp.LessThan => actual < operand,
+                _ => actual <= operand,
+            };
+        }
+
+        var s = value is IFormattable f
+            ? f.ToString(null, System.Globalization.CultureInfo.InvariantCulture)
+            : value?.ToString();
         if (s is null)
         {
             return false;
@@ -206,12 +236,46 @@ internal static class SelectorMatcher
         var expected = attr.Value ?? string.Empty;
         return attr.Op switch
         {
-            AttrOp.Equals => string.Equals(s, expected, StringComparison.Ordinal),
+            AttrOp.Equals => string.Equals(s, expected, StringComparison.Ordinal)
+                || (attr.Number is { } n && TryGetNumber(value, out var v) && v == n),
             AttrOp.StartsWith => s.StartsWith(expected, StringComparison.Ordinal),
             AttrOp.EndsWith => s.EndsWith(expected, StringComparison.Ordinal),
             AttrOp.Contains => s.Contains(expected, StringComparison.Ordinal),
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// Read an attribute value as a number: any CLR numeric type, or text that parses as a
+    /// number in the invariant culture. Anything else (null, a date, "n/a") is not a number,
+    /// and a comparison against it does not match.
+    /// </summary>
+    private static bool TryGetNumber(object? value, out double number)
+    {
+        switch (value)
+        {
+            case null:
+                number = 0;
+                return false;
+            case double d:
+                number = d;
+                return !double.IsNaN(d);
+            case float f:
+                number = f;
+                return !float.IsNaN(f);
+            case int or long or short or sbyte or byte or uint or ulong or ushort or decimal:
+                number = Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
+                return true;
+            case string s:
+                return double.TryParse(s.Trim(), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out number);
+            default:
+                var text = value is IFormattable formattable
+                    ? formattable.ToString(null, System.Globalization.CultureInfo.InvariantCulture)
+                    : value.ToString();
+                return double.TryParse(text, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out number);
+        }
     }
 
     private static ITreeNode? MatchParent(ITreeNode? node, CompoundSelector compound, IPseudoClassRegistry pseudos)
@@ -243,49 +307,57 @@ internal static class SelectorMatcher
 
     private static ITreeNode? MatchPrevSibling(ITreeNode? node, CompoundSelector compound, IPseudoClassRegistry pseudos)
     {
-        var prev = PrevSibling(node);
-        if (prev is null)
+        if (node is null || !TreeQueryScope.TryLocate(node, out var siblings, out var index) || index == 0)
         {
             return null;
         }
 
+        var prev = siblings[index - 1];
         return MatchCompound(compound, prev, pseudos) ? prev : null;
     }
 
     private static ITreeNode? FindPrevSibling(ITreeNode? node, CompoundSelector compound, IPseudoClassRegistry pseudos)
     {
-        var cursor = PrevSibling(node);
-        while (cursor is not null)
+        if (node is null || !TreeQueryScope.TryLocate(node, out var siblings, out var index) || index == 0)
         {
-            if (MatchCompound(compound, cursor, pseudos))
-            {
-                return cursor;
-            }
+            return null;
+        }
 
-            cursor = PrevSibling(cursor);
+        var scope = TreeQueryScope.Current;
+        if (scope is not null)
+        {
+            // Inside a cascade every sibling asks the same question of the same list: answer it
+            // for all of them in one pass ("nearest sibling at or before i matching compound").
+            var nearest = scope.GetOrAdd(compound, node.Parent!, () => NearestMatches(siblings, compound, pseudos));
+            var at = nearest[index - 1];
+            return at < 0 ? null : siblings[at];
+        }
+
+        for (var i = index - 1; i >= 0; i--)
+        {
+            if (MatchCompound(compound, siblings[i], pseudos))
+            {
+                return siblings[i];
+            }
         }
 
         return null;
     }
 
-    private static ITreeNode? PrevSibling(ITreeNode? node)
+    private static int[] NearestMatches(IReadOnlyList<ITreeNode> siblings, CompoundSelector compound, IPseudoClassRegistry pseudos)
     {
-        if (node?.Parent is null)
+        var nearest = new int[siblings.Count];
+        var last = -1;
+        for (var i = 0; i < nearest.Length; i++)
         {
-            return null;
-        }
-
-        ITreeNode? prev = null;
-        foreach (var sibling in node.Parent.Children)
-        {
-            if (ReferenceEquals(sibling, node) || node.Equals(sibling))
+            if (MatchCompound(compound, siblings[i], pseudos))
             {
-                return prev;
+                last = i;
             }
 
-            prev = sibling;
+            nearest[i] = last;
         }
 
-        return null;
+        return nearest;
     }
 }

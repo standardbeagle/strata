@@ -29,6 +29,10 @@ public sealed class PseudoClassRegistry : IPseudoClassRegistry
         r.Register("focused", n => n.PseudoStates.Contains("focused"));
         r.Register("selected", n => n.PseudoStates.Contains("selected"));
         r.Register("hovered", n => n.PseudoStates.Contains("hovered"));
+
+        // The CSS spellings of the two interaction states, so a stylesheet written as CSS works.
+        r.Register("hover", n => n.PseudoStates.Contains("hovered"));
+        r.Register("focus", n => n.PseudoStates.Contains("focused"));
         r.Register("expanded", n => n.PseudoStates.Contains("expanded"));
         r.Register("root", n => n.Parent is null);
         r.Register("empty", n => !n.Children.Any());
@@ -62,29 +66,8 @@ public sealed class PseudoClassRegistry : IPseudoClassRegistry
     public bool Contains(string name) => _predicates.ContainsKey(name);
 
     private static bool IsFirstChild(ITreeNode node)
-    {
-        if (node.Parent is null)
-        {
-            return false;
-        }
-
-        using var e = node.Parent.Children.GetEnumerator();
-        return e.MoveNext() && (ReferenceEquals(e.Current, node) || node.Equals(e.Current));
-    }
+        => TreeQueryScope.TryLocate(node, out _, out var index) && index == 0;
 
     private static bool IsLastChild(ITreeNode node)
-    {
-        if (node.Parent is null)
-        {
-            return false;
-        }
-
-        ITreeNode? last = null;
-        foreach (var c in node.Parent.Children)
-        {
-            last = c;
-        }
-
-        return last is not null && (ReferenceEquals(last, node) || node.Equals(last));
-    }
+        => TreeQueryScope.TryLocate(node, out var siblings, out var index) && index == siblings.Count - 1;
 }
