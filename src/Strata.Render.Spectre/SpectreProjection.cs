@@ -35,6 +35,23 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     /// </summary>
     public Func<ITreeNode, string> TextSelector { get; init; } = DefaultText;
 
+    /// <summary>
+    /// The color system the output is for, or <see langword="null"/> (the default) to emit
+    /// 24-bit colors and let Spectre downgrade them. Set it to the console's
+    /// <c>Profile.Capabilities.ColorSystem</c> on a 16- or 8-color terminal: Strata then picks
+    /// the palette entry itself and keeps hue, where Spectre's RGB-distance downgrade turns most
+    /// pastel colors grey (<c>#88ccff</c> → silver).
+    /// </summary>
+    public ColorSystem? ColorSystem { get; init; }
+
+    /// <summary>
+    /// When <see langword="true"/> (the default), C0/C1 control characters in node text (ESC,
+    /// BEL, CSI, CR, …) are replaced by visible stand-ins (U+2400 control pictures, or U+FFFD
+    /// for C1) instead of being written raw, so data such as a file name or process title cannot
+    /// retitle, clear or otherwise drive the terminal. Tab and newline are kept.
+    /// </summary>
+    public bool EscapeControlCharacters { get; init; } = true;
+
     /// <inheritdoc/>
     public IRenderable Project(ITreeNode root, ICascadeResult cascade)
     {
@@ -87,13 +104,65 @@ public sealed class SpectreProjection : IProjection<IRenderable>
             }
         }
 
-        var rendered = new List<IRenderable>(children.Count);
-        foreach (var child in children)
+        // A plain container stacks its children as rows, and rows of rows render exactly like one
+        // flat list of rows. Flatten plain containers iteratively so tree depth never becomes
+        // stack depth (here or inside Spectre's own recursive Rows rendering).
+        var rendered = new List<IRenderable>();
+        var pending = new Stack<IEnumerator<ITreeNode>>();
+        pending.Push(children.GetEnumerator());
+        try
         {
-            rendered.Add(Render(child, cascade, layout));
+            while (pending.Count > 0)
+            {
+                var top = pending.Peek();
+                if (!top.MoveNext())
+                {
+                    pending.Pop().Dispose();
+                    continue;
+                }
+
+                var child = top.Current;
+                if (IsPlainContainer(child, cascade, layout, out var grandchildren))
+                {
+                    pending.Push(grandchildren.GetEnumerator());
+                }
+                else
+                {
+                    rendered.Add(Render(child, cascade, layout));
+                }
+            }
+        }
+        finally
+        {
+            while (pending.Count > 0)
+            {
+                pending.Pop().Dispose();
+            }
         }
 
         return new Rows(rendered);
+    }
+
+    /// <summary>
+    /// True when <paramref name="node"/> would render as nothing but <see cref="Rows"/> of its
+    /// children: it has children, is not a dialog, and (with a layout) is neither a grid nor a
+    /// container of absolutely-positioned children.
+    /// </summary>
+    private static bool IsPlainContainer(ITreeNode node, ICascadeResult cascade, LayoutResult? layout, out List<ITreeNode> children)
+    {
+        children = node.Children.ToList();
+        if (children.Count == 0 || IsDialog(node))
+        {
+            return false;
+        }
+
+        if (layout is not null
+            && (Display(node, cascade) == "grid" || children.Any(c => Position(c, cascade) == "absolute")))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -181,6 +250,11 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     private Text RenderLeaf(ITreeNode node, ICascadeResult cascade)
     {
         var text = TextSelector(node);
+        if (EscapeControlCharacters)
+        {
+            text = EscapeControls(text);
+        }
+
         var style = BuildStyle(node, cascade);
 
         // A Button leaf wears bracket chrome — the conventional terminal button affordance —
@@ -221,7 +295,50 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     private static double ZIndex(ITreeNode node, ICascadeResult cascade)
         => cascade.TryGetComputed<NumberValue>(node, LayoutProperties.ZIndex, out var z) ? z.Value : 0d;
 
-    private static Style BuildStyle(ITreeNode node, ICascadeResult cascade)
+    /// <summary>Replace control characters (other than tab and newline) with visible stand-ins.</summary>
+    internal static string EscapeControls(string text)
+    {
+        var i = 0;
+        while (i < text.Length && !IsEscapable(text[i]))
+        {
+            i++;
+        }
+
+        if (i == text.Length)
+        {
+            return text;
+        }
+
+        var sb = new System.Text.StringBuilder(text.Length);
+        sb.Append(text, 0, i);
+        for (; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (!IsEscapable(c))
+            {
+                sb.Append(c);
+            }
+            else if (c < 0x20)
+            {
+                sb.Append((char)(0x2400 + c)); // ␛ ␇ ␍ …
+            }
+            else if (c == 0x7F)
+            {
+                sb.Append('\u2421'); // ␡
+            }
+            else
+            {
+                sb.Append('\uFFFD'); // C1 (0x80–0x9F), e.g. the 8-bit CSI 0x9B
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static bool IsEscapable(char c)
+        => (c < 0x20 && c != '\t' && c != '\n') || (c >= 0x7F && c <= 0x9F);
+
+    private Style BuildStyle(ITreeNode node, ICascadeResult cascade)
     {
         var color = cascade.GetComputed<ColorValue>(node, StylingProperties.Color);
         var background = cascade.GetComputed<ColorValue>(node, StylingProperties.Background);
@@ -248,8 +365,8 @@ public sealed class SpectreProjection : IProjection<IRenderable>
         };
 
         return new Style(
-            foreground: SpectreColorMap.ToSpectre(color),
-            background: SpectreColorMap.ToSpectre(background),
+            foreground: SpectreColorMap.ToSpectre(color, ColorSystem),
+            background: SpectreColorMap.ToSpectre(background, ColorSystem),
             decoration: decorations);
     }
 
