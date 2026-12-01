@@ -94,27 +94,47 @@ public sealed class StylesheetParseTests
         ss.Rules.Should().HaveCount(1);
     }
 
-    [Fact]
-    public void Unknown_property_is_rejected()
+    private static CssStylesheetParser StrictParser()
     {
-        var (parser, _) = NewParser();
-        Action act = () => parser.Parse("Process { not-a-property: x; }");
+        var (_, props) = NewParser();
+        return new CssStylesheetParser(new CssSelectorLanguage(), props, new CssParseOptions { Strict = true });
+    }
+
+    [Fact]
+    public void Unknown_property_is_rejected_in_strict_mode()
+    {
+        Action act = () => StrictParser().Parse("Process { not-a-property: x; }");
         act.Should().Throw<FormatException>().WithMessage("*Unknown property*");
     }
 
     [Fact]
-    public void Missing_brace_throws()
+    public void Unknown_property_is_dropped_with_a_diagnostic_by_default()
     {
         var (parser, _) = NewParser();
-        Action act = () => parser.Parse("Process color: red;");
+        var ss = parser.Parse("Process { not-a-property: x; color: red; }", out var diagnostics);
+        ss.Rules[0].Declarations.Should().ContainSingle().Which.Property.Should().Be("color");
+        diagnostics.Should().ContainSingle().Which.Message.Should().Contain("Unknown property 'not-a-property'");
+    }
+
+    [Fact]
+    public void Missing_brace_throws_in_strict_mode()
+    {
+        Action act = () => StrictParser().Parse("Process color: red;");
         act.Should().Throw<FormatException>();
     }
 
     [Fact]
-    public void Unclosed_block_throws()
+    public void Missing_brace_drops_the_text_by_default()
     {
         var (parser, _) = NewParser();
-        Action act = () => parser.Parse("Process { color: red;");
+        parser.Parse("Process color: red;", out var diagnostics).Rules.Should().BeEmpty();
+        diagnostics.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Unclosed_block_throws_in_strict_mode()
+    {
+        Action act = () => StrictParser().Parse("Process { color: red;");
         act.Should().Throw<FormatException>();
     }
 
