@@ -35,6 +35,11 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - **A node without a parent matches `:first-child`, `:last-child`, `:only-child` and
   `:nth-child(1)`** (Selectors 4 counts inclusive siblings; a browser's root element matches).
   Before, the root never matched them.
+- **`CssSelectorLanguage.Parse` rejects an `[expr]` predicate while `CssPredicates` is off**
+  (`CssParseException` with its position), as its contract says ("nothing that parses can fail
+  later at match time"); it threw on the first `Matches` instead. Typos such as `[Name==x]` or
+  `[CPU >= high]` read as `[expr]`, so they now fail where they are written. The stylesheet parser
+  already dropped such rules.
 - **`[a^=""]`, `[a$=""]` and `[a*=""]` match nothing** (Selectors 4 §6.2); they matched every node
   with the attribute.
 - `Strata.Adapters.PSObject`: a PSObject listed twice under one parent (or under two parents) is two

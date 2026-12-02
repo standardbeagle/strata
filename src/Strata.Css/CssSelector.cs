@@ -23,16 +23,19 @@ public sealed class CssSelector : ISelector
     /// <summary>The original selector source for diagnostics.</summary>
     public string Source => _source;
 
-    /// <summary>True when any compound uses an <c>[expr]</c> typed predicate.</summary>
-    internal bool UsesTypedPredicates => UsesTyped(_compiled);
+    internal ComplexSelector Compiled => _compiled;
 
-    private static bool UsesTyped(ComplexSelector selector)
+    /// <summary>True when any compound uses an <c>[expr]</c> typed predicate.</summary>
+    internal bool UsesTypedPredicates => FirstTypedPredicate(_compiled) is not null;
+
+    /// <summary>The first <c>[expr]</c> typed predicate anywhere in the selector, or null.</summary>
+    internal static TypedPredicate? FirstTypedPredicate(ComplexSelector selector)
     {
         foreach (var part in selector.Parts)
         {
             if (part.TypedPredicates.Length > 0)
             {
-                return true;
+                return part.TypedPredicates[0];
             }
 
             foreach (var pseudo in part.Pseudos)
@@ -45,14 +48,17 @@ public sealed class CssSelector : ISelector
                     HasPseudo hp => hp.Inner,
                     _ => Array.Empty<ComplexSelector>(),
                 };
-                if (inner.Any(UsesTyped))
+                foreach (var s in inner)
                 {
-                    return true;
+                    if (FirstTypedPredicate(s) is { } found)
+                    {
+                        return found;
+                    }
                 }
             }
         }
 
-        return false;
+        return null;
     }
 
     /// <inheritdoc/>
@@ -139,15 +145,27 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
     public IPseudoClassRegistry PseudoClasses => _pseudos;
 
     /// <inheritdoc/>
-    /// <exception cref="CssParseException">The selector is not valid: a syntax error, or a
-    /// pseudo-class this language's registry does not know. The error carries the position, so
-    /// nothing that parses can fail later at match time.</exception>
+    /// <exception cref="CssParseException">The selector is not valid: a syntax error, a
+    /// pseudo-class this language's registry does not know, or an <c>[expr]</c> predicate while
+    /// <see cref="CssPredicates"/> is not enabled. The error carries the position, so nothing
+    /// that parses can fail later at match time.</exception>
     public ISelector Parse(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
         try
         {
-            return ParseUnlocated(source);
+            var selector = ParseUnlocated(source);
+            if (!CssPredicates.IsEnabled && FirstTypedPredicate(selector) is { } predicate)
+            {
+                // Before, this threw on the first Matches call instead. A typo such as
+                // [Name==x] or [CPU >= high] reads as an [expr] predicate, so the error belongs
+                // here, with its position.
+                throw SelectorParser.Error(
+                    $"[{predicate.Expression}] is an [expr] predicate, which needs CssPredicates.Enable()",
+                    predicate.Position);
+            }
+
+            return selector;
         }
         catch (SelectorSyntaxException ex)
         {
@@ -165,6 +183,9 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
         CheckPseudoClasses(compiled);
         return new CssSelector(source, compiled, _pseudos);
     }
+
+    private static TypedPredicate? FirstTypedPredicate(CssSelector selector)
+        => CssSelector.FirstTypedPredicate(selector.Compiled);
 
     /// <summary>Reject unknown simple pseudo-classes now rather than throwing during a render.</summary>
     private void CheckPseudoClasses(ComplexSelector selector)

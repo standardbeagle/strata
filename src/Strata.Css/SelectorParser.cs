@@ -301,7 +301,7 @@ internal static class SelectorParser
         {
             try
             {
-                typedPredicates.Add(new TypedPredicate(content.Trim()));
+                typedPredicates.Add(new TypedPredicate(content.Trim()) { Position = open });
             }
             catch (FormatException ex)
             {
