@@ -9,17 +9,60 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
-Fixes from the 2026-11 format evaluation. Several change behaviour; see **Changed**.
+## [0.1.0-alpha.4] — 2026-12-02
+
+Fixes from the 2026-11 format evaluation and a conformance deep dive (selectors and cascade checked against
+Chromium and AngleSharp, JSONPath against the RFC 9535 compliance suite, layout against Yoga's fixtures).
+Several change behaviour, and `CssStylesheetParser.Parse` has a new shape; see **Changed**.
 
 ### Changed
 
-- **Stylesheet parsing recovers from errors, as CSS does** (`CssStylesheetParser`). An unknown
-  property, an invalid value, a bad selector, an unknown pseudo-class or an at-rule now drops only
-  that declaration or rule; the rest of the sheet applies. Before, any of these rejected the whole
-  sheet with no location. Each problem is reported with its line and column through the new
-  `Parse(css, out IReadOnlyList<CssDiagnostic>)`. **`Parse(css)` no longer throws on a bad sheet;**
-  callers that relied on that pass `new CssParseOptions { Strict = true }`, which throws a
-  `CssParseException` (`Line`, `Column`, `Position`, `Reason`) at the first problem.
+- **Breaking: `CssStylesheetParser.Parse` returns a `CssParseResult`, and stylesheet parsing
+  recovers from errors, as CSS does.** An unknown property, an invalid value, a bad selector, an
+  unknown pseudo-class or an at-rule now drops only that declaration or rule; the rest of the sheet
+  applies. Before, any of these threw for the whole sheet. Keeping `IStylesheet Parse(string)` with
+  the new meaning would have let callers that relied on the throw compile unchanged and lose their
+  error reporting, so the signature changed instead: such a caller no longer compiles.
+  `IStylesheet Parse(string)` and `Parse(string, out IReadOnlyList<CssDiagnostic>)` are gone.
+  - `Parse(string css, string? sourceName = null)` returns `CssParseResult`: `Stylesheet`,
+    `Diagnostics`, `HasErrors`, and `ThrowIfErrors()`, which throws a `CssParseException` for the
+    first error or returns the stylesheet.
+  - `Parse(IEnumerable<CssSource>)` parses several sources into one stylesheet in cascade order
+    (source order, then position: at equal specificity a later source wins). Each source is parsed
+    on its own, so an unclosed rule cannot swallow the next one. This replaces renumbering rules by
+    hand with `Stylesheet.OrderRules`.
+  - `CssDiagnostic(Source, Line, Column, Offset, Length, Severity, Message, Recovery)`. `Message`
+    is only the problem (`Unknown property 'colr'`); `Recovery` is what the parser did (`the
+    declaration was ignored`). `ToString()` is `source:line:column: message`. A quoted selector or
+    value is cut to 80 characters: a diagnostic used to repeat a selector of any length.
+  - `CssParseOptions { Strict = true }` still throws at the first problem. `CssParseException` now
+    carries the `Diagnostic` (`Line`, `Column`, `Position` and `Reason` remain), and its message no
+    longer says the part "was ignored". `CssParseException.ToDiagnostic()` is replaced by `Diagnostic`.
+  - `CssParseOptions.IgnoredProperties` drops declarations of the named properties (ASCII
+    case-insensitive) without a diagnostic, for a sheet that also carries properties another
+    consumer reads, such as `command:`.
+
+  Migration:
+
+  ```csharp
+  // Before
+  IStylesheet sheet = parser.Parse(css);                          // threw on a bad sheet
+  IStylesheet sheet = parser.Parse(css, out var diagnostics);
+
+  // After
+  IStylesheet sheet = parser.Parse(css).ThrowIfErrors();          // still throws on a bad sheet
+  var result = parser.Parse(css, "theme.css");                    // or: recover and report
+  foreach (var d in result.Diagnostics) Console.Error.WriteLine(d); // theme.css:3:5: Unknown property 'colr'
+  IStylesheet sheet = result.Stylesheet;
+
+  // Several sheets, built-in first
+  var rules = new List<IRule>();                                  // before
+  foreach (var css in sheets) rules.AddRange(parser.Parse(css, out _).Rules);
+  var sheet = new Stylesheet(Stylesheet.OrderRules(rules), version: 1);
+  var sheet = parser.Parse(new[] { new CssSource(builtIn, "built-in"), new CssSource(user, "user.css") })
+      .ThrowIfErrors();                                           // after
+  ```
+
 - **Later declaration in one rule wins** (CSS Cascade 4 order of appearance):
   `A { color: red; color: blue; }` is blue. The first one won before.
 - **The initial `color` is `transparent`** (the terminal's default foreground). Unstyled text no
@@ -28,9 +71,64 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - **Unknown pseudo-classes fail at parse time** with their position (`CssParseException`), including
   inside `:not()`/`:is()`/`:where()`/`:has()`, instead of throwing during the first render.
 - **Parsed keyword values are canonical** (`BOLD` → `bold`), so projections compare them reliably.
+- **`:has()` is anchored at the element tested, and takes relative selectors** (Selectors 4):
+  `X:has(A B)` needs the `A` inside `X`; before, an `A` anywhere above satisfied it. New:
+  `:has(> a)`, `:has(+ a)`, `:has(~ a)` and lists, `:has(> a, + b)`. Specificity is the most
+  specific argument.
+- **A node without a parent matches `:first-child`, `:last-child`, `:only-child` and
+  `:nth-child(1)`** (Selectors 4 counts inclusive siblings; a browser's root element matches).
+  Before, the root never matched them.
+- **`CssSelectorLanguage.Parse` rejects an `[expr]` predicate while `CssPredicates` is off**
+  (`CssParseException` with its position), as its contract says ("nothing that parses can fail
+  later at match time"); it threw on the first `Matches` instead. Typos such as `[Name==x]` or
+  `[CPU >= high]` read as `[expr]`, so they now fail where they are written. The stylesheet parser
+  already dropped such rules.
+- **`[a^=""]`, `[a$=""]` and `[a*=""]` match nothing** (Selectors 4 §6.2); they matched every node
+  with the attribute.
+- **`rgb()`/`rgba()` follow CSS Color 4** (`ColorValue.Parse`): the space syntax with a slash alpha
+  (`rgb(255 0 0 / 50%)`), percentage channels and alpha, fractional channels (rounded), `none`, and
+  `rgb()`/`rgba()` with or without alpha. Out-of-range channels and alpha now clamp as CSS does
+  (`rgb(300,0,0)` is `rgb(255,0,0)`; it was rejected). `rgba(…, NaN)` and `rgba(…, 1.)`, which used
+  to parse (as alpha 0 and 1), are rejected. `hsl()`, `hwb()`, `currentColor` and the other colour
+  functions remain unsupported and are rejected with a diagnostic.
+- **Lengths and numbers are range-checked as in CSS.** `NaN`, `Infinity` and overflowing numbers
+  are rejected everywhere (they reached Yoga as undefined sizes). Negative `width`, `height`,
+  `min-*`/`max-*`, `flex-basis`, `padding`, gaps and grid tracks are rejected, and `fr` outside a
+  track list (`width: 1fr`, which was silently `auto`); `margin` and `top`/`right`/`bottom`/`left`
+  stay signed. `auto` is case-insensitive and `max-width`/`max-height` accept `none`. New
+  `LengthSyntax` flags on `LengthPropertyDescriptor` choose the forms a property accepts; the old
+  constructor still accepts everything.
+- **`text-align` inherits**, as in CSS: `Table { text-align: right }` right-aligns its grid columns.
+- **`row-gap` and `column-gap` start as `auto`** ("not set") so that an explicit `row-gap: 0`
+  overrides a `gap`; before, only a non-zero longhand took effect.
+- `Strata.Dsl`: `StrataStore.Set` to the value already there raises no `Changed`, so a live
+  dashboard redraws only when its state changed, not on every write of an unchanged reading.
 - `Strata.Adapters.PSObject`: a PSObject listed twice under one parent (or under two parents) is two
   nodes with the right `Parent`, so `:last-child`, `+` and `~` are correct; root wrappers are still
   cached per object.
+- `SpectreProjection.ColorSystem` (16/8 colours): a colour keeps its hue sector. The 16 ANSI names
+  map to their own palette entry; other colours go to the palette hue nearest their own, then to
+  its dark or bright entry. Nearest-RGB sent 111 of a 672-colour test grid a whole sector away
+  (`#ffc0c0` pink to yellow, `#c0c0ff` lavender to magenta); none are now more than 30° off.
+- **Terminal.Gui: static text no longer takes focus** (`TerminalGuiProjection`). Only `Button`,
+  `TextField`, `List` and dialog views are focusable by default, so Tab moves between controls and
+  a form starts on its first control, not its heading. A host whose plain rows should take
+  Terminal.Gui focus sets the new `Focusable` predicate (the Show-Processes sample does).
+- `TerminalGuiInputSource`: named keys carry their modifiers (`key.ctrl+ArrowDown`,
+  `key.shift+tab`, `key.ctrl+space`, `key.alt+enter`); before, any modifier on a named key made it
+  unmappable. Shift is named for named keys only (letters stay caps-folded). New names:
+  `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `f1`–`f12`.
+- **Full-screen hosts consume only keys a `command:` binding used** (`StrataInteractiveHost`, the
+  Show-Processes sample). They used to mark every mappable key handled, which swallowed Tab,
+  Enter and the arrows: in `db-query.ps1` focus could not reach the query field or the Run button.
+  New: `InteractionHost.DispatchCount`, `StrataInteractiveHost.RouteKey`.
+- **`Strata.JsonPath` and `Strata.Dsl` use JsonPath.Net 2.2.0** (was 1.1.6), which brings
+  Json.More.Net 2.2.0; both stay plain MIT. No Strata API changes; the RFC 9535 Compliance Test
+  Suite result is unchanged (726 of 738 through Strata, 732 for JsonPath.Net alone). Fixes from the
+  library: a nodelist function used as an existence test works, nodelist functions nest,
+  and a path printed as text, as in the `location` capture, escapes the characters RFC 9535
+  requires. JsonPath.Net 3.x is deliberately not used: its NuGet binaries carry the json-everything
+  maintenance-fee EULA.
 
 ### Added
 
@@ -50,12 +148,56 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `TreeQueryScope` (`Strata.Abstractions`): a per-thread cache of child lists used by the cascade
   for sibling queries; available to custom pseudo-classes.
 - `PsObjectTreeAdapter.BareTypeName`.
+- `Strata.Layout.Yoga.Tests` runs the 244 cases of upstream Yoga's Chrome-generated fixture suite
+  (gentest) that Strata's properties can express.
+- `TerminalSignalGuard` (`Strata.Render.TerminalGui`): turns SIGINT/SIGTERM/SIGHUP/SIGQUIT into an
+  orderly exit from the Terminal.Gui loop; used by `StrataInteractiveHost` and the sample.
+- `StrataInteractiveHost.BindFieldValues`: a `TextField -Bind` field shows its store value.
+- `Strata.Dsl`: `StrataStore.Batch()` groups mutations into one `Changed` (one frame per sample,
+  never a frame with half a sample applied); `ping-monitor.ps1` uses it.
+- `Strata.Dsl`: stylesheet diagnostics. `StrataConsole.CheckStylesheet(path)` returns each problem
+  with its line and column; `Show-Styled`, `Start-StrataApp` and `Show-StrataApp` write each as a
+  warning (`path:line:column: message`); `StrataLiveHost.Diagnostics` holds them and every live frame
+  lists them under the UI (a warning printed once would be cleared by the next frame).
+- CSS escapes in identifiers (CSS Syntax 3): `[first\ name="Ada"]`, `[a\.b]`, `.md\:wide`,
+  `[\32 fa]`. They are how a selector names a JSON key or property with a space or a dot; before,
+  any backslash in an identifier was a parse error or silently became a typed predicate.
+- An id may start with a digit, as in a CSS hash token: `#1234` selects a process by its id
+  (`#\31 234` works too).
 
 ### Fixed
 
+- Combinators did not backtrack: `A > B D` failed when the nearest `B` above `D` was not a child of
+  `A`, even if a farther one was; likewise `X + A ~ C`. Found by a differential run against
+  Chromium (7,200 random selectors over random trees): Strata now agrees on every valid selector it
+  supports, and on 11,308 cascaded values (importance, specificity, order, inheritance).
+- Stack overflow (which kills the process) on deeply nested selectors (`:is(:is(…` 10k deep) and
+  `[expr]` predicates (`[((((…`, long `not`/`and`/member chains). Nesting is now bounded (32
+  functional pseudo-classes, 256 expression levels) and a deeper one is a syntax error that drops
+  only its rule.
+- `:nth-child(n-2147483647)` overflowed and matched nothing.
+- A `}` inside a `(…)` or `[…]` block in a declaration (`url(a}b)`, `x: [}]`) ended the rule there
+  (CSS Syntax 3 nests blocks), so the rest of the rule was misread as new rules.
+- `Strata.JsonPath`: `Find` mapped each result back with a recursive search from the root (O(nodes)
+  per result, and a stack overflow on a deep tree); it now indexes the tree once, iteratively.
+  `Matches` evaluated the whole path once per node asked (O(n²) per cascade); inside a
+  `TreeQueryScope` (as in a cascade) it now evaluates once per root.
+
+- `Strata.Layout.Yoga`: percentage `padding`/`margin`/`gap`, negative `margin` and `margin: auto`
+  were parsed and then ignored by the layout pass; they now apply (an auto margin centres a flex
+  item). A lone `min-*`/`max-*` declaration no longer leaves the layout trivial.
+- `Strata.Layout.Yoga`: a nested box could be placed a cell outside its parent (and over its
+  parent's next sibling) when sizes were fractional, because Yoga rounds each offset relative to its
+  parent and the pass summed those. Yoga's rounding is now off and every absolute edge is rounded to
+  the nearest cell, so boxes share exact boundaries at every depth.
+- `Strata.Layout.Yoga`: `fr` tracks in `grid-template-columns`/`-rows` collapsed to zero; they now
+  share the container's free space (after fixed and percentage tracks and gaps), resolved by a
+  second layout pass for grids that use `fr`.
 - Property names are ASCII case-insensitive (`COLOR: red`).
 - A comment inside a value, and `;`/`}` inside a quoted value, no longer break the declaration.
 - Escapes in quoted attribute values (`[Name="a\"b"]`, `\41 `) per CSS Syntax 3.
+- `[ok=true]` never matched a boolean attribute (a JSON `true`, a PowerShell `$true`): the value was
+  compared as `True`. Booleans now read as `true`/`false`, and `[ok=True]` still matches.
 - `#hex` colours rendered white/grey on 16-colour terminals (see `SpectreProjection.ColorSystem`).
 - Sibling selectors were quadratic or worse: `:last-child`, `:first-child`, `:only-child`,
   `:nth-child`, `+` and `~` over 20k siblings took ~295 s; they are now linear during a cascade.
@@ -63,9 +205,72 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   projection of plain containers are iterative.
 - `Strata.Dsl`: `StrataLiveHost` called `Console.Clear()` on a redirected non-ANSI console, which
   throws "The handle is invalid" on Windows; it now clears only an ANSI or real terminal.
+- `Strata.Dsl`: a mistake in the author's CSS file was dropped without a word (the DSL used
+  `Parse(css)`, which discards diagnostics); see the diagnostics under **Added**. The console and live
+  hosts now also accept the `command:` property, as the interactive host does.
+- Packaging: published PDBs carried the CI runner's paths (`/home/runner/work/strata/strata/src/…`)
+  instead of `/_/src/…`: `ContinuousIntegrationBuild` was passed only to the no-build pack step.
+  It is now set for any GitHub Actions or Azure Pipelines build.
+- `Strata.Dsl`: `Update-StrataStore -Value (Get-Date)` threw "Invalid cast from 'DateTime' to
+  'Double'"; arrays, hashtables and PSCustomObjects were stored as the text `System.Object[]` /
+  `@{a=1}`. Dates are stored as ISO 8601 text and collections as JSON arrays and objects; a
+  `JsonNode` from another document is copied instead of throwing "node already has a parent".
 - `Strata.Adapters.PSObject`: an array-valued `class` property (`object[]`) was ignored; generic
   types got a garbage `Kind` (cut inside the generic argument's assembly name); an `Id` getter
   that threw failed the whole wrap.
+- Spectre: a dialog `Title` was parsed as Spectre markup, so `[red]` restyled the border and a
+  stray `[` or `]` threw out of the render; its control characters were also written raw. Titles are
+  now escaped like node text.
+- Spectre: control-character escaping missed the bidi embedding/override/isolate controls
+  (U+202A–U+202E, U+2066–U+2069, "Trojan Source") and unpaired surrogates; they become U+FFFD.
+- Spectre: a tab in node text broke column and border alignment (Spectre counts it as zero cells,
+  the terminal jumps to the next tab stop). Tabs expand to 8-cell stops.
+- `InteractionHost`: a long-lived subscription handed its handler the cascade from when it was
+  created, and kept that cascade (and nodes removed since) alive; handlers now get the latest one.
+  `Reconcile` walks the tree iteratively (a 20k-deep tree overflowed the stack).
+- Terminal.Gui: an underscore in projected text or a dialog title was read as a hotkey marker and
+  hidden (`snake_case` drew as `snakecase`).
+- Terminal.Gui: a `:focused` row drew half inverted (text cyan-on-black, rest of the row
+  black-on-cyan): the focus attribute inverted colours the stylesheet had already set for focus.
+- Terminal.Gui: a node moved to another parent kept its view under the old one; a leaf that gained
+  children stayed a `Label` (stale text, children drawn inside it); removing a subtree could
+  dispose a view twice.
+- `TerminalGuiInputSource`: a key outside the Basic Multilingual Plane (emoji) was truncated to a
+  private-use character.
+- Full-screen apps killed by a signal (`kill`, SIGINT, a closed terminal) left the terminal in the
+  alternate screen with echo off, mouse tracking on and the cursor hidden. They now leave the loop
+  and restore it.
+- Terminal.Gui: a `TextField -Bind` field started empty and never showed store writes; a re-render
+  now updates it only when the bound value changed, so typing is not overwritten.
+- `StrataInteractiveHost`: a widget whose view was rebuilt lost its event wiring, and wired elements
+  were kept forever.
+- Spectre: a `display: grid` container took only its column count from `grid-template-columns`;
+  Spectre sized each column to its content and ignored `column-gap`. Fixed (cell) tracks now set the
+  column width and `column-gap` the space between columns.
+- `Strata.Adapters.PSObject`: a hashtable's or ordered dictionary's keys were not attributes
+  (`@{ Cpu = 71 }` never matched `[Cpu > 50]`, and its `Name` key gave no id). Keys are now read
+  first, as `$h.Key` does in PowerShell. An attribute whose getter throws (a ScriptProperty, a
+  disposed object) reads as absent instead of aborting the cascade.
+- `Strata.Adapters.PSObject`: a CIM instance's kind was `CimInstance#root/cimv2/Win32_Process`, which
+  no selector can name; it is now the CIM class (`Win32_Process`), and the kind hierarchy is the CIM
+  class chain (`Win32_Process`, `CIM_Process`, …, `CimInstance`).
+- `Strata.Adapters.PSObject`: a child accessor that follows an object graph with a cycle
+  (`$a.Child = $b; $b.Child = $a`) made an endless tree. A child that is already on the path from
+  the root is now left out; the same object under two siblings is still listed under both.
+- `Strata.Adapters.JsonNode`: wrapping a member on its own (`adapter.Wrap(doc["a"])`) before walking
+  the document cached a parentless wrapper that the walk then handed out, so `object > object` and
+  sibling selectors failed depending on wrap order; a node moved to another parent kept its old
+  `Parent`. Roots and children are now cached apart, and a moved node gets a new wrapper.
+
+## [0.1.0-alpha.3] — 2026-12-01
+
+The same library as 0.1.0-alpha.2, which failed to publish: its NuGet push step was rejected
+(an expired API key).
+
+### Changed
+
+- Packages publish through NuGet trusted publishing: the workflow exchanges its OIDC token for a
+  short-lived key, replacing the `NUGET_API_KEY` secret.
 
 ## [0.1.0-alpha.2] — 2026-11-30
 
@@ -180,6 +385,8 @@ through Phases 0–9 (11 packages).
   was never adopted; the selector/stylesheet parser is hand-written. Neither package is
   referenced by any project.
 
-[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.2...HEAD
+[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.4...HEAD
+[0.1.0-alpha.4]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
+[0.1.0-alpha.3]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/standardbeagle/strata/releases/tag/v0.1.0-alpha.1

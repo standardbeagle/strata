@@ -11,7 +11,7 @@ public sealed class TerminalGuiProjectionTests
     {
         var props = StylingProperties.CreateRegistry();
         var parser = new CssStylesheetParser(new CssSelectorLanguage(), props);
-        return (new Cascade(props), parser.Parse(css));
+        return (new Cascade(props), parser.Parse(css).Stylesheet);
     }
 
     private static RenderTestNode Table(out RenderTestNode[] rows, int count = 2)
@@ -268,7 +268,7 @@ public sealed class TerminalGuiProjectionTests
         var props = StylingProperties.CreateRegistry();
         LayoutProperties.RegisterAll(props);
         var parser = new CssStylesheetParser(new CssSelectorLanguage(), props);
-        return (new Cascade(props), parser.Parse(css));
+        return (new Cascade(props), parser.Parse(css).Stylesheet);
     }
 }
 

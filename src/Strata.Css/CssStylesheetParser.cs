@@ -15,7 +15,8 @@ namespace Strata.Css;
 /// comment    := '/' '*' ... '*' '/'
 /// </code>
 /// <para><b>Error recovery follows CSS Syntax 3.</b> A problem drops only the smallest thing it
-/// spoils and is reported as a <see cref="CssDiagnostic"/> with its line and column:</para>
+/// spoils and is reported as a <see cref="CssDiagnostic"/> in <see cref="CssParseResult.Diagnostics"/>,
+/// with its source, line, column and extent:</para>
 /// <list type="bullet">
 /// <item>an unknown property, or a value its descriptor rejects, drops that declaration;</item>
 /// <item>a declaration with no ':' or no value drops itself (up to the next ';');</item>
@@ -32,13 +33,15 @@ namespace Strata.Css;
 /// descriptor registered in the <see cref="IPropertyRegistry"/>. Within one rule a later
 /// declaration of the same property overrides an earlier one, as in CSS.</para>
 /// <para>With <see cref="CssParseOptions.Strict"/> the first problem throws a
-/// <see cref="CssParseException"/> instead.</para>
+/// <see cref="CssParseException"/> instead. A declaration of a property in
+/// <see cref="CssParseOptions.IgnoredProperties"/> is dropped without a diagnostic.</para>
 /// </remarks>
 public sealed class CssStylesheetParser
 {
     private readonly CssSelectorLanguage _selectors;
     private readonly IPropertyRegistry _properties;
     private readonly CssParseOptions _options;
+    private readonly HashSet<string>? _ignored;
 
     /// <summary>Create a stylesheet parser using a CSS selector language and a property registry.</summary>
     public CssStylesheetParser(CssSelectorLanguage selectors, IPropertyRegistry properties)
@@ -54,30 +57,51 @@ public sealed class CssStylesheetParser
         _selectors = selectors;
         _properties = properties;
         _options = options ?? CssParseOptions.Default;
+        _ignored = _options.IgnoredProperties is { Count: > 0 } ignored
+            ? new HashSet<string>(ignored, StringComparer.OrdinalIgnoreCase)
+            : null;
+    }
+
+    /// <summary>Parse one stylesheet text, recovering from errors and reporting each one.</summary>
+    /// <param name="css">The CSS text.</param>
+    /// <param name="sourceName">The name each diagnostic reports the text under (a file path, a
+    /// label), or <see langword="null"/>.</param>
+    /// <returns>The stylesheet and every problem found; call
+    /// <see cref="CssParseResult.ThrowIfErrors"/> to treat any problem as fatal.</returns>
+    /// <exception cref="CssParseException">Only in <see cref="CssParseOptions.Strict"/> mode.</exception>
+    public CssParseResult Parse(string css, string? sourceName = null)
+    {
+        ArgumentNullException.ThrowIfNull(css);
+        return Parse(new[] { new CssSource(css, sourceName) });
     }
 
     /// <summary>
-    /// Parse a stylesheet source string, recovering from errors (diagnostics are discarded; use
-    /// the <see cref="Parse(string, out IReadOnlyList{CssDiagnostic})"/> overload to see them).
+    /// Parse several stylesheet texts into one stylesheet, as the CSS cascade orders several
+    /// sheets: a rule's order of appearance is its source's place in <paramref name="sources"/>,
+    /// then its position in that source, so at equal specificity a later source wins.
     /// </summary>
+    /// <remarks>Each source is parsed on its own: a rule left open at the end of one source
+    /// closes there and cannot swallow the next, and each diagnostic names its source, with a
+    /// line and column counted in it.</remarks>
     /// <exception cref="CssParseException">Only in <see cref="CssParseOptions.Strict"/> mode.</exception>
-    public IStylesheet Parse(string source) => Parse(source, out _);
-
-    /// <summary>Parse a stylesheet source string and report every problem found.</summary>
-    /// <param name="source">The CSS text.</param>
-    /// <param name="diagnostics">Each recovered-from problem, in source order. Empty for a clean sheet.</param>
-    /// <exception cref="CssParseException">Only in <see cref="CssParseOptions.Strict"/> mode.</exception>
-    public IStylesheet Parse(string source, out IReadOnlyList<CssDiagnostic> diagnostics)
+    public CssParseResult Parse(IEnumerable<CssSource> sources)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        var run = new Run(this, source);
-        var rules = run.ParseSheet();
-        diagnostics = run.Diagnostics;
+        ArgumentNullException.ThrowIfNull(sources);
+        var rules = new List<IRule>();
+        var diagnostics = new List<CssDiagnostic>();
+        foreach (var source in sources)
+        {
+            ArgumentNullException.ThrowIfNull(source, nameof(sources));
+            ArgumentNullException.ThrowIfNull(source.Text, nameof(sources));
+            var run = new Run(this, source.Text, source.Name);
+            run.ParseSheet(rules);
+            diagnostics.AddRange(run.Diagnostics);
+        }
 
         // Version is a hash-equivalent integer of the rule count + content order. Real
         // hot-reload callers re-construct the stylesheet from a newer source; the cascade
         // engine reads Version, not content.
-        return new Stylesheet(rules, version: rules.Count);
+        return new CssParseResult(new Stylesheet(rules, version: rules.Count), diagnostics);
     }
 
     /// <summary>One parse of one source text.</summary>
@@ -85,22 +109,24 @@ public sealed class CssStylesheetParser
     {
         private readonly CssStylesheetParser _owner;
         private readonly string _s;
+        private readonly string? _name;
         private readonly List<CssDiagnostic> _diagnostics = new();
         private readonly HashSet<(int, string)> _reported = new();
         private LineMap? _lines;
 
-        public Run(CssStylesheetParser owner, string source)
+        public Run(CssStylesheetParser owner, string source, string? name)
         {
             _owner = owner;
             _s = source;
+            _name = name;
         }
 
         public IReadOnlyList<CssDiagnostic> Diagnostics => _diagnostics;
 
-        public List<IRule> ParseSheet()
+        /// <summary>Append this source's rules to <paramref name="rules"/>, numbered after those already there.</summary>
+        public void ParseSheet(List<IRule> rules)
         {
-            var rules = new List<IRule>();
-            var order = 0;
+            var order = rules.Count;
             var i = 0;
 
             while (true)
@@ -117,11 +143,11 @@ public sealed class CssStylesheetParser
                         SkipAtRule(ref i);
                         continue;
                     case '}':
-                        Report(i, "Unexpected '}' ignored");
+                        Report(i, 1, "Unexpected '}'", "it was ignored");
                         i++;
                         continue;
                     case ';':
-                        Report(i, "Unexpected ';' ignored");
+                        Report(i, 1, "Unexpected ';'", "it was ignored");
                         i++;
                         continue;
                 }
@@ -130,13 +156,13 @@ public sealed class CssStylesheetParser
                 var open = ScanTo(i, stopAtOpenBrace: true, stopAtSemicolon: false, stopAtCloseBrace: true);
                 if (open >= _s.Length)
                 {
-                    Report(preludeStart, "Expected '{' after the selector; the text was ignored");
+                    Report(preludeStart, open - preludeStart, "Expected '{' after the selector", "the text was ignored");
                     break;
                 }
 
                 if (_s[open] == '}')
                 {
-                    Report(preludeStart, "Expected '{' after the selector; the text up to '}' was ignored");
+                    Report(preludeStart, open + 1 - preludeStart, "Expected '{' after the selector", "the text up to '}' was ignored");
                     i = open + 1;
                     continue;
                 }
@@ -145,7 +171,7 @@ public sealed class CssStylesheetParser
                 int bodyEnd;
                 if (close >= _s.Length)
                 {
-                    Report(open, "Rule is not closed: a '}' is missing (closed at the end of the text)");
+                    Report(open, 1, "Rule is not closed: a '}' is missing", "the rule was closed at the end of the text");
                     bodyEnd = _s.Length;
                     i = _s.Length;
                 }
@@ -169,8 +195,6 @@ public sealed class CssStylesheetParser
                     rules.Add(new Rule(sel, declarations, order++));
                 }
             }
-
-            return rules;
         }
 
         /// <summary>Parse a rule's selector list; <see langword="null"/> (rule dropped) if any item is bad.</summary>
@@ -183,7 +207,7 @@ public sealed class CssStylesheetParser
             {
                 if (text.Length == 0)
                 {
-                    Report(offsets(offset), "Empty selector in a selector list; the rule was dropped");
+                    Report(offsets(offset), 0, "Empty selector in a selector list", "the rule was dropped");
                     return null;
                 }
 
@@ -194,15 +218,23 @@ public sealed class CssStylesheetParser
                 }
                 catch (SelectorSyntaxException ex)
                 {
-                    Report(offsets(offset + ex.Position), $"{ex.Reason} in selector '{text}'; the rule was dropped");
+                    var at = offsets(offset + ex.Position);
+                    Report(
+                        at,
+                        Math.Max(0, offsets(offset + text.Length - 1) + 1 - at),
+                        $"{CssExcerpt.ShortenQuoted(ex.Reason)} in selector '{CssExcerpt.Of(text)}'",
+                        "the rule was dropped");
                     return null;
                 }
 
                 if (selector.UsesTypedPredicates && !CssPredicates.IsEnabled)
                 {
+                    var at = offsets(offset);
                     Report(
-                        offsets(offset),
-                        $"Selector '{text}' uses an [expr] predicate, which needs CssPredicates.Enable(); the rule was dropped");
+                        at,
+                        offsets(offset + text.Length - 1) + 1 - at,
+                        $"Selector '{CssExcerpt.Of(text)}' uses an [expr] predicate, which needs CssPredicates.Enable()",
+                        "the rule was dropped");
                     return null;
                 }
 
@@ -234,8 +266,9 @@ public sealed class CssStylesheetParser
                 var declStart = i;
                 if (!IsIdentStart(_s[i]))
                 {
-                    Report(i, $"Expected a property name, found '{_s[i]}'; the declaration was ignored");
+                    var badStart = i;
                     i = SkipDeclaration(i, end);
+                    Report(badStart, i - badStart, $"Expected a property name, found '{_s[badStart]}'", "the declaration was ignored");
                     continue;
                 }
 
@@ -248,8 +281,8 @@ public sealed class CssStylesheetParser
                 SkipTrivia(ref i, end);
                 if (i >= end || _s[i] != ':')
                 {
-                    Report(declStart, $"Expected ':' after property '{propertyName}'; the declaration was ignored");
                     i = SkipDeclaration(i, end);
+                    Report(declStart, i - declStart, $"Expected ':' after property '{CssExcerpt.Of(propertyName)}'", "the declaration was ignored");
                     continue;
                 }
 
@@ -258,8 +291,12 @@ public sealed class CssStylesheetParser
                 var valueEnd = ScanTo(i, stopAtOpenBrace: true, stopAtSemicolon: true, stopAtCloseBrace: false, limit: end);
                 if (valueEnd < end && _s[valueEnd] == '{')
                 {
-                    Report(valueEnd, "Nested blocks are not supported; the declaration was ignored");
                     i = SkipDeclaration(valueEnd, end);
+                    if (!IsIgnored(propertyName))
+                    {
+                        Report(valueEnd, i - valueEnd, "Nested blocks are not supported", "the declaration was ignored");
+                    }
+
                     continue;
                 }
 
@@ -267,16 +304,21 @@ public sealed class CssStylesheetParser
                 var rawValue = StripComments(valueStart, valueEnd, out _).Trim();
                 var important = TrimImportant(ref rawValue);
 
+                if (IsIgnored(propertyName))
+                {
+                    continue;
+                }
+
                 if (rawValue.Length == 0)
                 {
-                    Report(declStart, $"Property '{propertyName}' has no value; the declaration was ignored");
+                    Report(declStart, valueEnd - declStart, $"Property '{CssExcerpt.Of(propertyName)}' has no value", "the declaration was ignored");
                     continue;
                 }
 
                 if (!_owner._properties.TryGet(propertyName, out var descriptor)
                     && !_owner._properties.TryGet(propertyName.ToLowerInvariant(), out descriptor))
                 {
-                    Report(declStart, $"Unknown property '{propertyName}'; the declaration was ignored");
+                    Report(declStart, propertyName.Length, $"Unknown property '{CssExcerpt.Of(propertyName)}'", "the declaration was ignored");
                     continue;
                 }
 
@@ -287,9 +329,18 @@ public sealed class CssStylesheetParser
                 }
                 catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
                 {
+                    var valueAt = SkipLeadingTrivia(valueStart, valueEnd);
+                    var valueStop = valueEnd;
+                    while (valueStop > valueAt && char.IsWhiteSpace(_s[valueStop - 1]))
+                    {
+                        valueStop--;
+                    }
+
                     Report(
-                        SkipLeadingTrivia(valueStart, valueEnd),
-                        $"Invalid value for '{propertyName}': {ex.Message.TrimEnd('.')}; the declaration was ignored");
+                        valueAt,
+                        valueStop - valueAt,
+                        $"Invalid value for '{CssExcerpt.Of(propertyName)}': {CssExcerpt.ShortenQuoted(ex.Message.TrimEnd('.'))}",
+                        "the declaration was ignored");
                     continue;
                 }
 
@@ -332,12 +383,12 @@ public sealed class CssStylesheetParser
                 nameEnd++;
             }
 
-            var name = _s[at..nameEnd];
+            var name = CssExcerpt.Of(_s[at..nameEnd]);
             var stop = ScanTo(nameEnd, stopAtOpenBrace: true, stopAtSemicolon: true, stopAtCloseBrace: false);
             if (stop >= _s.Length)
             {
-                Report(at, $"At-rule '{name}' is not supported; it was ignored");
                 i = _s.Length;
+                Report(at, i - at, $"At-rule '{name}' is not supported", "it was ignored");
                 return;
             }
 
@@ -351,7 +402,7 @@ public sealed class CssStylesheetParser
                 i = close >= _s.Length ? _s.Length : close + 1;
             }
 
-            Report(at, $"At-rule '{name}' is not supported; it was ignored");
+            Report(at, i - at, $"At-rule '{name}' is not supported", "it was ignored");
         }
 
         /// <summary>Skip a bad declaration: up to and including the next top-level ';' (or a {} block).</summary>
@@ -418,7 +469,12 @@ public sealed class CssStylesheetParser
             return limit;
         }
 
-        /// <summary>The '}' matching the '{' at <paramref name="open"/>, or the limit if it is never closed.</summary>
+        /// <summary>
+        /// The '}' matching the '{' at <paramref name="open"/>, or the limit if it is never closed.
+        /// Blocks nest as CSS Syntax 3 §5.4.8 "consume a simple block" says: a '(' or '[' block
+        /// runs to its own closer, so a '}' inside one (<c>x: [}]</c>, <c>url(a}b)</c>) does not
+        /// end the rule, and a closer that does not match the innermost open block is ignored.
+        /// </summary>
         private int MatchingBrace(int open, int limit = -1)
         {
             if (limit < 0)
@@ -426,7 +482,7 @@ public sealed class CssStylesheetParser
                 limit = _s.Length;
             }
 
-            var depth = 0;
+            var closers = new Stack<char>();
             var i = open;
             while (i < limit)
             {
@@ -446,11 +502,17 @@ public sealed class CssStylesheetParser
                         i += 2;
                         continue;
                     case '{':
-                        depth++;
+                        closers.Push('}');
                         break;
-                    case '}':
-                        depth--;
-                        if (depth == 0)
+                    case '(':
+                        closers.Push(')');
+                        break;
+                    case '[':
+                        closers.Push(']');
+                        break;
+                    case '}' or ')' or ']' when closers.Count > 0 && closers.Peek() == c:
+                        closers.Pop();
+                        if (closers.Count == 0)
                         {
                             return i;
                         }
@@ -479,7 +541,7 @@ public sealed class CssStylesheetParser
                 else if (_s[i] == '\n')
                 {
                     // CSS: an unescaped newline ends a string as a bad string.
-                    Report(open, "String is not closed before the end of the line");
+                    Report(open, i - open, "String is not closed before the end of the line", "it was closed there");
                     return i;
                 }
 
@@ -488,7 +550,7 @@ public sealed class CssStylesheetParser
 
             if (i >= limit)
             {
-                Report(open, "String is not closed");
+                Report(open, limit - open, "String is not closed", "it was closed at the end of the text");
                 return limit;
             }
 
@@ -503,7 +565,7 @@ public sealed class CssStylesheetParser
             {
                 if (end < 0)
                 {
-                    Report(i, "Comment is not closed: '*/' is missing");
+                    Report(i, _s.Length - i, "Comment is not closed: '*/' is missing", "it runs to the end of the text");
                 }
 
                 return limit;
@@ -590,7 +652,9 @@ public sealed class CssStylesheetParser
             return sb.ToString();
         }
 
-        private void Report(int offset, string message)
+        private bool IsIgnored(string propertyName) => _owner._ignored?.Contains(propertyName) == true;
+
+        private void Report(int offset, int length, string message, string recovery)
         {
             // The same bad string or comment is seen by more than one scan; report it once.
             if (!_reported.Add((offset, message)))
@@ -598,14 +662,18 @@ public sealed class CssStylesheetParser
                 return;
             }
 
+            offset = Math.Clamp(offset, 0, _s.Length);
+            length = Math.Clamp(length, 0, _s.Length - offset);
             _lines ??= new LineMap(_s);
-            var (line, column) = _lines.Locate(Math.Min(offset, _s.Length));
+            var (line, column) = _lines.Locate(offset);
             if (_owner._options.Strict)
             {
-                throw new CssParseException(message, offset, line, column);
+                // Nothing was recovered from: the parse stops here.
+                throw new CssParseException(
+                    new CssDiagnostic(_name, line, column, offset, length, CssDiagnosticSeverity.Error, message, Recovery: null));
             }
 
-            _diagnostics.Add(new CssDiagnostic(line, column, message));
+            _diagnostics.Add(new CssDiagnostic(_name, line, column, offset, length, CssDiagnosticSeverity.Error, message, recovery));
         }
 
         private static bool IsIdentStart(char c) => char.IsLetter(c) || c == '_' || c == '-';

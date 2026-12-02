@@ -64,7 +64,7 @@ public sealed class StylingValueTests
         var root = new Leaf("A", "x");
         var registry = StylingProperties.CreateRegistry();
         var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry)
-            .Parse("A { color: red; color: notacolor; } B { color: blue; }");
+            .Parse("A { color: red; color: notacolor; } B { color: blue; }").Stylesheet;
         new Cascade(registry).Compute(root, sheet)
             .GetComputed<ColorValue>(root, "color").Should().Be(ColorValue.Parse("red".AsSpan()));
     }
@@ -95,7 +95,7 @@ public sealed class StylingValueTests
     {
         var root = new Leaf("A", "x");
         var registry = StylingProperties.CreateRegistry();
-        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse($"A {{ color: {color}; }}");
+        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse($"A {{ color: {color}; }}").Stylesheet;
         var cascade = new Cascade(registry).Compute(root, sheet);
         var projection = new SpectreProjection { ColorSystem = ColorSystem.Standard };
 
@@ -107,7 +107,7 @@ public sealed class StylingValueTests
     {
         var root = new Leaf("A", "x");
         var registry = StylingProperties.CreateRegistry();
-        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse("A { color: #88ccff; }");
+        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse("A { color: #88ccff; }").Stylesheet;
         var cascade = new Cascade(registry).Compute(root, sheet);
 
         Render(new SpectreProjection().Project(root, cascade), ansi: true, ColorSystemSupport.TrueColor)
@@ -138,7 +138,7 @@ public sealed class StylingValueTests
         }
 
         var registry = StylingProperties.CreateRegistry();
-        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse("N { color: red; }");
+        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse("N { color: red; }").Stylesheet;
 
         string? text = null;
         Exception? error = null;
@@ -166,7 +166,7 @@ public sealed class StylingValueTests
     private static string RenderAnsi(string css, Leaf root)
     {
         var registry = StylingProperties.CreateRegistry();
-        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css);
+        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css).Stylesheet;
         var cascade = new Cascade(registry).Compute(root, sheet);
         return Render(new SpectreProjection().Project(root, cascade), ansi: true);
     }

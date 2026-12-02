@@ -55,6 +55,21 @@ public sealed class JsonPathSelector : ISelector
             return false;
         }
 
+        // Inside a cascade every node of the tree asks: evaluate the path once per root and
+        // answer each node from the result, instead of once per node (quadratic).
+        var scope = TreeQueryScope.Current;
+        if (scope is not null)
+        {
+            var byValue = scope.GetOrAdd(this, root, () => IndexResults(_path.Evaluate(rootJson)));
+            if (byValue.TryGetValue(target, out var hit))
+            {
+                context = BuildContext(hit);
+                return true;
+            }
+
+            return false;
+        }
+
         var result = _path.Evaluate(rootJson);
         foreach (var resultNode in result.Matches)
         {
@@ -68,6 +83,21 @@ public sealed class JsonPathSelector : ISelector
         return false;
     }
 
+    /// <summary>The first result node for each matched value, by reference.</summary>
+    private static Dictionary<JsonNode, Node> IndexResults(PathResult result)
+    {
+        var byValue = new Dictionary<JsonNode, Node>(ReferenceEqualityComparer.Instance);
+        foreach (var resultNode in result.Matches)
+        {
+            if (resultNode.Value is JsonNode value)
+            {
+                byValue.TryAdd(value, resultNode);
+            }
+        }
+
+        return byValue;
+    }
+
     /// <inheritdoc/>
     public IEnumerable<Match> Find(ITreeNode root)
     {
@@ -79,6 +109,7 @@ public sealed class JsonPathSelector : ISelector
         }
 
         var result = _path.Evaluate(rootJson);
+        Dictionary<JsonNode, ITreeNode>? byUnderlying = null;
         foreach (var resultNode in result.Matches)
         {
             if (resultNode.Value is not JsonNode value)
@@ -86,8 +117,10 @@ public sealed class JsonPathSelector : ISelector
                 continue;
             }
 
-            var matched = FindByUnderlying(root, value);
-            if (matched is not null)
+            // One walk of the tree maps every JsonNode to its ITreeNode (iterative, so depth
+            // is unbounded), instead of a recursive walk per result.
+            byUnderlying ??= IndexTree(root);
+            if (byUnderlying.TryGetValue(value, out var matched))
             {
                 yield return new Match(matched, BuildContext(resultNode));
             }
@@ -138,22 +171,27 @@ public sealed class JsonPathSelector : ISelector
         return cursor;
     }
 
-    private static ITreeNode? FindByUnderlying(ITreeNode root, JsonNode target)
+    private static Dictionary<JsonNode, ITreeNode> IndexTree(ITreeNode root)
     {
-        if (ReferenceEquals(root.Underlying, target))
+        var byUnderlying = new Dictionary<JsonNode, ITreeNode>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<ITreeNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
         {
-            return root;
-        }
-
-        foreach (var child in root.Children)
-        {
-            var found = FindByUnderlying(child, target);
-            if (found is not null)
+            var node = pending.Pop();
+            if (node.Underlying is JsonNode json)
             {
-                return found;
+                // Pre-order, first wins: the same node the old depth-first search returned.
+                byUnderlying.TryAdd(json, node);
+            }
+
+            var children = node.Children.ToList();
+            for (var i = children.Count - 1; i >= 0; i--)
+            {
+                pending.Push(children[i]);
             }
         }
 
-        return null;
+        return byUnderlying;
     }
 }

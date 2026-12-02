@@ -30,7 +30,7 @@ public sealed class TrackListPropertyDescriptor : IPropertyDescriptor
     {
         ArgumentNullException.ThrowIfNull(name);
         Name = name;
-        _trackParser = new LengthPropertyDescriptor(name, LengthValue.Auto, inherits: false);
+        _trackParser = new LengthPropertyDescriptor(name, LengthValue.Auto, inherits: false, LengthSyntax.Fr);
     }
 
     /// <inheritdoc/>

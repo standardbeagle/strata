@@ -18,7 +18,7 @@ public sealed class StylesheetParseTests
     public void Single_rule_parses()
     {
         var (parser, _) = NewParser();
-        var ss = parser.Parse("Process { color: red; }");
+        var ss = parser.Parse("Process { color: red; }").Stylesheet;
 
         ss.Rules.Should().HaveCount(1);
         var rule = ss.Rules[0];
@@ -32,7 +32,7 @@ public sealed class StylesheetParseTests
     public void Multiple_declarations_in_one_block()
     {
         var (parser, _) = NewParser();
-        var ss = parser.Parse("Process { color: red; background: white; font-weight: bold; }");
+        var ss = parser.Parse("Process { color: red; background: white; font-weight: bold; }").Stylesheet;
 
         ss.Rules.Should().HaveCount(1);
         ss.Rules[0].Declarations.Should().HaveCount(3);
@@ -44,7 +44,7 @@ public sealed class StylesheetParseTests
     public void Important_flag_is_recognized()
     {
         var (parser, _) = NewParser();
-        var ss = parser.Parse("Process { color: red !important; background: white; }");
+        var ss = parser.Parse("Process { color: red !important; background: white; }").Stylesheet;
 
         ss.Rules[0].Declarations[0].Important.Should().BeTrue();
         ss.Rules[0].Declarations[1].Important.Should().BeFalse();
@@ -54,7 +54,7 @@ public sealed class StylesheetParseTests
     public void Comma_separated_selectors_become_separate_rules()
     {
         var (parser, _) = NewParser();
-        var ss = parser.Parse("Process, Thread, .zombie { color: red; }");
+        var ss = parser.Parse("Process, Thread, .zombie { color: red; }").Stylesheet;
 
         ss.Rules.Should().HaveCount(3);
         ss.Rules.Select(r => r.SourceOrder).Should().BeEquivalentTo(new[] { 0, 1, 2 });
@@ -73,7 +73,7 @@ public sealed class StylesheetParseTests
             Process { color: red; }
             Thread { color: blue; background: white; }
             .zombie:focused { color: green !important; }
-            """);
+            """).Stylesheet;
 
         ss.Rules.Should().HaveCount(3);
         ss.Rules[0].Selector.Specificity.Should().Be(new Specificity(0, 0, 1));
@@ -89,7 +89,7 @@ public sealed class StylesheetParseTests
             /* leading comment */
             Process { color: red; /* inline */ }
             /* trailing */
-            """);
+            """).Stylesheet;
 
         ss.Rules.Should().HaveCount(1);
     }
@@ -111,9 +111,10 @@ public sealed class StylesheetParseTests
     public void Unknown_property_is_dropped_with_a_diagnostic_by_default()
     {
         var (parser, _) = NewParser();
-        var ss = parser.Parse("Process { not-a-property: x; color: red; }", out var diagnostics);
-        ss.Rules[0].Declarations.Should().ContainSingle().Which.Property.Should().Be("color");
-        diagnostics.Should().ContainSingle().Which.Message.Should().Contain("Unknown property 'not-a-property'");
+        var result = parser.Parse("Process { not-a-property: x; color: red; }");
+        result.Stylesheet.Rules[0].Declarations.Should().ContainSingle().Which.Property.Should().Be("color");
+        result.Diagnostics.Should().ContainSingle().Which.Message.Should().Be("Unknown property 'not-a-property'");
+        result.HasErrors.Should().BeTrue();
     }
 
     [Fact]
@@ -127,8 +128,9 @@ public sealed class StylesheetParseTests
     public void Missing_brace_drops_the_text_by_default()
     {
         var (parser, _) = NewParser();
-        parser.Parse("Process color: red;", out var diagnostics).Rules.Should().BeEmpty();
-        diagnostics.Should().ContainSingle();
+        var result = parser.Parse("Process color: red;");
+        result.Stylesheet.Rules.Should().BeEmpty();
+        result.Diagnostics.Should().ContainSingle();
     }
 
     [Fact]
@@ -146,7 +148,7 @@ public sealed class StylesheetParseTests
             Process { color: red; }
             Process.zombie { color: blue; }
             Process:focused { color: green !important; }
-            """);
+            """).Stylesheet;
 
         var node = new TestNode("Process",
             classes: new[] { "zombie" },

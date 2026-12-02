@@ -25,7 +25,9 @@ On each `Project(root, cascade)` it walks the tree:
 - **Existing node**: keep the view; refresh only its mutable, cascade-derived state (`Text`, `ColorScheme`). The view instance — and therefore its focus and layout — is preserved.
 - **Removed node** (in the map but no longer in the tree): remove its view from the parent, `Dispose()` it, drop it from the map.
 
-Leaf nodes (no children) project to a `Label`; container nodes project to a plain `View` that stacks its children vertically.
+Leaf nodes (no children) project to a `Label`; container nodes project to a plain `View` that stacks its children vertically. A node whose shape changes (a leaf gains children, or the reverse) gets its view rebuilt, and a node that moves to another parent takes its view with it.
+
+Only interactive kinds (`Button`, `TextField`, `List`, dialogs) take Terminal.Gui focus by default; static text does not, so Tab moves between controls. A host that wants plain rows focusable (to `SetFocus()` the `FocusController`'s node) sets `Focusable`. Projected text is data, so the `_` hotkey marker is turned off on every view the projection creates.
 
 ### Why identity matters
 
@@ -65,10 +67,19 @@ Phase 7 supplies it: `TerminalGuiInputSource : IInputSource`. It adapts Terminal
 ```csharp
 window.KeyDown += (_, key) =>
 {
-    var name = input.HandleKey(key);   // "key.j", "key.ArrowDown", "key.ctrl+c", ...
-    if (name is not null) key.Handled = true;
+    var before = interaction.DispatchCount;
+    input.HandleKey(key);              // "key.j", "key.ArrowDown", "key.ctrl+c", ...
+    if (interaction.DispatchCount != before) key.Handled = true;
 };
 ```
+
+Mark a key handled only when a binding used it. Terminal.Gui delivers a key to the focused view
+first and to the window's `KeyDown` after; Tab navigation and Enter-on-a-button run after that, so a
+handler that swallows every key leaves the app with no keyboard navigation.
+
+Wrap `Application.Run` in `using (TerminalSignalGuard.Install())`: a SIGTERM/SIGINT/SIGHUP then ends
+the loop and the `finally { Application.Shutdown(); }` restores the terminal, instead of the process
+dying in the alternate screen with echo off.
 
 The keystroke flows: `Terminal.Gui Key → TerminalGuiInputSource → InteractionHost dispatcher → command → FocusController → :focused → re-cascade → reconcile`. The whole interaction layer runs unchanged; only the input *source* is new.
 
@@ -84,8 +95,12 @@ The keystroke flows: `Terminal.Gui Key → TerminalGuiInputSource → Interactio
 | Enter / Esc / Tab | `key.enter` / `key.esc` / `key.tab` |
 | Ctrl+`c` | `key.ctrl+c` |
 | Alt+`x` | `key.alt+x` |
+| Ctrl+Down, Shift+Tab | `key.ctrl+ArrowDown`, `key.shift+tab` |
+| Backspace / Delete / Insert | `key.backspace` / `key.delete` / `key.insert` |
+| Home / End / PageUp / PageDown | `key.home` / `key.end` / `key.pageup` / `key.pagedown` |
+| F1 … F12 | `key.f1` … `key.f12` |
 
-Letters always lower-case (so a binding fires regardless of caps state; Shift is still carried on the `ConsoleKeyInfo` payload). Modifier order is fixed (`ctrl+`, then `alt+`) so a chord yields one stable name.
+Letters always lower-case (so a binding fires regardless of caps state; Shift is still carried on the `ConsoleKeyInfo` payload); other printable characters carry Shift in the character itself (`key.!`). Named keys carry it as `shift+`. Modifier order is fixed (`ctrl+`, `alt+`, `shift+`) so a chord yields one stable name.
 
 ## 6. The shared engine — one stylesheet, two renderers
 

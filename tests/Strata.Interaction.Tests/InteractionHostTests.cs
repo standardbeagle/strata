@@ -9,7 +9,7 @@ public sealed class InteractionHostTests
     {
         var props = InteractionProperties.CreateRegistry();
         var parser = new CssStylesheetParser(new CssSelectorLanguage(), props);
-        var sheet = parser.Parse(css);
+        var sheet = parser.Parse(css).Stylesheet;
         return (new Cascade(props), sheet);
     }
 

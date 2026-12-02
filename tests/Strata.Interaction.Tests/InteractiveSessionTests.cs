@@ -9,7 +9,7 @@ public sealed class InteractiveSessionTests
     {
         var props = InteractionProperties.CreateRegistry();
         var parser = new CssStylesheetParser(new CssSelectorLanguage(), props);
-        return (new Cascade(props), parser.Parse(css));
+        return (new Cascade(props), parser.Parse(css).Stylesheet);
     }
 
     // Navigation binds once on the Table container (so one keystroke = one move), while rows gain

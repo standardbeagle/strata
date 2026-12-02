@@ -25,6 +25,9 @@ internal sealed class TypedPredicate
 
     public string Expression { get; }
 
+    /// <summary>Offset of the opening <c>[</c> in the selector source, for diagnostics.</summary>
+    public int Position { get; init; }
+
     internal ExprNode Ast { get; }
 
     public bool Evaluate(object? underlying)

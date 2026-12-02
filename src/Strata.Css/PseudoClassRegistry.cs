@@ -65,9 +65,11 @@ public sealed class PseudoClassRegistry : IPseudoClassRegistry
     /// <inheritdoc/>
     public bool Contains(string name) => _predicates.ContainsKey(name);
 
+    // A node without a parent is first, last and only among its inclusive siblings
+    // (Selectors 4 §13.3), as the document element is in a browser.
     private static bool IsFirstChild(ITreeNode node)
-        => TreeQueryScope.TryLocate(node, out _, out var index) && index == 0;
+        => SelectorMatcher.TryPosition(node, out var index, out _) && index == 0;
 
     private static bool IsLastChild(ITreeNode node)
-        => TreeQueryScope.TryLocate(node, out var siblings, out var index) && index == siblings.Count - 1;
+        => SelectorMatcher.TryPosition(node, out var index, out var count) && index == count - 1;
 }

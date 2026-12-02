@@ -1,7 +1,6 @@
 using Spectre.Console;
 using Strata.Core;
 using Strata.Css;
-using Strata.Properties.Styling;
 using Strata.Render.Spectre;
 
 namespace Strata.Dsl;
@@ -23,13 +22,23 @@ public static class StrataConsole
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(console);
 
-        var css = File.ReadAllText(cssPath);
-        var registry = StylingProperties.CreateRegistry();
-        var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css);
+        var registry = DslStylesheet.CreateRegistry();
+        var stylesheet = DslStylesheet.Load(cssPath, registry).Stylesheet;
         var cascade = new Cascade(registry).Compute(root, stylesheet);
 
         var projection = new SpectreProjection { TextSelector = StrataText.ForNode };
 
         console.Write(projection.Project(root, cascade));
+    }
+
+    /// <summary>
+    /// The problems in a stylesheet file, each with its 1-based line and column and
+    /// <paramref name="cssPath"/> as its source. Rendering recovers from them as CSS does (the bad
+    /// declaration or rule is dropped); call this to show them. The <c>Strata.PowerShell</c>
+    /// functions write each as a warning, its <c>ToString()</c>: <c>path:line:column: message</c>.
+    /// </summary>
+    public static IReadOnlyList<CssDiagnostic> CheckStylesheet(string cssPath)
+    {
+        return DslStylesheet.Load(cssPath, DslStylesheet.CreateRegistry()).Diagnostics;
     }
 }

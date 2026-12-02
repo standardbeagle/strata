@@ -23,4 +23,10 @@
     <ProjectReference Include="..\..\src\Strata.Core\Strata.Core.csproj" />
     <ProjectReference Include="..\..\src\Strata.Adapters.JsonNode\Strata.Adapters.JsonNode.csproj" />
   </ItemGroup>
+
+  <!-- RFC 9535 JSONPath Compliance Test Suite (BSD-2; see ComplianceSuite/README.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="ComplianceSuite\cts.json" LogicalName="ComplianceSuite.cts.json" />
+    <None Include="ComplianceSuite\LICENSE;ComplianceSuite\NOTICE;ComplianceSuite\README.md" />
+  </ItemGroup>
 </Project>

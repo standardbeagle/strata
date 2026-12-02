@@ -10,8 +10,11 @@ namespace Strata.Properties.Styling;
 /// <remarks>
 /// Inheritance follows CSS conventions where they make sense for a terminal:
 /// text-affecting properties (<c>color</c>, <c>font-weight</c>, <c>font-style</c>,
-/// <c>text-decoration</c>, <c>wrap</c>) inherit; box properties (<c>background</c>,
-/// <c>overflow</c>, <c>padding</c>, <c>margin</c>) do not.
+/// <c>text-decoration</c>, <c>text-align</c>, <c>wrap</c>) inherit; box properties
+/// (<c>background</c>, <c>overflow</c>, <c>padding</c>, <c>margin</c>) do not.
+/// <c>text-decoration</c> is the one deliberate difference: CSS does not inherit it but draws an
+/// ancestor's decoration through its descendants' text, which a terminal can only express by
+/// inheriting it — so here a descendant can turn it off with <c>none</c>, which CSS cannot.
 /// </remarks>
 public static class StylingProperties
 {
@@ -91,9 +94,9 @@ public static class StylingProperties
             TextDecoration, initial: "none", inherits: true, allowedValues: TextDecorationValues, aliases: TextDecorationAliases));
 
         // text-align drives grid column alignment in the Spectre projection (right-align
-        // numeric columns). Non-inherited: alignment is per box, not inherited from a parent.
+        // numeric columns). It inherits, as in CSS: "Table { text-align: right }" aligns every cell.
         registry.Register(new EnumPropertyDescriptor(
-            TextAlign, initial: "left", inherits: false, allowedValues: TextAlignValues));
+            TextAlign, initial: "left", inherits: true, allowedValues: TextAlignValues));
 
         registry.Register(new EnumPropertyDescriptor(
             Wrap, initial: "wrap", inherits: true, allowedValues: WrapValues));
@@ -102,10 +105,10 @@ public static class StylingProperties
             Overflow, initial: "visible", inherits: false, allowedValues: OverflowValues));
 
         registry.Register(new LengthPropertyDescriptor(
-            Padding, new LengthValue(0, LengthUnit.Cells), inherits: false));
+            Padding, new LengthValue(0, LengthUnit.Cells), inherits: false, LengthSyntax.None));
 
         registry.Register(new LengthPropertyDescriptor(
-            Margin, new LengthValue(0, LengthUnit.Cells), inherits: false));
+            Margin, new LengthValue(0, LengthUnit.Cells), inherits: false, LengthSyntax.Negative));
     }
 
     /// <summary>Create a fresh registry pre-populated with every styling descriptor.</summary>

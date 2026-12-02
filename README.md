@@ -46,9 +46,13 @@ dotnet add package StandardBeagle.Strata.Adapters.PSObject --prerelease
 
 ## Target framework
 
-Libraries target `net8.0` and `net10.0` (so PowerShell 7.4 and 7.5+ hosts can both load them) and are
+Libraries target `net8.0` and `net10.0` and are
 Native AOT / trim compatible. The one exception is `[expr]` typed predicates, which use reflection and are
 opt-in via `CssPredicates.Enable()`.
+
+PowerShell: 7.4 (.NET 8) and 7.5 (.NET 9) load the `net8.0` build; 7.6+ (.NET 10) can load either. A
+host on .NET 9 cannot load the `net10.0` build, so a PowerShell module that bundles Strata ships the
+`net8.0` assemblies unless it requires 7.6.
 
 ## License
 

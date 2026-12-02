@@ -14,7 +14,7 @@ public sealed class SpectreLayoutProjectionTests
     {
         var registry = StylingProperties.CreateRegistry();
         LayoutProperties.RegisterAll(registry);
-        var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css);
+        var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css).Stylesheet;
         var cascade = new Cascade(registry).Compute(root, stylesheet);
         var layout = YogaLayoutPass.Compute(root, cascade, new global::Strata.Layout.Yoga.Size(width, height));
         return (cascade, layout);
@@ -32,6 +32,30 @@ public sealed class SpectreLayoutProjectionTests
         console.Profile.Width = width;
         console.Write(renderable);
         return writer.ToString();
+    }
+
+    [Fact]
+    public void Grid_columns_take_their_track_widths_and_the_column_gap()
+    {
+        // Before: only the track count was used; Spectre sized each column to its content and
+        // put its own 2-cell padding between them, so "grid-template-columns: 12 6" and
+        // "column-gap: 3" were ignored (the dashboard sample's 24-cell cards drew 20 wide).
+        var root = new LayoutNode("Grid", "grid")
+            .Add(new LayoutNode("Cell", text: "a"))
+            .Add(new LayoutNode("Cell", text: "b"))
+            .Add(new LayoutNode("Cell", text: "ccc"))
+            .Add(new LayoutNode("Cell", text: "d"));
+        var (cascade, layout) = StyleAndLayout(
+            "#grid { display: grid; grid-template-columns: 12 6; grid-template-rows: 1 1; column-gap: 3; }",
+            root,
+            width: 80,
+            height: 10);
+
+        var lines = RenderToText(new SpectreProjection().Project(root, cascade, layout))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        lines[0].TrimEnd().Should().Be("a" + new string(' ', 11 + 3) + "b");
+        lines[1].TrimEnd().Should().Be("ccc" + new string(' ', 9 + 3) + "d");
     }
 
     [Fact]

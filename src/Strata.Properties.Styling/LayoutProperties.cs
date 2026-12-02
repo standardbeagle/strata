@@ -118,22 +118,26 @@ public static class LayoutProperties
         registry.Register(new NumberPropertyDescriptor(FlexShrink, 1, inherits: false));
         registry.Register(new NumberPropertyDescriptor(ZIndex, 0, inherits: false));
 
-        registry.Register(new LengthPropertyDescriptor(FlexBasis, LengthValue.Auto, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(Width, LengthValue.Auto, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(Height, LengthValue.Auto, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(MinWidth, LengthValue.Auto, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(MaxWidth, LengthValue.Auto, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(MinHeight, LengthValue.Auto, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(MaxHeight, LengthValue.Auto, inherits: false));
+        // CSS value ranges: sizes, flex-basis, padding and gaps are non-negative; insets (and margin,
+        // in StylingProperties) may be negative; max-* take "none"; "fr" is only for track lists.
+        registry.Register(new LengthPropertyDescriptor(FlexBasis, LengthValue.Auto, inherits: false, LengthSyntax.None));
+        registry.Register(new LengthPropertyDescriptor(Width, LengthValue.Auto, inherits: false, LengthSyntax.None));
+        registry.Register(new LengthPropertyDescriptor(Height, LengthValue.Auto, inherits: false, LengthSyntax.None));
+        registry.Register(new LengthPropertyDescriptor(MinWidth, LengthValue.Auto, inherits: false, LengthSyntax.None));
+        registry.Register(new LengthPropertyDescriptor(MaxWidth, LengthValue.Auto, inherits: false, LengthSyntax.NoneKeyword));
+        registry.Register(new LengthPropertyDescriptor(MinHeight, LengthValue.Auto, inherits: false, LengthSyntax.None));
+        registry.Register(new LengthPropertyDescriptor(MaxHeight, LengthValue.Auto, inherits: false, LengthSyntax.NoneKeyword));
 
-        registry.Register(new LengthPropertyDescriptor(Top, LengthValue.Auto, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(Right, LengthValue.Auto, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(Bottom, LengthValue.Auto, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(Left, LengthValue.Auto, inherits: false));
+        registry.Register(new LengthPropertyDescriptor(Top, LengthValue.Auto, inherits: false, LengthSyntax.Negative));
+        registry.Register(new LengthPropertyDescriptor(Right, LengthValue.Auto, inherits: false, LengthSyntax.Negative));
+        registry.Register(new LengthPropertyDescriptor(Bottom, LengthValue.Auto, inherits: false, LengthSyntax.Negative));
+        registry.Register(new LengthPropertyDescriptor(Left, LengthValue.Auto, inherits: false, LengthSyntax.Negative));
 
-        registry.Register(new LengthPropertyDescriptor(Gap, ZeroCells, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(RowGap, ZeroCells, inherits: false));
-        registry.Register(new LengthPropertyDescriptor(ColumnGap, ZeroCells, inherits: false));
+        // row-gap / column-gap start as auto ("not set": CSS's "normal"), so an explicit 0 can
+        // override a non-zero gap.
+        registry.Register(new LengthPropertyDescriptor(Gap, ZeroCells, inherits: false, LengthSyntax.None));
+        registry.Register(new LengthPropertyDescriptor(RowGap, LengthValue.Auto, inherits: false, LengthSyntax.None));
+        registry.Register(new LengthPropertyDescriptor(ColumnGap, LengthValue.Auto, inherits: false, LengthSyntax.None));
 
         registry.Register(new TrackListPropertyDescriptor(GridTemplateColumns));
         registry.Register(new TrackListPropertyDescriptor(GridTemplateRows));

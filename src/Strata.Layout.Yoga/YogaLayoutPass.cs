@@ -11,10 +11,13 @@ namespace Strata.Layout.Yoga;
 /// tech-design §4.1.
 /// </summary>
 /// <remarks>
-/// <para><b>Cell rounding.</b> Yoga returns <see cref="float"/> rects; the terminal addresses
-/// integer cells only. Each edge is rounded to the nearest cell, and widths/heights are derived
-/// as <c>round(right) - round(left)</c> so adjacent boxes share an exact boundary and there is no
-/// sub-cell drift (the second documented Phase 4 risk).</para>
+/// <para><b>Cell rounding.</b> Yoga computes in <see cref="float"/>; the terminal addresses
+/// integer cells only. Yoga's own pixel-grid rounding is switched off (point scale factor 0)
+/// because it rounds each offset relative to its parent, and summing rounded offsets down the tree
+/// drifts: a child could land a cell outside its parent. Instead each absolute edge is rounded to
+/// the nearest cell (half up, as Yoga and browsers do), and widths/heights are derived as
+/// <c>round(right) - round(left)</c>, so adjacent boxes share an exact boundary at every depth and
+/// a child never leaves its parent's cells (the second documented Phase 4 risk).</para>
 ///
 /// <para><b>Yoga copy-on-write.</b> <see cref="LayoutAlgorithm.CalculateLayout"/> may clone child
 /// nodes internally, so the <see cref="YogaNode"/> references captured at build time are not the
@@ -34,6 +37,16 @@ namespace Strata.Layout.Yoga;
 /// </remarks>
 public sealed class YogaLayoutPass
 {
+    // Shared by every node: no pixel-grid rounding (see class remarks). Read-only after creation.
+    private static readonly Config UnroundedConfig = CreateConfig();
+
+    private static Config CreateConfig()
+    {
+        var config = new Config();
+        config.SetPointScaleFactor(0);
+        return config;
+    }
+
     /// <summary>
     /// Compute layout for the tree rooted at <paramref name="root"/> using <paramref name="cascade"/>'s
     /// computed values and <paramref name="available"/> as the root's available cell area.
@@ -52,37 +65,74 @@ public sealed class YogaLayoutPass
             return LayoutResult.TrivialResult;
         }
 
-        // Build the parallel Yoga tree in the same child order as the Strata tree, so rects can
-        // be recovered later by index-walking from the root (see class remarks on copy-on-write).
-        var yogaRoot = BuildNode(root, cascade);
-
         var availWidth = available.IsWidthBounded ? available.Width : float.NaN;
         var availHeight = available.IsHeightBounded ? available.Height : float.NaN;
-        LayoutAlgorithm.CalculateLayout(yogaRoot, availWidth, availHeight, Direction.LTR);
+
+        // Build the parallel Yoga tree in the same child order as the Strata tree, so rects can
+        // be recovered later by index-walking from the root (see class remarks on copy-on-write).
+        // A grid with fr tracks needs its container's size first: lay out once, resolve the fr
+        // tracks to cells from the container's content box, and lay out again. Each pass settles
+        // one more level of nested fr grids.
+        Dictionary<ITreeNode, ResolvedTracks>? resolved = null;
+        YogaNode yogaRoot;
+        for (var pass = 0; ; pass++)
+        {
+            var hasFrGrid = false;
+            yogaRoot = BuildNode(root, cascade, resolved, ref hasFrGrid);
+            LayoutAlgorithm.CalculateLayout(yogaRoot, availWidth, availHeight, Direction.LTR);
+            if (!hasFrGrid || pass == MaxFrPasses)
+            {
+                break;
+            }
+
+            var next = new Dictionary<ITreeNode, ResolvedTracks>();
+            ResolveFrTracks(root, yogaRoot, cascade, next);
+            if (resolved is not null && SameTracks(resolved, next))
+            {
+                break;
+            }
+
+            resolved = next;
+        }
 
         var rects = new Dictionary<ITreeNode, Rect>();
         var clipped = new HashSet<ITreeNode>();
-        Recover(root, yogaRoot, originX: 0, originY: 0, rects, clipped);
+        Recover(root, yogaRoot, originX: 0d, originY: 0d, rects, clipped);
 
         return new LayoutResult(rects, clipped, trivial: false);
     }
 
-    private static YogaNode BuildNode(ITreeNode node, ICascadeResult cascade)
+    private const int MaxFrPasses = 8;
+
+    /// <summary>A grid container's track sizes in cells, fr tracks resolved (null: not resolved).</summary>
+    private sealed record ResolvedTracks(double[]? Columns, double[]? Rows);
+
+    private static YogaNode BuildNode(
+        ITreeNode node,
+        ICascadeResult cascade,
+        Dictionary<ITreeNode, ResolvedTracks>? resolved,
+        ref bool hasFrGrid)
     {
-        var yoga = new YogaNode();
+        var yoga = new YogaNode(UnroundedConfig);
         ApplyStyle(yoga, node, cascade);
 
         var isGrid = Enum(node, cascade, LayoutProperties.Display) == "grid";
         var columns = isGrid ? TrackList(node, cascade, LayoutProperties.GridTemplateColumns) : default;
         var rows = isGrid ? TrackList(node, cascade, LayoutProperties.GridTemplateRows) : default;
+        ResolvedTracks? tracks = null;
+        if (isGrid && (HasFr(columns) || HasFr(rows)))
+        {
+            hasFrGrid = true;
+            resolved?.TryGetValue(node, out tracks);
+        }
 
         var index = 0;
         foreach (var child in node.Children)
         {
-            var childYoga = BuildNode(child, cascade);
+            var childYoga = BuildNode(child, cascade, resolved, ref hasFrGrid);
             if (isGrid)
             {
-                ApplyGridCell(childYoga.Style, index, columns, rows);
+                ApplyGridCell(childYoga.Style, index, columns, rows, tracks);
             }
 
             yoga.InsertChild(childYoga, (UIntPtr)index);
@@ -92,20 +142,141 @@ public sealed class YogaLayoutPass
         return yoga;
     }
 
+    private static bool HasFr(TrackListValue tracks)
+        => !tracks.Tracks.IsDefaultOrEmpty && tracks.Tracks.Any(t => t.Unit == LengthUnit.Fr);
+
+    /// <summary>
+    /// Resolve every fr grid's tracks against its content box from the previous pass (CSS Grid
+    /// §12.7: the free space left after fixed and percentage tracks and gaps, shared in proportion
+    /// to the fr factors, with a divisor of at least 1).
+    /// </summary>
+    private static void ResolveFrTracks(
+        ITreeNode node,
+        YogaNode yoga,
+        ICascadeResult cascade,
+        Dictionary<ITreeNode, ResolvedTracks> resolved)
+    {
+        if (Enum(node, cascade, LayoutProperties.Display) == "grid")
+        {
+            var columns = TrackList(node, cascade, LayoutProperties.GridTemplateColumns);
+            var rows = TrackList(node, cascade, LayoutProperties.GridTemplateRows);
+            if (HasFr(columns) || HasFr(rows))
+            {
+                var layout = yoga.Layout;
+                var innerWidth = Finite(layout.Dimension(Dimension.Width))
+                    - layout.Padding(PhysicalEdge.Left) - layout.Padding(PhysicalEdge.Right)
+                    - layout.Border(PhysicalEdge.Left) - layout.Border(PhysicalEdge.Right);
+                var innerHeight = Finite(layout.Dimension(Dimension.Height))
+                    - layout.Padding(PhysicalEdge.Top) - layout.Padding(PhysicalEdge.Bottom)
+                    - layout.Border(PhysicalEdge.Top) - layout.Border(PhysicalEdge.Bottom);
+                var columnGap = GridGap(node, cascade, LayoutProperties.ColumnGap, innerWidth);
+                var rowGap = GridGap(node, cascade, LayoutProperties.RowGap, innerHeight);
+                resolved[node] = new ResolvedTracks(
+                    HasFr(columns) ? ResolveAxis(columns, innerWidth, columnGap) : null,
+                    HasFr(rows) ? ResolveAxis(rows, innerHeight, rowGap) : null);
+            }
+        }
+
+        var i = 0;
+        foreach (var child in node.Children)
+        {
+            var childYoga = yoga.GetChild((UIntPtr)i)
+                ?? throw new InvalidOperationException(
+                    $"Yoga child at index {i} was missing after layout; tree build is out of sync.");
+            ResolveFrTracks(child, childYoga, cascade, resolved);
+            i++;
+        }
+    }
+
+    private static double GridGap(ITreeNode node, ICascadeResult cascade, string axisProperty, double inner)
+    {
+        var gap = Length(node, cascade, axisProperty);
+        if (gap.Unit == LengthUnit.Auto)
+        {
+            gap = Length(node, cascade, LayoutProperties.Gap);
+        }
+
+        return gap.Unit switch
+        {
+            LengthUnit.Cells => gap.Value,
+            LengthUnit.Percent => inner * gap.Value / 100,
+            _ => 0,
+        };
+    }
+
+    private static double[] ResolveAxis(TrackListValue tracks, double inner, double gap)
+    {
+        var list = tracks.Tracks;
+        var sizes = new double[list.Length];
+        var used = gap * (list.Length - 1);
+        var frSum = 0d;
+        for (var i = 0; i < list.Length; i++)
+        {
+            var t = list[i];
+            switch (t.Unit)
+            {
+                case LengthUnit.Cells:
+                    used += t.Value;
+                    break;
+                case LengthUnit.Percent:
+                    used += inner * t.Value / 100;
+                    break;
+                case LengthUnit.Fr:
+                    frSum += t.Value;
+                    break;
+            }
+        }
+
+        var free = Math.Max(0, inner - used);
+        for (var i = 0; i < list.Length; i++)
+        {
+            // A hair under the exact share, so float noise never pushes a row past the container
+            // width and wraps it early; cell rounding absorbs the difference.
+            sizes[i] = list[i].Unit == LengthUnit.Fr && frSum > 0
+                ? Math.Max(0, (free * list[i].Value / Math.Max(1, frSum)) - 1e-3)
+                : double.NaN;
+        }
+
+        return sizes;
+    }
+
+    private static bool SameTracks(Dictionary<ITreeNode, ResolvedTracks> a, Dictionary<ITreeNode, ResolvedTracks> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        foreach (var (node, ta) in a)
+        {
+            if (!b.TryGetValue(node, out var tb) || !Same(ta.Columns, tb.Columns) || !Same(ta.Rows, tb.Rows))
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        static bool Same(double[]? x, double[]? y)
+            => x is null ? y is null : y is not null && x.AsSpan().SequenceEqual(y);
+    }
+
     /// <summary>
     /// Size a grid cell's Yoga node from its parent track lists (grid-as-flex emulation).
     /// Column index = <paramref name="childIndex"/> mod column-count; row index = childIndex /
     /// column-count, clamped to the last declared row track. Cells whose track is <c>auto</c> or
-    /// missing are left flexible.
+    /// missing are left flexible; fr tracks take their size from <paramref name="resolved"/> once
+    /// a first pass has measured the container.
     /// </summary>
-    private static void ApplyGridCell(Style style, int childIndex, TrackListValue columns, TrackListValue rows)
+    private static void ApplyGridCell(
+        Style style, int childIndex, TrackListValue columns, TrackListValue rows, ResolvedTracks? resolved)
     {
         var columnCount = columns.Tracks.IsDefaultOrEmpty ? 1 : columns.Tracks.Length;
 
         if (!columns.Tracks.IsDefaultOrEmpty)
         {
-            var col = columns.Tracks[childIndex % columnCount];
-            ApplyDimension(style, Dimension.Width, col);
+            var col = childIndex % columnCount;
+            ApplyTrack(style, Dimension.Width, columns.Tracks[col], resolved?.Columns, col);
             style.FlexShrink = FloatOptional.Zero;
             style.FlexGrow = FloatOptional.Zero;
         }
@@ -113,25 +284,43 @@ public sealed class YogaLayoutPass
         if (!rows.Tracks.IsDefaultOrEmpty)
         {
             var rowIndex = Math.Min(childIndex / columnCount, rows.Tracks.Length - 1);
-            ApplyDimension(style, Dimension.Height, rows.Tracks[rowIndex]);
+            ApplyTrack(style, Dimension.Height, rows.Tracks[rowIndex], resolved?.Rows, rowIndex);
         }
+    }
+
+    private static void ApplyTrack(Style style, Dimension axis, LengthValue track, double[]? resolved, int index)
+    {
+        if (track.Unit == LengthUnit.Fr)
+        {
+            if (resolved is not null && !double.IsNaN(resolved[index]))
+            {
+                style.SetDimension(axis, StyleSizeLength.Points((float)resolved[index]));
+            }
+
+            return;
+        }
+
+        ApplyDimension(style, axis, track);
     }
 
     private static void Recover(
         ITreeNode node,
         YogaNode yoga,
-        int originX,
-        int originY,
+        double originX,
+        double originY,
         Dictionary<ITreeNode, Rect> rects,
         HashSet<ITreeNode> clipped)
     {
         var layout = yoga.Layout;
 
-        // Round edges independently so adjacent boxes share an exact integer boundary.
-        var left = originX + Round(layout.Position(PhysicalEdge.Left));
-        var top = originY + Round(layout.Position(PhysicalEdge.Top));
-        var right = left + Round(layout.Dimension(Dimension.Width));
-        var bottom = top + Round(layout.Dimension(Dimension.Height));
+        // Absolute float edges, each rounded on its own: adjacent and nested boxes share exact
+        // integer boundaries because they share the float edge before rounding.
+        var x = originX + Finite(layout.Position(PhysicalEdge.Left));
+        var y = originY + Finite(layout.Position(PhysicalEdge.Top));
+        var left = ToCell(x);
+        var top = ToCell(y);
+        var right = ToCell(x + Finite(layout.Dimension(Dimension.Width)));
+        var bottom = ToCell(y + Finite(layout.Dimension(Dimension.Height)));
 
         var rect = new Rect(left, top, right - left, bottom - top);
         rects[node] = rect;
@@ -147,7 +336,7 @@ public sealed class YogaLayoutPass
             var childYoga = yoga.GetChild((UIntPtr)i)
                 ?? throw new InvalidOperationException(
                     $"Yoga child at index {i} was missing after layout; tree build is out of sync.");
-            Recover(child, childYoga, left, top, rects, clipped);
+            Recover(child, childYoga, x, y, rects, clipped);
             i++;
         }
     }
@@ -223,23 +412,21 @@ public sealed class YogaLayoutPass
         ApplyEdge(style, Edge.All, Length(node, cascade, StylingProperties.Padding), padding: true);
         ApplyEdge(style, Edge.All, Length(node, cascade, StylingProperties.Margin), padding: false);
 
-        // gaps: gap sets both axes; row-gap / column-gap override per axis.
+        // gaps: gap sets both axes; a declared row-gap / column-gap (even 0) overrides its axis.
         var gap = Length(node, cascade, LayoutProperties.Gap);
-        if (gap.Unit == LengthUnit.Cells && gap.Value > 0)
+        if (ToEdgeLength(gap) is { } gapLength)
         {
-            style.SetGap(Gutter.All, StyleLength.Points((float)gap.Value));
+            style.SetGap(Gutter.All, gapLength);
         }
 
-        var rowGap = Length(node, cascade, LayoutProperties.RowGap);
-        if (rowGap.Unit == LengthUnit.Cells && rowGap.Value > 0)
+        if (ToEdgeLength(Length(node, cascade, LayoutProperties.RowGap)) is { } rowGap)
         {
-            style.SetGap(Gutter.Row, StyleLength.Points((float)rowGap.Value));
+            style.SetGap(Gutter.Row, rowGap);
         }
 
-        var colGap = Length(node, cascade, LayoutProperties.ColumnGap);
-        if (colGap.Unit == LengthUnit.Cells && colGap.Value > 0)
+        if (ToEdgeLength(Length(node, cascade, LayoutProperties.ColumnGap)) is { } columnGap)
         {
-            style.SetGap(Gutter.Column, StyleLength.Points((float)colGap.Value));
+            style.SetGap(Gutter.Column, columnGap);
         }
 
         // positioning
@@ -289,12 +476,14 @@ public sealed class YogaLayoutPass
 
     private static void ApplyEdge(Style style, Edge edge, LengthValue length, bool padding)
     {
-        if (length.Unit != LengthUnit.Cells || length.Value <= 0)
+        // Margin also takes auto (centering in a flex container) and negative values; padding's
+        // descriptor rejects both at parse time.
+        var value = length.Unit == LengthUnit.Auto && !padding ? StyleLength.OfAuto() : ToEdgeLength(length);
+        if (value is null)
         {
             return;
         }
 
-        var value = StyleLength.Points((float)length.Value);
         if (padding)
         {
             style.SetPadding(edge, value);
@@ -305,15 +494,19 @@ public sealed class YogaLayoutPass
         }
     }
 
+    /// <summary>Cells or a percentage as a Yoga edge length; <see langword="null"/> for auto.</summary>
+    private static StyleLength? ToEdgeLength(LengthValue length) => length.Unit switch
+    {
+        LengthUnit.Cells => StyleLength.Points((float)length.Value),
+        LengthUnit.Percent => StyleLength.Percent((float)length.Value),
+        _ => null,
+    };
+
     private static void ApplyInset(Style style, Edge edge, LengthValue length)
     {
-        if (length.Unit == LengthUnit.Cells)
+        if (ToEdgeLength(length) is { } value)
         {
-            style.SetPosition(edge, StyleLength.Points((float)length.Value));
-        }
-        else if (length.Unit == LengthUnit.Percent)
-        {
-            style.SetPosition(edge, StyleLength.Percent((float)length.Value));
+            style.SetPosition(edge, value);
         }
     }
 
@@ -364,8 +557,8 @@ public sealed class YogaLayoutPass
             }
         }
 
-        if (NonZeroCells(Length(node, cascade, StylingProperties.Padding)) ||
-            NonZeroCells(Length(node, cascade, StylingProperties.Margin)))
+        if (IsNonZero(Length(node, cascade, StylingProperties.Padding)) ||
+            IsNonZero(Length(node, cascade, StylingProperties.Margin)))
         {
             return true;
         }
@@ -377,10 +570,15 @@ public sealed class YogaLayoutPass
     [
         LayoutProperties.Width,
         LayoutProperties.Height,
+        LayoutProperties.MinWidth,
+        LayoutProperties.MaxWidth,
+        LayoutProperties.MinHeight,
+        LayoutProperties.MaxHeight,
     ];
 
-    private static bool NonZeroCells(LengthValue length)
-        => length.Unit == LengthUnit.Cells && length.Value > 0;
+    /// <summary>A padding or margin that moves something: any non-zero length, or auto.</summary>
+    private static bool IsNonZero(LengthValue length)
+        => length.Unit != LengthUnit.Cells || length.Value != 0;
 
     private static string Enum(ITreeNode node, ICascadeResult cascade, string property)
         => cascade.GetComputed<EnumValue>(node, property).Value;
@@ -394,6 +592,12 @@ public sealed class YogaLayoutPass
     private static TrackListValue TrackList(ITreeNode node, ICascadeResult cascade, string property)
         => cascade.GetComputed<TrackListValue>(node, property);
 
-    private static int Round(float value)
-        => float.IsNaN(value) ? 0 : (int)MathF.Round(value, MidpointRounding.AwayFromZero);
+    private static double Finite(float value) => float.IsFinite(value) ? value : 0;
+
+    /// <summary>
+    /// Nearest cell, half up (Yoga's and the browsers' pixel snapping), with Yoga's 1e-4 tolerance
+    /// so float noise such as 10.49999 still rounds like the 10.5 it stands for.
+    /// </summary>
+    private static int ToCell(double value)
+        => (int)Math.Clamp(Math.Floor(value + 0.5 + 1e-4), int.MinValue, int.MaxValue);
 }

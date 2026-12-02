@@ -11,7 +11,7 @@ public sealed class YogaLayoutPassTests
         var registry = StylingProperties.CreateRegistry();
         LayoutProperties.RegisterAll(registry);
         var parser = new CssStylesheetParser(new CssSelectorLanguage(), registry);
-        var stylesheet = parser.Parse(css);
+        var stylesheet = parser.Parse(css).Stylesheet;
         return new Cascade(registry).Compute(root, stylesheet);
     }
 
@@ -201,5 +201,211 @@ public sealed class YogaLayoutPassTests
         var cascade = Style("Window { display: flex; }", root);
 
         YogaLayoutPass.Compute(root, cascade, new Size(80, 24)).Trivial.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Percent_margin_and_padding_apply()
+    {
+        // Both used to parse and then be dropped by the layout pass (only positive cells applied).
+        var inner = new LayoutTestNode("Cell", id: "inner");
+        var root = new LayoutTestNode("Outer", id: "outer").Add(inner);
+
+        var cascade = Style(
+            """
+            #outer { display: flex; width: 40; height: 10; padding: 10%; }
+            #inner { margin: 5%; flex-grow: 1; }
+            """, root);
+
+        var result = YogaLayoutPass.Compute(root, cascade, new Size(40, 10));
+
+        // CSS: percentages of padding and margin resolve against the containing block's width.
+        // padding 10% of 40 = 4; inner's containing block is outer's 32-cell content box, 5% = 1.6.
+        result.GetRect(inner).X.Should().Be(6);
+        result.GetRect(inner).Y.Should().Be(6);
+    }
+
+    [Fact]
+    public void Negative_margin_pulls_a_sibling_back()
+    {
+        var root = new LayoutTestNode("Row")
+            .Add(new LayoutTestNode("Cell", id: "a"))
+            .Add(new LayoutTestNode("Cell", id: "b"));
+
+        var cascade = Style(
+            """
+            Row { display: flex; flex-direction: row; }
+            #a { width: 4; }
+            #b { width: 4; margin: -1; }
+            """, root);
+
+        var result = YogaLayoutPass.Compute(root, cascade, new Size(20, 3));
+
+        result.GetRect(root.Children.Last()).X.Should().Be(3, "a -1 margin overlaps the previous box by one cell");
+    }
+
+    [Fact]
+    public void Auto_margin_centers_a_flex_item()
+    {
+        var root = new LayoutTestNode("Row").Add(new LayoutTestNode("Cell", id: "a"));
+
+        var cascade = Style(
+            """
+            Row { display: flex; flex-direction: row; width: 20; height: 5; }
+            #a { width: 4; height: 1; margin: auto; }
+            """, root);
+
+        var rect = YogaLayoutPass.Compute(root, cascade, new Size(20, 5)).GetRect(root.Children.First());
+
+        rect.X.Should().Be(8);
+        rect.Y.Should().Be(2);
+    }
+
+    [Fact]
+    public void Explicit_zero_row_gap_overrides_gap()
+    {
+        var root = new LayoutTestNode("Col")
+            .Add(new LayoutTestNode("Cell", id: "a"))
+            .Add(new LayoutTestNode("Cell", id: "b"));
+
+        var cascade = Style(
+            """
+            Col { display: flex; flex-direction: column; gap: 2; row-gap: 0; }
+            Cell { height: 1; }
+            """, root);
+
+        var result = YogaLayoutPass.Compute(root, cascade, new Size(10, 10));
+
+        result.GetRect(root.Children.Last()).Y.Should().Be(1);
+    }
+
+    [Fact]
+    public void Max_width_alone_makes_layout_non_trivial_and_none_is_accepted()
+    {
+        var root = new LayoutTestNode("Window", id: "w")
+            .Add(new LayoutTestNode("Process", id: "p"))
+            .Add(new LayoutTestNode("Process", id: "q"));
+
+        var cascade = Style("#p { max-width: 5; } #q { max-width: none; }", root);
+        var result = YogaLayoutPass.Compute(root, cascade, new Size(80, 24));
+
+        result.Trivial.Should().BeFalse();
+        result.GetRect(root.Children.First()).Width.Should().Be(5);
+        result.GetRect(root.Children.Last()).Width.Should().Be(80);
+    }
+
+    [Theory]
+    [InlineData("width: -5")]
+    [InlineData("height: -1")]
+    [InlineData("padding: -1")]
+    [InlineData("gap: -2")]
+    [InlineData("flex-basis: -3")]
+    [InlineData("width: 1fr")]
+    [InlineData("max-width: 1fr")]
+    [InlineData("width: NaN")]
+    [InlineData("width: Infinity")]
+    [InlineData("flex-grow: NaN")]
+    [InlineData("grid-template-columns: 10 -5")]
+    public void Out_of_range_lengths_are_dropped_with_a_diagnostic(string declaration)
+    {
+        var registry = StylingProperties.CreateRegistry();
+        LayoutProperties.RegisterAll(registry);
+        var parser = new CssStylesheetParser(new CssSelectorLanguage(), registry);
+
+        parser.Parse($"Cell {{ {declaration}; }}").Diagnostics.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("margin: -1")]
+    [InlineData("left: -2")]
+    [InlineData("max-width: none")]
+    [InlineData("width: AUTO")]
+    public void Css_valid_lengths_parse(string declaration)
+    {
+        var registry = StylingProperties.CreateRegistry();
+        LayoutProperties.RegisterAll(registry);
+        var parser = new CssStylesheetParser(new CssSelectorLanguage(), registry);
+
+        parser.Parse($"Cell {{ {declaration}; }}").Diagnostics.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("10.5")]
+    [InlineData("2.5")]
+    [InlineData("33.3")]
+    public void Nested_fractional_boxes_stay_inside_their_parent(string width)
+    {
+        // Summing Yoga's per-parent rounded offsets put the empty last child of #b one cell past
+        // #b's right edge (10.5: #b = [11,21), child at 22) and past the start of #c.
+        var b2 = new LayoutTestNode("Cell", id: "b2");
+        var b = new LayoutTestNode("Cell", id: "b").Add(new LayoutTestNode("Cell", id: "b1")).Add(b2);
+        var c = new LayoutTestNode("Cell", id: "c");
+        var root = new LayoutTestNode("Row", id: "r")
+            .Add(new LayoutTestNode("Cell", id: "a"))
+            .Add(b)
+            .Add(c);
+
+        var cascade = Style(
+            $$"""
+            Row, Cell { display: flex; flex-direction: row; }
+            #r { width: 100; height: 3; }
+            #a, #b, #b1 { width: {{width}}; }
+            #b2, #c { flex-grow: 1; }
+            """, root);
+
+        var result = YogaLayoutPass.Compute(root, cascade, new Size(100, 3));
+        var rb = result.GetRect(b);
+        var rb2 = result.GetRect(b2);
+
+        rb2.X.Should().BeInRange(rb.X, rb.Right);
+        rb2.Right.Should().BeLessThanOrEqualTo(rb.Right);
+        result.GetRect(c).X.Should().Be(rb.Right);
+    }
+
+    [Fact]
+    public void Fr_grid_tracks_share_the_free_space()
+    {
+        // fr tracks used to map to auto, so every fr column collapsed to zero width.
+        var root = new LayoutTestNode("Grid", id: "grid");
+        for (var i = 0; i < 6; i++)
+        {
+            root.Add(new LayoutTestNode("Cell"));
+        }
+
+        var cascade = Style(
+            """
+            #grid { display: grid; grid-template-columns: 10 1fr 2fr; column-gap: 1; width: 42; padding: 1; }
+            Cell { height: 1; }
+            """, root);
+
+        var result = YogaLayoutPass.Compute(root, cascade, new Size(80, 10));
+        var cells = root.Children.Select(result.GetRect).ToList();
+
+        // Content box 40; free = 40 - 10 - 2 gaps = 28 → 1fr = 9.33, 2fr = 18.67.
+        cells.Select(c => c.X).Should().Equal(1, 12, 22, 1, 12, 22);
+        cells.Select(c => c.Width).Should().Equal(10, 9, 19, 10, 9, 19);
+        cells.Select(c => c.Y).Should().Equal(1, 1, 1, 2, 2, 2);
+    }
+
+    [Fact]
+    public void Nested_fr_grids_resolve()
+    {
+        var inner = new LayoutTestNode("Grid", id: "inner").Add(new LayoutTestNode("Cell")).Add(new LayoutTestNode("Cell"));
+        var root = new LayoutTestNode("Grid", id: "outer").Add(new LayoutTestNode("Cell")).Add(inner);
+
+        var cascade = Style(
+            """
+            #outer { display: grid; grid-template-columns: 1fr 1fr; width: 40; }
+            #inner { display: grid; grid-template-columns: 1fr 3fr; }
+            Cell { height: 1; }
+            """, root);
+
+        var result = YogaLayoutPass.Compute(root, cascade, new Size(40, 5));
+        var innerCells = inner.Children.Select(result.GetRect).ToList();
+
+        result.GetRect(inner).X.Should().Be(20);
+        result.GetRect(inner).Width.Should().Be(20);
+        innerCells[0].Width.Should().Be(5);
+        innerCells[1].X.Should().Be(25);
+        innerCells[1].Width.Should().Be(15);
     }
 }

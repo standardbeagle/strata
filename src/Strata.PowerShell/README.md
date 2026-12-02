@@ -30,7 +30,8 @@ $layout | Show-Styled -Stylesheet ./monitor.css
 - `Update-StrataStore $store -Append '$.history' -Value 12 -Cap 40` — append to a capped array
   (scrolling history).
 - `Start-StrataApp -Layout $layout -Store $store -Stylesheet ./dashboard.css` — attach a live host
-  that re-binds and redraws every time the store changes. Drive your own sampling loop and push
+  that re-binds and redraws every time the store changes (a write of the value already there is not
+  a change; `$store.Batch()` groups writes into one redraw). Drive your own sampling loop and push
   updates; the dashboard reacts.
 
 ```powershell
@@ -42,11 +43,22 @@ $layout = Stack {
 $app = Start-StrataApp -Layout $layout -Store $store -Stylesheet ./dashboard.css
 while ($true) {
     $ms = (Test-Connection google.com -Count 1).Latency
-    Update-StrataStore $store -Append '$.history' -Value $ms -Cap 40
-    Update-StrataStore $store -Set    '$.latency' -Value $ms
+    $batch = $store.Batch()   # one redraw for both writes
+    try {
+        Update-StrataStore $store -Append '$.history' -Value $ms -Cap 40
+        Update-StrataStore $store -Set    '$.latency' -Value $ms
+    }
+    finally { $batch.Dispose() }
     Start-Sleep 1
 }
 ```
+
+### Stylesheet problems
+
+A mistake in the CSS file (an unknown property, a bad value or selector) does not stop the render:
+as in a browser, that declaration or rule is dropped and the rest applies. `Show-Styled`,
+`Start-StrataApp` and `Show-StrataApp` write each problem as a warning, `path:line:column: message`,
+and a live dashboard lists them under every frame until the file is fixed.
 
 ### Interactive apps (full-screen Terminal.Gui)
 - `Button 'Run' -OnSelect { param($ctx) ... }` — focusable button; handler gets `$ctx.Store/.Element/.Value`.

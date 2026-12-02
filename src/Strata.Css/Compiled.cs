@@ -23,6 +23,21 @@ internal enum AttrOp
 
 internal sealed class CompoundSelector
 {
+    /// <summary>
+    /// The compound that stands for the <c>:has()</c> anchor at the left end of a relative
+    /// selector: it matches exactly the element <c>:has()</c> is being tested against.
+    /// </summary>
+    public static readonly CompoundSelector Anchor = new()
+    {
+        IsAnchor = true,
+        Classes = [],
+        Attributes = [],
+        Pseudos = [],
+        TypedPredicates = [],
+    };
+
+    public bool IsAnchor { get; init; }
+
     public string? Kind { get; init; }
     public bool IsUniversal { get; init; }
     public string? Id { get; init; }
@@ -101,11 +116,16 @@ internal sealed class WherePseudo(ComplexSelector[] inner) : PseudoEntry
     public override Specificity Specificity => Strata.Specificity.Zero;
 }
 
-internal sealed class HasPseudo(ComplexSelector inner) : PseudoEntry
+/// <summary>
+/// <c>:has(&lt;relative-selector-list&gt;)</c>. Each item is stored as a complex selector whose
+/// last (leftmost) part is <see cref="CompoundSelector.Anchor"/>, joined by the item's leading
+/// combinator (descendant when none is written): <c>:has(&gt; a b)</c> is <c>ANCHOR &gt; a b</c>.
+/// </summary>
+internal sealed class HasPseudo(ComplexSelector[] inner) : PseudoEntry
 {
-    public ComplexSelector Inner { get; } = inner;
+    public ComplexSelector[] Inner { get; } = inner;
 
-    public override Specificity Specificity => Inner.Specificity;
+    public override Specificity Specificity => NotPseudo.MaxOf(Inner);
 }
 
 internal sealed class NthChildPseudo(int a, int b) : PseudoEntry

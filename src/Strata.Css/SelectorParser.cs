@@ -13,13 +13,21 @@ namespace Strata.Css;
 /// </remarks>
 internal static class SelectorParser
 {
+    /// <summary>
+    /// How deeply functional pseudo-classes (<c>:not</c>, <c>:is</c>, <c>:where</c>,
+    /// <c>:has</c>) may nest. The parser and the matcher recurse once per level, so without a
+    /// bound a hostile selector such as <c>:is(:is(:is(…</c> overflows the stack, which no
+    /// caller can catch. Real selectors nest two or three levels.
+    /// </summary>
+    internal const int MaxNesting = 32;
+
     /// <summary>Parse one complex selector. Errors are <see cref="SelectorSyntaxException"/>s carrying the offset.</summary>
     public static ComplexSelector Parse(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
         var src = source.AsSpan();
         var i = 0;
-        var result = ParseComplex(src, ref i);
+        var result = ParseComplex(src, ref i, 0);
         SkipWhitespace(src, ref i);
         if (i < src.Length)
         {
@@ -33,13 +41,13 @@ internal static class SelectorParser
     /// Parse a comma-separated selector list in place, stopping before an unbalanced ')' (the end
     /// of a functional pseudo-class) or the end of input.
     /// </summary>
-    private static ComplexSelector[] ParseListInPlace(ReadOnlySpan<char> src, ref int i)
+    private static ComplexSelector[] ParseListInPlace(ReadOnlySpan<char> src, ref int i, int depth)
     {
         var list = new List<ComplexSelector>();
         while (true)
         {
             SkipWhitespace(src, ref i);
-            list.Add(ParseComplex(src, ref i));
+            list.Add(ParseComplex(src, ref i, depth));
             SkipWhitespace(src, ref i);
             if (i < src.Length && src[i] == ',')
             {
@@ -53,7 +61,7 @@ internal static class SelectorParser
 
     internal static SelectorSyntaxException Error(string reason, int position) => new(reason, position);
 
-    private static ComplexSelector ParseComplex(ReadOnlySpan<char> src, ref int i)
+    private static ComplexSelector ParseComplex(ReadOnlySpan<char> src, ref int i, int depth)
     {
         var parts = new List<CompoundSelector>();
         var combinators = new List<Combinator>();
@@ -64,7 +72,7 @@ internal static class SelectorParser
             throw Error("Empty selector", i);
         }
 
-        parts.Add(ParseCompound(src, ref i));
+        parts.Add(ParseCompound(src, ref i, depth));
 
         while (i < src.Length && !IsStopChar(src[i]))
         {
@@ -104,7 +112,7 @@ internal static class SelectorParser
             }
 
             combinators.Add(combinator);
-            parts.Add(ParseCompound(src, ref i));
+            parts.Add(ParseCompound(src, ref i, depth));
         }
 
         parts.Reverse();
@@ -118,7 +126,7 @@ internal static class SelectorParser
         };
     }
 
-    private static CompoundSelector ParseCompound(ReadOnlySpan<char> src, ref int i)
+    private static CompoundSelector ParseCompound(ReadOnlySpan<char> src, ref int i, int depth)
     {
         string? kind = null;
         var isUniversal = false;
@@ -143,7 +151,7 @@ internal static class SelectorParser
                 i++;
                 any = true;
             }
-            else if (IsIdentStart(c))
+            else if (IsIdentStart(c) || StartsEscape(src, i))
             {
                 if (kind is not null || isUniversal)
                 {
@@ -166,7 +174,7 @@ internal static class SelectorParser
                 }
 
                 i++;
-                id = ReadIdent(src, ref i);
+                id = ReadName(src, ref i);
                 any = true;
             }
             else if (c == '.')
@@ -190,7 +198,7 @@ internal static class SelectorParser
                     throw Error("Pseudo-elements (::name) are not supported", colon);
                 }
 
-                pseudos.Add(ParsePseudo(src, ref i, colon));
+                pseudos.Add(ParsePseudo(src, ref i, colon, depth));
                 any = true;
             }
             else
@@ -256,6 +264,12 @@ internal static class SelectorParser
                 continue;
             }
 
+            if (c == '\\' && i + 1 < src.Length)
+            {
+                i += 2;
+                continue;
+            }
+
             if (c == '(' || c == '[')
             {
                 depth++;
@@ -293,7 +307,7 @@ internal static class SelectorParser
         {
             try
             {
-                typedPredicates.Add(new TypedPredicate(content.Trim()));
+                typedPredicates.Add(new TypedPredicate(content.Trim()) { Position = open });
             }
             catch (FormatException ex)
             {
@@ -325,7 +339,7 @@ internal static class SelectorParser
         var src = content.AsSpan();
         var i = 0;
         SkipWhitespace(src, ref i);
-        if (i >= src.Length || !IsIdentStart(src[i]))
+        if (i >= src.Length || !(IsIdentStart(src[i]) || StartsEscape(src, i)))
         {
             return false;
         }
@@ -426,7 +440,8 @@ internal static class SelectorParser
                 return false;
             }
         }
-        else if (IsIdentStart(src[i]) && !(src[i] == '-' && i + 1 < src.Length && char.IsAsciiDigit(src[i + 1])))
+        else if ((IsIdentStart(src[i]) && !(src[i] == '-' && i + 1 < src.Length && char.IsAsciiDigit(src[i + 1])))
+            || StartsEscape(src, i))
         {
             value = ReadIdent(src, ref i);
         }
@@ -495,7 +510,7 @@ internal static class SelectorParser
         return true;
     }
 
-    private static PseudoEntry ParsePseudo(ReadOnlySpan<char> src, ref int i, int colon)
+    private static PseudoEntry ParsePseudo(ReadOnlySpan<char> src, ref int i, int colon, int depth)
     {
         var name = ReadIdent(src, ref i);
 
@@ -506,28 +521,25 @@ internal static class SelectorParser
 
         var open = i;
         i++; // consume '('
+        if (name is "not" or "is" or "where" or "has" && depth + 1 > MaxNesting)
+        {
+            throw Error($"Functional pseudo-classes nest more than {MaxNesting} deep", colon);
+        }
+
         PseudoEntry entry;
         switch (name)
         {
             case "not":
-                entry = new NotPseudo(ParseListInPlace(src, ref i));
+                entry = new NotPseudo(ParseListInPlace(src, ref i, depth + 1));
                 break;
             case "is":
-                entry = new IsPseudo(ParseListInPlace(src, ref i));
+                entry = new IsPseudo(ParseListInPlace(src, ref i, depth + 1));
                 break;
             case "where":
-                entry = new WherePseudo(ParseListInPlace(src, ref i));
+                entry = new WherePseudo(ParseListInPlace(src, ref i, depth + 1));
                 break;
             case "has":
-                SkipWhitespace(src, ref i);
-                var relative = ParseComplex(src, ref i);
-                SkipWhitespace(src, ref i);
-                if (i < src.Length && src[i] == ',')
-                {
-                    throw Error(":has() expects a single relative selector, not a list", i);
-                }
-
-                entry = new HasPseudo(relative);
+                entry = new HasPseudo(ParseRelativeList(src, ref i, depth + 1));
                 break;
             case "nth-child":
                 var argStart = i;
@@ -557,6 +569,48 @@ internal static class SelectorParser
 
         i++; // consume ')'
         return entry;
+    }
+
+    /// <summary>
+    /// A <c>&lt;relative-selector-list&gt;</c> (the argument of <c>:has()</c>): each item may
+    /// start with a combinator (<c>&gt;</c>, <c>+</c>, <c>~</c>; descendant when none is
+    /// written) and is anchored at the element <c>:has()</c> is tested against.
+    /// </summary>
+    private static ComplexSelector[] ParseRelativeList(ReadOnlySpan<char> src, ref int i, int depth)
+    {
+        var list = new List<ComplexSelector>();
+        while (true)
+        {
+            SkipWhitespace(src, ref i);
+            var leading = Combinator.Descendant;
+            if (i < src.Length && src[i] is '>' or '+' or '~')
+            {
+                leading = src[i] switch
+                {
+                    '>' => Combinator.Child,
+                    '+' => Combinator.AdjacentSibling,
+                    _ => Combinator.GeneralSibling,
+                };
+                i++;
+                SkipWhitespace(src, ref i);
+            }
+
+            var complex = ParseComplex(src, ref i, depth);
+            list.Add(new ComplexSelector
+            {
+                Parts = [.. complex.Parts, CompoundSelector.Anchor],
+                Combinators = [.. complex.Combinators, leading],
+                Specificity = complex.Specificity,
+            });
+            SkipWhitespace(src, ref i);
+            if (i < src.Length && src[i] == ',')
+            {
+                i++;
+                continue;
+            }
+
+            return list.ToArray();
+        }
     }
 
     private static NthChildPseudo ParseNthChild(string args)
@@ -675,21 +729,73 @@ internal static class SelectorParser
     private static bool HasWhitespace(ReadOnlySpan<char> src, int i)
         => i < src.Length && (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r');
 
+    /// <summary>A backslash that begins a CSS escape (CSS Syntax 3 §4.3.8: not before a newline).</summary>
+    private static bool StartsEscape(ReadOnlySpan<char> src, int i)
+        => i + 1 < src.Length && src[i] == '\\' && src[i + 1] is not ('\n' or '\r' or '\f');
+
+    /// <summary>
+    /// An identifier, with CSS escapes decoded: <c>first\ name</c> is <c>first name</c>,
+    /// <c>a\.b</c> is <c>a.b</c>, <c>\31 23</c> is <c>123</c>. Escapes are how a selector names
+    /// an attribute, class or kind that is not a plain identifier (a JSON key with a space or a dot).
+    /// </summary>
     private static string ReadIdent(ReadOnlySpan<char> src, ref int i)
     {
-        if (i >= src.Length || !IsIdentStart(src[i]))
+        if (i >= src.Length || !(IsIdentStart(src[i]) || StartsEscape(src, i)))
         {
             throw Error("Expected an identifier", i);
         }
 
+        return ReadNameChars(src, ref i);
+    }
+
+    /// <summary>
+    /// The name after <c>#</c>: identifier characters, which (as in a CSS hash token) may start
+    /// with a digit, so a numeric id such as a process id is <c>#1234</c>.
+    /// </summary>
+    private static string ReadName(ReadOnlySpan<char> src, ref int i)
+    {
+        if (i >= src.Length || !(IsIdentPart(src[i]) || StartsEscape(src, i)))
+        {
+            throw Error("Expected an identifier", i);
+        }
+
+        return ReadNameChars(src, ref i);
+    }
+
+    private static string ReadNameChars(ReadOnlySpan<char> src, ref int i)
+    {
         var start = i;
-        i++;
         while (i < src.Length && IsIdentPart(src[i]))
         {
             i++;
         }
 
-        return src[start..i].ToString();
+        if (!StartsEscape(src, i))
+        {
+            return src[start..i].ToString();
+        }
+
+        var sb = new System.Text.StringBuilder();
+        sb.Append(src[start..i]);
+        while (i < src.Length)
+        {
+            if (StartsEscape(src, i))
+            {
+                i++;
+                ReadEscape(src, ref i, sb);
+            }
+            else if (IsIdentPart(src[i]))
+            {
+                sb.Append(src[i]);
+                i++;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return sb.ToString();
     }
 
     private static string ReadString(ReadOnlySpan<char> src, ref int i)

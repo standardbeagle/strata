@@ -21,8 +21,11 @@ package.
   invalid input throws rather than producing a never-matching selector).
 - `JsonPathSelector : ISelector` — `Matches`, `Find`, and `Specificity` over `ITreeNode`.
 
-It is backed by [JsonPath.Net](https://www.nuget.org/packages/JsonPath.Net) 1.1.6, which
-implements RFC 9535.
+It is backed by [JsonPath.Net](https://www.nuget.org/packages/JsonPath.Net) 2.2.0 (the last plain-MIT release), which
+implements RFC 9535. `RfcComplianceSuiteTests` runs the RFC 9535 Compliance Test Suite through
+Strata (726 of 738 cases pass) and lists each case Strata fails with the reason: six expect a JSON
+`null` in the result, which a tree node cannot carry, and six are JsonPath.Net's own (two invalid
+selectors it accepts, four `match()` anchoring cases).
 
 ## 2. The bridge: `ITreeNode.Underlying`
 
@@ -94,7 +97,7 @@ deterministically by source order, it just may not match a CSS author's intuitio
 The plan's example uses the legacy Goessner filter form `$.users[?(@.role == 'admin')]` (with
 parentheses). RFC 9535 drops the parentheses: `$.users[?@.role == 'admin']`.
 
-JsonPath.Net 1.1.6 **accepts both forms and produces identical results**, so the plan's example
+JsonPath.Net 2.2.0 **accepts both forms and produces identical results**, so the plan's example
 parses unchanged. Strata's docs, tests, and sample prefer the RFC 9535 form. No syntax shim is
 needed.
 

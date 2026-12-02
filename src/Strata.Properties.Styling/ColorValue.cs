@@ -18,9 +18,12 @@ public readonly record struct ColorValue(byte R, byte G, byte B, byte A = 255) :
     public static ColorValue Transparent { get; } = new(0, 0, 0, 0);
 
     /// <summary>
-    /// Parse a color from <c>name</c>, <c>#rgb</c>, <c>#rgba</c>, <c>#rrggbb</c>, <c>#rrggbbaa</c>,
-    /// <c>rgb(r,g,b)</c>, or <c>rgba(r,g,b,a)</c>. Names are case-insensitive: the 16 ANSI names
-    /// (<c>red</c>, <c>brightred</c> or <c>bright-red</c>, …) plus every CSS Color 4 keyword.
+    /// Parse a color from <c>name</c>, <c>#rgb</c>, <c>#rgba</c>, <c>#rrggbb</c>, <c>#rrggbbaa</c>, or
+    /// <c>rgb()</c>/<c>rgba()</c> in either CSS Color 4 syntax: <c>rgb(255, 0, 0, 0.5)</c> or
+    /// <c>rgb(100% 0% 0% / 50%)</c>. Out-of-range channels and alpha clamp, as in CSS. Names are
+    /// case-insensitive: the 16 ANSI names (<c>red</c>, <c>brightred</c> or <c>bright-red</c>, …)
+    /// plus every CSS Color 4 keyword. Other color functions (<c>hsl()</c>, <c>hwb()</c>, …) and
+    /// <c>currentColor</c> are not supported and throw.
     /// </summary>
     public static ColorValue Parse(ReadOnlySpan<char> source)
     {
@@ -37,12 +40,12 @@ public readonly record struct ColorValue(byte R, byte G, byte B, byte A = 255) :
 
         if (s.StartsWith("rgba(", StringComparison.OrdinalIgnoreCase) && s[^1] == ')')
         {
-            return ParseRgbFunction(s[5..^1], hasAlpha: true);
+            return ParseRgbFunction(s[5..^1]);
         }
 
         if (s.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase) && s[^1] == ')')
         {
-            return ParseRgbFunction(s[4..^1], hasAlpha: false);
+            return ParseRgbFunction(s[4..^1]);
         }
 
         if (TryGetNamed(s, out var named))
@@ -84,44 +87,213 @@ public readonly record struct ColorValue(byte R, byte G, byte B, byte A = 255) :
         }
     }
 
-    private static ColorValue ParseRgbFunction(ReadOnlySpan<char> args, bool hasAlpha)
+    // CSS Color 4 rgb()/rgba() (aliases of each other). Two grammars:
+    //   legacy: rgb(<number>#{3} [, <alpha>]?) or rgb(<percentage>#{3} [, <alpha>]?), comma-separated;
+    //   modern: rgb([<number> | <percentage> | none]{3} [/ [<alpha> | none]]?), space-separated.
+    // Channels and alpha out of range clamp (CSS computes rgb(300,0,0) as rgb(255,0,0)); fractional
+    // channels round to the nearest integer. Anything else (calc(), NaN, a missing channel) is rejected.
+    private static ColorValue ParseRgbFunction(ReadOnlySpan<char> args)
     {
-        Span<Range> ranges = stackalloc Range[hasAlpha ? 4 : 3];
-        var count = args.Split(ranges, ',');
-        var expected = hasAlpha ? 4 : 3;
-        if (count != expected)
+        Span<Range> parts = stackalloc Range[6];
+        var legacy = args.Contains(',');
+        int count;
+        var alphaIndex = -1;
+        if (legacy)
         {
-            throw new FormatException(
-                $"Expected {expected} components in {(hasAlpha ? "rgba" : "rgb")}() but found {count}.");
+            count = args.Split(parts, ',');
+            if (count is not (3 or 4))
+            {
+                throw new FormatException($"rgb() takes 3 channels and an optional alpha, found {count} comma-separated values.");
+            }
+
+            if (count == 4)
+            {
+                alphaIndex = 3;
+            }
+        }
+        else
+        {
+            var slash = args.IndexOf('/');
+            var channels = slash < 0 ? args : args[..slash];
+            count = SplitWhitespace(channels, parts);
+            if (count != 3)
+            {
+                throw new FormatException($"rgb() takes 3 channels, found {count}.");
+            }
+
+            if (slash >= 0)
+            {
+                parts[3] = (slash + 1)..args.Length;
+                alphaIndex = 3;
+            }
         }
 
-        var r = ParseChannel(args[ranges[0]]);
-        var g = ParseChannel(args[ranges[1]]);
-        var b = ParseChannel(args[ranges[2]]);
-        var a = hasAlpha ? ParseAlpha(args[ranges[3]]) : (byte)255;
-        return new ColorValue(r, g, b, a);
+        Span<double> rgb = stackalloc double[3];
+        var percentages = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            var token = Trim(args[parts[i]]);
+            if (!legacy && token.Equals("none", StringComparison.OrdinalIgnoreCase))
+            {
+                rgb[i] = 0;
+                continue;
+            }
+
+            var isPercent = token.Length > 0 && token[^1] == '%';
+            if (isPercent)
+            {
+                percentages++;
+            }
+
+            var number = ParseCssNumber(isPercent ? token[..^1] : token, "rgb() channel");
+            rgb[i] = isPercent ? number * 255 / 100 : number;
+        }
+
+        if (legacy && percentages is not (0 or 3))
+        {
+            throw new FormatException("rgb() with commas takes all numbers or all percentages, not a mix.");
+        }
+
+        var alpha = alphaIndex < 0 ? 1d : ParseAlpha(Trim(args[parts[alphaIndex]]), allowNone: !legacy);
+        return new ColorValue(Channel(rgb[0]), Channel(rgb[1]), Channel(rgb[2]), Channel(alpha * 255));
     }
 
-    private static byte ParseChannel(ReadOnlySpan<char> s)
+    private static double ParseAlpha(ReadOnlySpan<char> token, bool allowNone)
     {
-        var v = int.Parse(s.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
-        if (v is < 0 or > 255)
+        if (allowNone && token.Equals("none", StringComparison.OrdinalIgnoreCase))
         {
-            throw new FormatException($"Color channel '{s}' is out of range 0..255.");
+            return 0;
         }
 
-        return (byte)v;
+        var isPercent = token.Length > 0 && token[^1] == '%';
+        var value = ParseCssNumber(isPercent ? token[..^1] : token, "alpha");
+        return isPercent ? value / 100 : value;
     }
 
-    private static byte ParseAlpha(ReadOnlySpan<char> s)
+    /// <summary>Clamp to 0..255 and round half up (CSS Color 4 §5.1).</summary>
+    private static byte Channel(double value) => (byte)Math.Floor(Math.Clamp(value, 0, 255) + 0.5);
+
+    private static int SplitWhitespace(ReadOnlySpan<char> s, Span<Range> parts)
     {
-        var v = double.Parse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture);
-        if (v is < 0 or > 1)
+        var count = 0;
+        var i = 0;
+        while (i < s.Length)
         {
-            throw new FormatException($"Alpha '{s}' is out of range 0..1.");
+            while (i < s.Length && IsCssWhitespace(s[i]))
+            {
+                i++;
+            }
+
+            if (i == s.Length)
+            {
+                break;
+            }
+
+            var start = i;
+            while (i < s.Length && !IsCssWhitespace(s[i]))
+            {
+                i++;
+            }
+
+            if (count == parts.Length)
+            {
+                return count + 1;
+            }
+
+            parts[count++] = start..i;
         }
 
-        return (byte)Math.Round(v * 255);
+        return count;
+    }
+
+    private static ReadOnlySpan<char> Trim(ReadOnlySpan<char> s)
+    {
+        var start = 0;
+        var end = s.Length;
+        while (start < end && IsCssWhitespace(s[start]))
+        {
+            start++;
+        }
+
+        while (end > start && IsCssWhitespace(s[end - 1]))
+        {
+            end--;
+        }
+
+        return s[start..end];
+    }
+
+    private static bool IsCssWhitespace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
+
+    /// <summary>
+    /// A CSS &lt;number&gt; token (CSS Syntax 3 §4.3.12): optional sign, digits with an optional
+    /// fraction (or a fraction alone), optional exponent. No NaN, infinity, hex or trailing dot.
+    /// </summary>
+    private static double ParseCssNumber(ReadOnlySpan<char> s, string what)
+    {
+        var i = 0;
+        if (i < s.Length && s[i] is '+' or '-')
+        {
+            i++;
+        }
+
+        var intDigits = CountDigits(s, i);
+        i += intDigits;
+        var fracDigits = 0;
+        if (i < s.Length && s[i] == '.')
+        {
+            fracDigits = CountDigits(s, i + 1);
+            if (fracDigits == 0)
+            {
+                throw new FormatException($"'{s}' is not a valid {what} number.");
+            }
+
+            i += 1 + fracDigits;
+        }
+
+        if (intDigits + fracDigits == 0)
+        {
+            throw new FormatException($"'{s}' is not a valid {what} number.");
+        }
+
+        if (i < s.Length && s[i] is 'e' or 'E')
+        {
+            var j = i + 1;
+            if (j < s.Length && s[j] is '+' or '-')
+            {
+                j++;
+            }
+
+            var expDigits = CountDigits(s, j);
+            if (expDigits > 0)
+            {
+                i = j + expDigits;
+            }
+        }
+
+        if (i != s.Length)
+        {
+            throw new FormatException($"'{s}' is not a valid {what} number.");
+        }
+
+        var value = double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
+        if (!double.IsFinite(value))
+        {
+            throw new FormatException($"'{s}' is out of range for a {what}.");
+        }
+
+        return value;
+    }
+
+    private static int CountDigits(ReadOnlySpan<char> s, int start)
+    {
+        var i = start;
+        while (i < s.Length && s[i] is >= '0' and <= '9')
+        {
+            i++;
+        }
+
+        return i - start;
     }
 
     private static int Nibble(char c) => c switch

@@ -11,7 +11,7 @@ public sealed class InteractiveWidgetTests
     {
         var props = StylingProperties.CreateRegistry();
         var parser = new CssStylesheetParser(new CssSelectorLanguage(), props);
-        return (new Cascade(props), parser.Parse(css));
+        return (new Cascade(props), parser.Parse(css).Stylesheet);
     }
 
     [Fact]

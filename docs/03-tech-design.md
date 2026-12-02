@@ -36,7 +36,7 @@ This document describes how Strata is built internally. Public contracts are in 
 The flow at runtime:
 
 1. **Adapter** wraps source objects into `ITreeNode`.
-2. **Selector language** parses stylesheet text into `IStylesheet`.
+2. **Stylesheet parser** (`CssStylesheetParser`, over the selector language) parses one or several stylesheet sources into one `IStylesheet` plus diagnostics (`CssParseResult`).
 3. **Cascade engine** computes per-node winning declarations.
 4. **Layout pass** (optional) maps computed values into Yoga, computes box rects.
 5. **Projection** turns the cascade + layout into a target value space (Spectre `IRenderable`, Terminal.Gui `View`, GraphQL resolver, React element).
@@ -295,7 +295,7 @@ The mapping table (computed style → Yoga property):
 | `grid-template-columns` / `grid-template-rows` | grid-as-flex emulation (see note) |
 | `gap` / `row-gap` / `column-gap` | corresponding |
 
-Yoga's unit is the same as ours: terminal cells. We pass `availableSize` in cells, get back rects in cells.
+Yoga's unit is the same as ours: terminal cells. We pass `availableSize` in cells, get back rects in cells. Yoga's own pixel-grid rounding is off (it rounds offsets relative to the parent, which drifts when summed down the tree); the pass rounds each absolute edge to the nearest cell instead, so adjacent and nested boxes share exact boundaries. `fr` grid tracks are resolved by a second pass against the container's content box.
 
 **Grid status (Phase 4 implementation note).** The Yoga.Net 3.2.3 port exposes the CSS-Grid API surface (`Display.Grid`, grid templates, grid lines) but its layout algorithm does **not** implement grid — grid children collapse to the container origin with zero height. Per the Phase 4 risk fallback in `04-plan.md` ("fall back to flex-only for v1.0 and document grid as v1.1"), `display: grid` is emulated in `YogaLayoutPass` as a wrapping flex row: each direct child gets an explicit width from the `grid-template-columns` track at its column index and a height from the `grid-template-rows` track at its row index (`flex-shrink: 0`), and Yoga's flex-wrap flows the cells row-major. This produces a real multi-column terminal grid (verified by the dashboard demo and `YogaLayoutPassTests`). Native grid placement — column/row spanning, named lines, `minmax`/`fr` track resolution — is deferred to v1.1 when the port's grid algorithm matures. Track lists are still parsed (`TrackListValue`) and drive cell sizing today.
 
@@ -458,6 +458,17 @@ Cascade instances are not thread-safe. The expected pattern:
 For ps-bash interactive, the cascade lives on the prompt thread. For Terminal.Gui, on the application's main loop thread.
 
 ## 9. Diagnostics
+
+### 9.0 Stylesheet problems
+
+Parsing never throws for a bad sheet unless asked to: `CssStylesheetParser.Parse` returns a
+`CssParseResult` whose `Diagnostics` each carry `Source`, `Line`, `Column`, `Offset`, `Length`,
+`Severity`, `Message` (the problem) and `Recovery` (what was dropped or repaired). A caller that
+needs a hard failure calls `ThrowIfErrors()` (all problems collected first) or sets
+`CssParseOptions.Strict` (stop at the first). Returning a result instead of an `IStylesheet` means
+a caller that ignores problems has to say so (`.Stylesheet`). Several sources parse into one sheet
+in cascade order with `Parse(IEnumerable<CssSource>)`, so hosts that layer a built-in sheet under a
+user's do not renumber rules themselves.
 
 ### 9.1 Dump
 

@@ -15,12 +15,27 @@ var language = new CssSelectorLanguage();
 ISelector sel = language.Parse("Window > Process.highlighted:focused");
 
 // Parse a whole stylesheet against a property registry. Like a browser, a bad declaration,
-// selector or at-rule drops only itself; each is reported with its line and column:
-var sheet = new CssStylesheetParser(language, registry).Parse(cssText, out var diagnostics);
-foreach (var d in diagnostics) Console.Error.WriteLine(d); // "3:5: Unknown property 'colour'; ..."
+// selector or at-rule drops only itself; each is reported with its source, line and column:
+var parser = new CssStylesheetParser(language, registry);
+CssParseResult result = parser.Parse(cssText, "theme.css");
+IStylesheet sheet = result.Stylesheet;
+foreach (var d in result.Diagnostics)
+    Console.Error.WriteLine(d); // "theme.css:3:5: Unknown property 'colour'"
+// d.Recovery says what the parser did ("the declaration was ignored"); d.Offset/d.Length mark the text.
 
-// Or stop at the first problem (CssParseException with Line/Column):
-var strict = new CssStylesheetParser(language, registry, new CssParseOptions { Strict = true });
+// Treat any problem as fatal (CssParseException for the first, after collecting them all):
+IStylesheet checkedSheet = parser.Parse(cssText, "theme.css").ThrowIfErrors();
+
+// Several sheets in cascade order (a later source wins at equal specificity), each problem named
+// by its source:
+var all = parser.Parse(new[] { new CssSource(builtInCss, "built-in"), new CssSource(userCss, "user.css") });
+
+// Or stop at the very first problem; skip properties another consumer reads, silently:
+var strict = new CssStylesheetParser(language, registry, new CssParseOptions
+{
+    Strict = true,
+    IgnoredProperties = new HashSet<string> { "command" },
+});
 ```
 
 A single numeric comparison (`Process[CPU > 50]`, `>=`, `<`, `<=`) is native: it reads the node's

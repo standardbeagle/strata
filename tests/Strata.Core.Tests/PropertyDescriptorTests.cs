@@ -40,6 +40,52 @@ public sealed class PropertyDescriptorTests
         ((LengthValue)d.Parse("1fr".AsSpan())).Should().Be(new LengthValue(1, LengthUnit.Fr));
     }
 
+    [Theory]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("-Infinity")]
+    [InlineData("1e400")]
+    public void Length_and_number_descriptors_reject_non_finite_values(string source)
+    {
+        // double.TryParse accepts these; they used to reach Yoga as NaN/infinite sizes.
+        var length = new LengthPropertyDescriptor("width", LengthValue.Auto, inherits: false);
+        var number = new NumberPropertyDescriptor("flex-grow", 0, inherits: false);
+        ((Action)(() => length.Parse(source.AsSpan()))).Should().Throw<FormatException>();
+        ((Action)(() => length.Parse((source + "%").AsSpan()))).Should().Throw<FormatException>();
+        ((Action)(() => number.Parse(source.AsSpan()))).Should().Throw<FormatException>();
+    }
+
+    [Fact]
+    public void Length_auto_is_case_insensitive()
+    {
+        var d = new LengthPropertyDescriptor("width", LengthValue.Auto, inherits: false);
+        d.Parse("AUTO".AsSpan()).Should().Be(LengthValue.Auto);
+    }
+
+    [Fact]
+    public void Length_syntax_limits_negative_fr_and_none()
+    {
+        var size = new LengthPropertyDescriptor("width", LengthValue.Auto, inherits: false, LengthSyntax.None);
+        ((Action)(() => size.Parse("-1".AsSpan()))).Should().Throw<FormatException>().WithMessage("*cannot be negative*");
+        ((Action)(() => size.Parse("-1%".AsSpan()))).Should().Throw<FormatException>();
+        ((Action)(() => size.Parse("1fr".AsSpan()))).Should().Throw<FormatException>().WithMessage("*only valid in a grid track list*");
+        ((Action)(() => size.Parse("none".AsSpan()))).Should().Throw<FormatException>();
+
+        var inset = new LengthPropertyDescriptor("left", LengthValue.Auto, inherits: false, LengthSyntax.Negative);
+        inset.Parse("-2".AsSpan()).Should().Be(new LengthValue(-2, LengthUnit.Cells));
+
+        var max = new LengthPropertyDescriptor("max-width", LengthValue.Auto, inherits: false, LengthSyntax.NoneKeyword);
+        max.Parse("none".AsSpan()).Should().Be(LengthValue.Auto);
+    }
+
+    [Fact]
+    public void Track_list_rejects_negative_tracks()
+    {
+        var d = new TrackListPropertyDescriptor("grid-template-columns");
+        ((Action)(() => d.Parse("10 -5".AsSpan()))).Should().Throw<FormatException>();
+        ((TrackListValue)d.Parse("10 1fr 25%".AsSpan())).Tracks.Should().HaveCount(3);
+    }
+
     [Fact]
     public void Enum_descriptor_accepts_only_allowed_values()
     {

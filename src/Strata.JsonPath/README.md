@@ -20,3 +20,8 @@ ISelector sel = language.Parse("$.users[?(@.role == 'admin')]");
 Wildcards, slices, and filters bind their matched node and path key into `MatchContext.Captures`
 for projections to read. Specificity mapping for JSONPath is documented in
 [docs/02-spec.md §3.2](https://github.com/standardbeagle/strata/blob/main/docs/02-spec.md).
+
+## Licensing
+
+Strata is MIT. It pins JsonPath.Net 2.2.0 and Json.More.Net 2.2.0, the last plain-MIT releases;
+3.x is deliberately not used because its NuGet binaries carry the json-everything maintenance-fee EULA.

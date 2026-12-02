@@ -6,6 +6,26 @@ Set-StrictMode -Version Latest
 $script:StrataHandlers = [System.Collections.Generic.Dictionary[string, scriptblock]]::new()
 $script:StrataHandlerSeq = 0
 
+# A stylesheet's problems (an unknown property, a bad value or selector) as warnings,
+# `path:line:column: message` (the diagnostic's ToString(); its Source is $Path). Rendering still
+# applies the rest of the sheet, as CSS does.
+function script:Write-StylesheetWarnings([string]$Path) {
+    foreach ($d in [Strata.Dsl.StrataConsole]::CheckStylesheet($Path)) {
+        Write-Warning $d.ToString()
+    }
+}
+
+# A store value as the store keeps it: hashtables, PSCustomObjects and arrays become JSON objects
+# and arrays (a PSCustomObject would otherwise be stored as the text '@{a=1}').
+function script:ConvertTo-StoreValue($Value) {
+    if ($null -eq $Value -or $Value -is [string] -or $Value -is [ValueType]) { return , $Value }
+    if ($Value -is [System.Text.Json.Nodes.JsonNode]) { return , $Value }
+    if ($Value -is [System.Management.Automation.PSCustomObject] -or $Value -is [System.Collections.IDictionary] -or $Value -is [System.Collections.IEnumerable]) {
+        return , [System.Text.Json.Nodes.JsonNode]::Parse((ConvertTo-Json -InputObject $Value -Depth 25 -Compress))
+    }
+    return , $Value
+}
+
 function script:Register-Handler([scriptblock]$Block) {
     $script:StrataHandlerSeq++
     $id = "h$($script:StrataHandlerSeq)"
@@ -88,6 +108,7 @@ function Show-Styled {
     )
     process {
         $path = (Resolve-Path -LiteralPath $Stylesheet).ProviderPath
+        Write-StylesheetWarnings $path
         [Strata.Dsl.StrataConsole]::Render($Layout, $path)
     }
 }
@@ -111,6 +132,7 @@ function Update-StrataStore {
     if (-not $Set -and -not $Append) {
         throw "Update-StrataStore requires -Set or -Append."
     }
+    $Value = ConvertTo-StoreValue $Value
     if ($Set) { $Store.Set($Set, $Value) }
     if ($Append) { $Store.Append($Append, $Value, $Cap) }
 }
@@ -123,6 +145,7 @@ function Start-StrataApp {
         [Parameter(Mandatory)][string]$Stylesheet
     )
     $path = (Resolve-Path -LiteralPath $Stylesheet).ProviderPath
+    Write-StylesheetWarnings $path
     [Strata.Dsl.StrataLiveHost]::Attach($Layout, $path, $Store)
 }
 
@@ -182,6 +205,7 @@ function Show-StrataApp {
         [Parameter(Mandatory)][string]$Stylesheet
     )
     $path = (Resolve-Path -LiteralPath $Stylesheet).ProviderPath
+    Write-StylesheetWarnings $path
     $handlers = $script:StrataHandlers
     $dispatch = {
         param($id, $ev)

@@ -30,8 +30,13 @@ try {
             if ($null -eq $ms) { Start-Sleep -Seconds 1; continue }
         }
 
-        Update-StrataStore $store -Append '$.hosts.google_com.history' -Value $ms -Cap 40
-        Update-StrataStore $store -Set '$.hosts.google_com.latency' -Value $ms
+        # One frame per sample: the two writes redraw once, when the batch ends.
+        $batch = $store.Batch()
+        try {
+            Update-StrataStore $store -Append '$.hosts.google_com.history' -Value $ms -Cap 40
+            Update-StrataStore $store -Set '$.hosts.google_com.latency' -Value $ms
+        }
+        finally { $batch.Dispose() }
         Start-Sleep -Milliseconds 1000
     }
 }

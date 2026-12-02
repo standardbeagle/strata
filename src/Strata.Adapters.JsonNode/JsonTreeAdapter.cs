@@ -16,24 +16,37 @@ namespace Strata.Adapters.JsonNode;
 /// </remarks>
 public sealed class JsonTreeAdapter : ITreeAdapter<global::System.Text.Json.Nodes.JsonNode>
 {
-    private readonly ConditionalWeakTable<global::System.Text.Json.Nodes.JsonNode, JsonTreeNode> _cache = new();
+    // Roots and children are cached apart: wrapping a member on its own makes it the root of its
+    // own tree, and must not hand that parentless wrapper to a later walk from the real root.
+    private readonly ConditionalWeakTable<global::System.Text.Json.Nodes.JsonNode, JsonTreeNode> _roots = new();
+    private readonly ConditionalWeakTable<global::System.Text.Json.Nodes.JsonNode, JsonTreeNode> _children = new();
 
     /// <inheritdoc/>
     public ITreeNode Wrap(global::System.Text.Json.Nodes.JsonNode source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return WrapInternal(source, parent: null, name: null);
+        if (!_roots.TryGetValue(source, out var root))
+        {
+            root = new JsonTreeNode(source, this, parent: null, name: null);
+            _roots.AddOrUpdate(source, root);
+        }
+
+        return root;
     }
 
-    internal JsonTreeNode WrapInternal(global::System.Text.Json.Nodes.JsonNode source, JsonTreeNode? parent, string? name)
+    internal JsonTreeNode WrapChild(global::System.Text.Json.Nodes.JsonNode source, JsonTreeNode parent, string? name)
     {
-        if (_cache.TryGetValue(source, out var existing))
+        // A JsonNode has one parent at a time, so one wrapper per node — unless it was moved
+        // (removed and added elsewhere) since it was wrapped: then it is a new position.
+        if (_children.TryGetValue(source, out var existing)
+            && ReferenceEquals(existing.Parent, parent)
+            && string.Equals(existing.NameInParent, name, StringComparison.Ordinal))
         {
             return existing;
         }
 
         var node = new JsonTreeNode(source, this, parent, name);
-        _cache.Add(source, node);
+        _children.AddOrUpdate(source, node);
         return node;
     }
 
@@ -55,7 +68,7 @@ public sealed class JsonTreeAdapter : ITreeAdapter<global::System.Text.Json.Node
                         continue;
                     }
 
-                    yield return WrapInternal(v, parent: node, name: k);
+                    yield return WrapChild(v, node, k);
                 }
 
                 break;
@@ -68,7 +81,7 @@ public sealed class JsonTreeAdapter : ITreeAdapter<global::System.Text.Json.Node
                         continue;
                     }
 
-                    yield return WrapInternal(v, parent: node, name: null);
+                    yield return WrapChild(v, node, name: null);
                 }
 
                 break;

@@ -17,7 +17,7 @@ using Strata.Properties.Styling;
 using Strata.Render.Spectre;
 
 var registry = StylingProperties.CreateRegistry();
-var sheet    = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(cssText);
+var sheet    = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(cssText).ThrowIfErrors();
 var result   = new Cascade(registry).Compute(root, sheet);
 
 IRenderable view = new SpectreProjection().Project(root, result);

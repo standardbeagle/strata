@@ -20,7 +20,10 @@ internal static class ModuleRunner
     private static readonly string ModulePath =
         Path.Combine(AppContext.BaseDirectory, "Strata.PowerShell.psd1");
 
-    public static Collection<PSObject> Run(string script)
+    public static Collection<PSObject> Run(string script) => Run(script, out _);
+
+    /// <summary>Run <paramref name="script"/> and collect what it wrote to the warning stream.</summary>
+    public static Collection<PSObject> Run(string script, out IReadOnlyList<string> warnings)
     {
         var iss = InitialSessionState.CreateDefault();
         if (OperatingSystem.IsWindows())
@@ -35,6 +38,7 @@ internal static class ModuleRunner
         ps.Commands.Clear();
         var result = ps.AddScript(script).Invoke();
         ThrowOnErrors(ps, "PowerShell errors");
+        warnings = ps.Streams.Warning.Select(w => w.Message).ToList();
         return result;
     }
 

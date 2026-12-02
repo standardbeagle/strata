@@ -295,8 +295,10 @@ Built-in:
 - `:empty` — `!Children.Any()`
 - `:first-child`, `:last-child`, `:only-child`
 - `:nth-child(an+b)`
-- `:not(simple-selector)` — negation
-- `:has(relative-selector)` — descendant existence
+- `:not(s1, s2, ...)` — negation
+- `:has(rs1, rs2, ...)` — a relative selector list, anchored at the element tested (Selectors 4
+  §4.5): `:has(> a)` (child), `:has(+ a)`, `:has(~ a)`, `:has(a b)` (an `a` inside the element with
+  a `b` inside it). Nested `:has()` is accepted, though CSS forbids it.
 - `:is(s1, s2, ...)` — match any of the inner selectors (specificity = max)
 - `:where(s1, s2, ...)` — like `:is` but specificity = 0
 
@@ -314,6 +316,16 @@ public interface IPseudoClassRegistry
 
 A functional pseudo-class takes an argument string: `:has-cpu-over("50")`.
 
+The tree-structural pseudo-classes count a node's *inclusive* siblings (Selectors 4 §13.3), so a
+node without a parent is first, last and only: the root matches `:first-child`, `:only-child` and
+`:nth-child(1)`, as a browser's document element does. Combinators backtrack as in a browser: in
+`A > B D`, any `B` ancestor of `D` whose parent is an `A` will do, not only the nearest `B`.
+`[attr^=""]`, `[attr$=""]` and `[attr*=""]` match nothing (Selectors 4 §6.2).
+
+Functional pseudo-classes (`:not`, `:is`, `:where`, `:has`) nest at most 32 deep, and an `[expr]`
+predicate at most 256 levels; deeper is a syntax error. Parsing and matching recurse per level, and
+a stack overflow cannot be caught, so the bound keeps hostile input from taking the process down.
+
 An unknown pseudo-class is a selector syntax error at **parse** time (`CssParseException`, with its
 position), including inside `:not()`/`:is()`/`:where()`/`:has()`. A pseudo-class must therefore be
 registered before the sheet that uses it is parsed.
@@ -325,7 +337,14 @@ registered before the sheet that uses it is parsed.
 - `:lang`, `:dir`
 - Logical combinators in attribute selectors (`[a=b], [c=d]` inside `[]`)
 - Namespace prefixes
-- Case-insensitive attribute matching `[attr=value i]` (deferred)
+- Case-insensitive attribute matching `[attr=value i]` and the `s` flag (deferred)
+- The `~=` (word) and `|=` (dash-prefix) attribute operators
+- `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`, `:first-of-type`,
+  `:last-of-type`, `:only-of-type`, and `:nth-child(an+b of S)`
+- Forgiving selector lists: an invalid item inside `:is()`/`:where()` makes the whole selector
+  invalid (CSS drops just the item)
+- Escapes in identifiers (`.a\:b`, `#\31 23`); escapes work in quoted attribute values
+- Case-insensitive pseudo-class names (`:FIRST-CHILD`); names are matched as written
 
 #### Specificity computation
 
@@ -336,7 +355,7 @@ registered before the sheet that uses it is parsed.
 | Type, `*` (universal counts as 0) | C |
 | `:not(s)`, `:is(s1,...)` | max of inner |
 | `:where(...)` | 0 |
-| `:has(s)` | inner specificity |
+| `:has(rs1, ...)` | max of inner |
 
 ### 3.2 JSONPath subset (`Strata.JsonPath`)
 
@@ -453,8 +472,8 @@ Values are parsed per `IPropertyDescriptor.Parse`. Common forms (defined in `Str
 
 | Type | Examples |
 |---|---|
-| Color | `red`, `#ff0000`, `rgb(255,0,0)`, `rgba(255,0,0,0.5)` |
-| Length | `10` (cells), `auto`, `25%`, `1fr` (grid only) |
+| Color | `red`, `#ff0000`, `#f008`, `rgb(255,0,0)`, `rgba(255,0,0,0.5)`, `rgb(100% 0% 0% / 50%)` |
+| Length | `10` (cells), `auto`, `25%`, `1fr` (grid track lists only) |
 | Enum | `block`, `flex`, `grid`, `none` |
 | Ident list | `kill, meter` (used for `behavior:`) |
 | String | `"hello"` |
@@ -472,6 +491,13 @@ properties accept CSS spellings: `font-weight: 100`–`500`/`lighter` → `norma
 `600`–`900`/`bolder` → `bold`; `font-style: oblique` → `italic`;
 `text-decoration: line-through` → `strikethrough`. Parsed keywords are canonical lowercase.
 
+`rgb()`/`rgba()` take either CSS Color 4 syntax (commas, or spaces with `/ alpha`), numbers or
+percentages; out-of-range channels and alpha clamp as in CSS. `hsl()`, `hwb()`, `currentColor` and
+the other colour functions are not supported: the declaration is dropped with a diagnostic.
+Lengths follow CSS ranges: sizes (`width`, `min-*`, `max-*`, `flex-basis`), `padding`, gaps and grid
+tracks cannot be negative; `margin` and the insets can. `max-width`/`max-height` accept `none`. A
+value out of range, `fr` outside a track list, or a non-finite number is an invalid value.
+
 ### 5.4 At-rules
 
 Not supported in v1. Reserved for future media-query equivalent. An at-rule is skipped (through its
@@ -488,10 +514,40 @@ Not supported in v1. Reserved for future media-query equivalent. An at-rule is s
 | `[expr]` predicate while `CssPredicates` is not enabled | The whole rule |
 | At-rule | The at-rule |
 | Rule still open at end of file | Nothing — it is closed, as CSS does |
+| A stray `;` or `}` between rules | Only itself (CSS makes it part of the next rule's selector, which drops that rule; Strata reports it and keeps the rule) |
 
-Each problem is reported as a `CssDiagnostic(Line, Column, Message)` through
-`Parse(css, out diagnostics)`. With `new CssParseOptions { Strict = true }` the first problem throws
-a `CssParseException` carrying `Line`, `Column` and `Position` instead (for tests, CI, linters).
+Blocks nest as in CSS: a `(…)` or `[…]` block runs to its own closer, so a `}` inside one
+(`url(a}b)`, `[}]`) does not end the rule — and an unclosed `(` or `[` runs to the end of the
+text. Not recognised: the HTML comment tokens `<!--` and `-->` (CSS ignores them between rules;
+Strata reads them as part of a selector). Diagnostics count lines at LF, CRLF and CR; a form feed
+is not a line break there (CSS treats it as one).
+
+`Parse(css, sourceName)` returns a `CssParseResult`: the `Stylesheet` built from everything that
+parsed, and its `Diagnostics`, one per problem in source order:
+
+```csharp
+public sealed record CssDiagnostic(
+    string? Source, int Line, int Column, int Offset, int Length,
+    CssDiagnosticSeverity Severity, string Message, string? Recovery);
+```
+
+`Line` and `Column` are 1-based and `Offset`/`Length` mark the offending text, all in UTF-16 code
+units of that source. `Message` states only the problem (`Unknown property 'colr'`); `Recovery`
+says what the parser did (`the declaration was ignored`). A selector or value quoted in a message
+is cut to 80 characters with an ellipsis. `ToString()` is `source:line:column: message`
+(`line:column: message` without a source). `HasErrors` is true when any diagnostic is an `Error`,
+and `ThrowIfErrors()` throws a `CssParseException` for the first one or returns the stylesheet.
+
+`Parse(IEnumerable<CssSource>)` parses several sources into one stylesheet whose order of
+appearance is source order, then position, as the CSS cascade orders several sheets: at equal
+specificity a later source wins. Each source is parsed on its own (a rule left open at the end of
+one cannot swallow the next), and each diagnostic names its source.
+
+With `new CssParseOptions { Strict = true }` the first problem throws a `CssParseException`
+instead (for tests, CI, linters); its `Diagnostic` has no `Recovery`, and it keeps `Line`,
+`Column`, `Position` and `Reason`. A declaration of a property in
+`CssParseOptions.IgnoredProperties` (ASCII case-insensitive) is dropped without a diagnostic, for a
+sheet that carries properties another consumer reads.
 
 ## 6. Interactions (Phase 5+)
 
