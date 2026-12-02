@@ -9,6 +9,28 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+### Added
+
+- **The Yoga layout pass measures text.** `YogaLayoutPass.Compute(root, cascade, available,
+  textSelector)` takes the projection's text selector and gives every leaf it returns text for a
+  Yoga measure function, so an `auto`-sized text leaf is as wide as its widest line in terminal
+  cells and as tall as its line count. Before, a text leaf without a declared `width`/`height` laid
+  out with no content size (0×0 in a `flex-start` column). East Asian wide characters and emoji
+  count 2 cells, combining marks 0, tabs expand to 8-cell stops. Under a constrained width (a
+  stretched column child, a shrunk flex item, `max-width`) the text wraps at whitespace, folding a
+  word longer than the line, and the height counts the wrapped lines; `wrap: nowrap` keeps one line
+  per `\n`. A declared `width` or `height` still wins. The three-argument `Compute` is unchanged
+  and measures nothing.
+- **`CellText`** (`Strata.Layout.Yoga`): `Width`, `ExpandTabs` and `Measure` for text in terminal
+  cells. `Strata.Layout.Yoga` now depends on `Wcwidth` 2.0.0 (MIT, the Spectre.Console org's
+  East Asian Width tables), the version Terminal.Gui already pulls in.
+
+### Changed
+
+- The Spectre projection expands tabs with `CellText.ExpandTabs`, so its tab stops and the layout
+  pass's measurement agree. Text before a tab is measured per code point, and a control
+  character in it counts as the 1-cell stand-in the projection draws for it.
+
 ## [0.1.0-alpha.4] — 2026-12-02
 
 Fixes from the 2026-11 format evaluation and a conformance deep dive (selectors and cascade checked against

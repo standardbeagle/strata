@@ -34,6 +34,16 @@ namespace Strata.Layout.Yoga;
 /// widths hold; Yoga's flex-wrap then flows the cells into rows. This produces a real
 /// multi-column terminal grid. Native grid placement (spanning, named lines) is deferred to
 /// v1.1 once the port's grid algorithm lands.</para>
+///
+/// <para><b>Text.</b> Given a text selector (the same function a projection draws node text
+/// with), every leaf the selector returns text for gets a Yoga measure function, so an
+/// <c>auto</c>-sized text leaf is as wide as its widest line in terminal cells
+/// (<see cref="CellText"/>: wide characters and emoji 2, combining marks 0) and as tall as its
+/// line count. When its width is constrained (a stretched column child, a shrunk flex item,
+/// <c>max-width</c>) and the inherited <c>wrap</c> property is <c>wrap</c> (the initial value),
+/// the text wraps at whitespace to the cells available and the height counts the wrapped lines;
+/// <c>wrap: nowrap</c> keeps one line per <c>\n</c>. A declared <c>width</c>/<c>height</c> still
+/// wins over the measurement, as in CSS. Without a selector no node is measured.</para>
 /// </remarks>
 public sealed class YogaLayoutPass
 {
@@ -56,6 +66,22 @@ public sealed class YogaLayoutPass
     /// <see cref="LayoutResult.TrivialResult"/> when no node declares a layout-affecting property.
     /// </returns>
     public static LayoutResult Compute(ITreeNode root, ICascadeResult cascade, Size available)
+        => Compute(root, cascade, available, textSelector: null);
+
+    /// <summary>
+    /// Compute layout as <see cref="Compute(ITreeNode, ICascadeResult, Size)"/> does, sizing each
+    /// leaf by the text <paramref name="textSelector"/> returns for it (see class remarks).
+    /// </summary>
+    /// <param name="root">The tree's root.</param>
+    /// <param name="cascade">The computed style for the tree.</param>
+    /// <param name="available">The root's available cell area.</param>
+    /// <param name="textSelector">
+    /// The text each leaf displays, or <see langword="null"/> for a leaf with none (it is not
+    /// measured). Pass the projection's own <c>TextSelector</c> so the boxes fit what it draws.
+    /// <see langword="null"/> measures no node.
+    /// </param>
+    public static LayoutResult Compute(
+        ITreeNode root, ICascadeResult cascade, Size available, Func<ITreeNode, string?>? textSelector)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(cascade);
@@ -74,11 +100,12 @@ public sealed class YogaLayoutPass
         // tracks to cells from the container's content box, and lay out again. Each pass settles
         // one more level of nested fr grids.
         Dictionary<ITreeNode, ResolvedTracks>? resolved = null;
+        var text = textSelector is null ? null : new LeafText(textSelector);
         YogaNode yogaRoot;
         for (var pass = 0; ; pass++)
         {
             var hasFrGrid = false;
-            yogaRoot = BuildNode(root, cascade, resolved, ref hasFrGrid);
+            yogaRoot = BuildNode(root, cascade, resolved, text, ref hasFrGrid);
             LayoutAlgorithm.CalculateLayout(yogaRoot, availWidth, availHeight, Direction.LTR);
             if (!hasFrGrid || pass == MaxFrPasses)
             {
@@ -111,10 +138,18 @@ public sealed class YogaLayoutPass
         ITreeNode node,
         ICascadeResult cascade,
         Dictionary<ITreeNode, ResolvedTracks>? resolved,
+        LeafText? text,
         ref bool hasFrGrid)
     {
         var yoga = new YogaNode(UnroundedConfig);
         ApplyStyle(yoga, node, cascade);
+
+        if (text is not null && !node.Children.Any() && text.For(node) is { } content)
+        {
+            var wrap = !cascade.TryGetComputed<EnumValue>(node, StylingProperties.Wrap, out var w)
+                || w.Value != "nowrap";
+            yoga.SetMeasureFunc((_, width, widthMode, _, _) => MeasureText(content, wrap, width, widthMode));
+        }
 
         var isGrid = Enum(node, cascade, LayoutProperties.Display) == "grid";
         var columns = isGrid ? TrackList(node, cascade, LayoutProperties.GridTemplateColumns) : default;
@@ -129,7 +164,7 @@ public sealed class YogaLayoutPass
         var index = 0;
         foreach (var child in node.Children)
         {
-            var childYoga = BuildNode(child, cascade, resolved, ref hasFrGrid);
+            var childYoga = BuildNode(child, cascade, resolved, text, ref hasFrGrid);
             if (isGrid)
             {
                 ApplyGridCell(childYoga.Style, index, columns, rows, tracks);
@@ -140,6 +175,38 @@ public sealed class YogaLayoutPass
         }
 
         return yoga;
+    }
+
+    /// <summary>
+    /// A text leaf's Yoga measurement: its widest line in cells and its line count, wrapped to
+    /// the whole cells available when Yoga constrains the width and the leaf wraps. An exact
+    /// width is Yoga's to keep (it uses the available width, not this one); an at-most width can
+    /// be exceeded by <c>nowrap</c> text or a single wide character, which then overflows.
+    /// </summary>
+    private static YGSize MeasureText(string text, bool wrap, float width, MeasureMode widthMode)
+    {
+        int? wrapWidth = wrap && widthMode != MeasureMode.Undefined && float.IsFinite(width)
+            ? (int)Math.Max(0, Math.Floor(width + 1e-4))
+            : null;
+        var (cells, lines) = CellText.Measure(text, wrapWidth);
+        return new YGSize { Width = cells, Height = lines };
+    }
+
+    /// <summary>Each leaf's text, read from the selector once per <see cref="Compute(ITreeNode, ICascadeResult, Size, Func{ITreeNode, string?}?)"/>.</summary>
+    private sealed class LeafText(Func<ITreeNode, string?> selector)
+    {
+        private readonly Dictionary<ITreeNode, string?> _cache = new();
+
+        public string? For(ITreeNode node)
+        {
+            if (!_cache.TryGetValue(node, out var value))
+            {
+                value = selector(node);
+                _cache[node] = value;
+            }
+
+            return value;
+        }
     }
 
     private static bool HasFr(TrackListValue tracks)
