@@ -13,10 +13,11 @@ dotnet add package StandardBeagle.Strata.Layout.Yoga --prerelease
 ```csharp
 using Strata.Layout.Yoga;
 
-// After a cascade, build a parallel Yoga tree and compute rects. Pass the projection's text
-// selector so text leaves are sized by their content:
+// After a cascade, build a parallel Yoga tree and compute rects. Pass the text the projection
+// draws for each leaf so text leaves are sized by their content:
 var projection = new SpectreProjection();
-LayoutResult layout = YogaLayoutPass.Compute(root, cascadeResult, new Size(80, 24), projection.TextSelector);
+LayoutResult layout = YogaLayoutPass.Compute(root, cascadeResult, new Size(80, 24), projection.DrawnText);
+// or, the same thing: projection.ComputeLayout(root, cascadeResult, new Size(80, 24))
 Rect box = layout.GetRect(node);
 // rects feed a layout-aware projection (e.g. the Spectre renderer)
 AnsiConsole.Write(projection.Project(root, cascadeResult, layout));

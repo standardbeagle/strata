@@ -19,5 +19,6 @@
     <ProjectReference Include="..\Strata.Render.Spectre\Strata.Render.Spectre.csproj" />
     <PackageReference Include="Spectre.Console" />
     <PackageReference Include="JsonPath.Net" />
+    <InternalsVisibleTo Include="Strata.Dsl.Tests" />
   </ItemGroup>
 </Project>

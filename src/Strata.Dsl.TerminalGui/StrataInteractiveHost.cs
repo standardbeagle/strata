@@ -206,10 +206,14 @@ public sealed class StrataInteractiveHost
             }
             using var interaction = new InteractionHost(input, commands);
 
+            // The first frame is a full cascade; each store-driven repaint updates it with the
+            // tree changes since (rebound attributes and classes, mutations made by handlers).
+            var tracker = new StrataCascadeTracker(cascade, stylesheet, _root);
+
             void Render()
             {
                 rebind();
-                var current = cascade.Compute(_root, stylesheet);
+                var current = tracker.Refresh();
                 projection.Project(_root, current);
                 interaction.Reconcile(_root, current);
                 WireWidgetEvents(projection);
@@ -220,7 +224,7 @@ public sealed class StrataInteractiveHost
             _store.Changed += onStoreChanged;
 
             rebind();
-            var initial = cascade.Compute(_root, stylesheet);
+            var initial = tracker.Refresh();
             var rootView = projection.Project(_root, initial);
             window.Add(rootView);
             interaction.Reconcile(_root, initial);

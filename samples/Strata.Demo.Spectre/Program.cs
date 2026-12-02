@@ -4,7 +4,6 @@ using Strata;
 using Strata.Adapters.JsonNode;
 using Strata.Core;
 using Strata.Css;
-using Strata.Layout.Yoga;
 using Strata.Properties.Styling;
 using Strata.Render.Spectre;
 
@@ -71,11 +70,6 @@ LayoutProperties.RegisterAll(dashRegistry);
 var dashStylesheet = new CssStylesheetParser(new CssSelectorLanguage(), dashRegistry).Parse(dashCss).ThrowIfErrors();
 var dashCascade = new Cascade(dashRegistry).Compute(dashRoot, dashStylesheet);
 
-// Compute layout against the terminal width, then project honoring the grid rects.
-var available = new Strata.Layout.Yoga.Size(
-    Math.Max(20, Console.IsOutputRedirected ? 80 : Console.WindowWidth), 8);
-var layout = YogaLayoutPass.Compute(dashRoot, dashCascade, available);
-
 var dashProjection = new SpectreProjection
 {
     TextSelector = node =>
@@ -88,7 +82,11 @@ var dashProjection = new SpectreProjection
 
 AnsiConsole.MarkupLine("[bold]Dashboard[/] — [dim]Get-Process as a multi-column grid (dashboard.css)[/]");
 AnsiConsole.WriteLine();
-AnsiConsole.Write(dashProjection.Project(dashRoot, dashCascade, layout));
+// Lay out against the terminal width, measuring each cell by the text the projection draws, then
+// project honoring the grid rects.
+var available = new Strata.Layout.Yoga.Size(
+    Math.Max(20, Console.IsOutputRedirected ? 80 : Console.WindowWidth), 8);
+AnsiConsole.Write(dashProjection.Project(dashRoot, dashCascade, available));
 AnsiConsole.WriteLine();
 
 // --- Filesystem: style a Get-ChildItem listing by OBJECT-TYPE HIERARCHY. -------------------

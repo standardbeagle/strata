@@ -56,7 +56,11 @@ A host drives the loop:
 3. The controller's change sink re-cascades and calls `Project` again — which **reconciles in place**, re-styling the affected node's existing view.
 4. The host drives Terminal.Gui focus onto the newly `:focused` node via `projection.TryGetView(node, out var view)` → `view.SetFocus()`.
 
-The shipped hosts re-cascade with a full `Cascade.Compute`. `Cascade.Update(prior, [change])` now applies tree changes incrementally (see `src/Strata.Core/Cascade.cs` and spec §4.3); switching a host's change sink to it is a drop-in change.
+The first pass is a full `Cascade.Compute`; every later one is `Cascade.Update(prior, changes)` (see `src/Strata.Core/Cascade.cs` and spec §4.3), which re-matches only the nodes the stylesheet's selectors say a change can affect and equals a fresh compute:
+
+- `InteractiveSession.OnPseudoStateChanged(change)` updates with the one change the controller reported; `RecascadeCount` counts these passes. On a 51-node table (`InteractiveSessionUpdateTests`), a `:selected` toggle under a 6-rule sheet of compound selectors makes 3 `Matches` calls where a compute makes 177. Add `Row:focused + Row` (a sibling combinator) and a toggle re-matches the row and every row after it: 220 calls on row 10, 11 on row 48, against 277 for a compute.
+- The DSL hosts (`StrataLiveHost`, `StrataInteractiveHost`) repaint through `StrataCascadeTracker`: the root `StrataElement` records every mutation in its tree (rebound attributes and classes, pseudo-states, appended children) and each repaint updates with those changes. A tree whose changes are unknown (a root with a parent, or more than 4096 changes between repaints) is computed again.
+- The Terminal.Gui sample's focus sink does the same with the `TreeChange` it receives.
 
 ## 5. Live terminal input — the Phase 6 deferral, now wired
 

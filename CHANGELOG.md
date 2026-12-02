@@ -37,12 +37,30 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   word longer than the line, and the height counts the wrapped lines; `wrap: nowrap` keeps one line
   per `\n`. A declared `width` or `height` still wins. The three-argument `Compute` is unchanged
   and measures nothing.
+- **`SpectreProjection.ComputeLayout(root, cascade, size)` and `Project(root, cascade, size)`.** The
+  projection runs the Yoga layout pass itself, measuring each leaf by `DrawnText(node)`: the text it
+  draws (tabs expanded, control characters replaced, a `Button`'s `[ … ]` chrome), so boxes fit what
+  is drawn. An absolute child anchored with `right`/`bottom` and no declared size now ends at its
+  container's edge: before, unmeasured (0×0), its text started on the edge and spilled past it. The
+  Spectre sample's dashboard uses it.
+- **`StrataElement.TakeChanges()` and `StrataCascadeTracker` (Strata.Dsl).** A root element records
+  every mutation in its tree as a `TreeChange` once a host starts taking them (inserted children,
+  attribute writes that change a value, bound classes, pseudo-states); `StrataCascadeTracker`
+  computes once and then calls `Cascade.Update` with those changes. More than 4096 changes between
+  takes, or a root with a parent, mean a full compute.
+- **`TreeChange`-driven re-cascades in the interactive hosts.** `InteractiveSession.OnPseudoStateChanged`
+  updates the previous result with the reported change instead of a full `Compute`;
+  `RecascadeCount` still counts one pass per change. `StrataLiveHost` and `StrataInteractiveHost`
+  repaint through a `StrataCascadeTracker`, and the Terminal.Gui sample's focus sink updates too.
+  Results equal a fresh compute.
 - **`CellText`** (`Strata.Layout.Yoga`): `Width`, `ExpandTabs` and `Measure` for text in terminal
   cells. `Strata.Layout.Yoga` now depends on `Wcwidth` 2.0.0 (MIT, the Spectre.Console org's
   East Asian Width tables), the version Terminal.Gui already pulls in.
 
 ### Changed
 
+- `StrataElement.SetAttribute` with a value equal to the current one (arrays compared element by
+  element) leaves the element unchanged and records no change.
 - The Spectre projection expands tabs with `CellText.ExpandTabs`, so its tab stops and the layout
   pass's measurement agree. Text before a tab is measured per code point, and a control
   character in it counts as the 1-cell stand-in the projection draws for it.
