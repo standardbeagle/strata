@@ -62,8 +62,23 @@ public sealed class StrataLiveHost : IDisposable
     {
         StrataBinder.Apply(_root, _store.State);
         var result = _cascade.Compute(_root, _stylesheet);
-        _console.Clear();
+        ClearScreen(_console);
         _console.Write(_projection.Project(_root, result));
+    }
+
+    /// <summary>
+    /// Clear before a repaint, but only where clearing means something. With ANSI support Spectre
+    /// writes an escape sequence; without it Spectre falls back to <see cref="System.Console.Clear"/>,
+    /// which on Windows throws "The handle is invalid" when output is redirected (a log, a pipe,
+    /// a test's StringWriter). Output that is not a terminal just gets each frame appended.
+    /// </summary>
+    internal static void ClearScreen(IAnsiConsole console)
+    {
+        var capabilities = console.Profile.Capabilities;
+        if (capabilities.Ansi || (console.Profile.Out.IsTerminal && !System.Console.IsOutputRedirected))
+        {
+            console.Clear();
+        }
     }
 
     /// <summary>Stop reacting to store changes.</summary>

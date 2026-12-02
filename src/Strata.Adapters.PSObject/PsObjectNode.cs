@@ -7,10 +7,11 @@ namespace Strata.Adapters.PSObject;
 /// <see cref="ITreeNode"/> wrapping a PowerShell <see cref="System.Management.Automation.PSObject"/>.
 /// </summary>
 /// <remarks>
-/// Identity: two <see cref="PsObjectNode"/> instances wrapping the same logical
-/// <see cref="System.Management.Automation.PSObject"/> compare equal — the adapter caches
-/// wrappers via <see cref="ConditionalWeakTable{TKey,TValue}"/>, so reference equality of
-/// the wrapper is sufficient.
+/// Identity: a node is one position in the tree. The adapter caches a root wrapper per
+/// <see cref="System.Management.Automation.PSObject"/> (via
+/// <see cref="ConditionalWeakTable{TKey,TValue}"/>) and each child wrapper per (parent,
+/// PSObject, occurrence), so repeated enumeration returns the same instances and reference
+/// equality of the wrapper is sufficient. The same PSObject listed twice is two nodes.
 ///
 /// <para>Kind / Id / Classes / PseudoStates are resolved by the
 /// <see cref="PsObjectTreeAdapter"/> using caller-configured selector delegates; the
@@ -39,6 +40,31 @@ public sealed class PsObjectNode : ITreeNode, IKindHierarchy
     }
 
     private readonly PsObjectTreeAdapter _adapter;
+    private Dictionary<(global::System.Management.Automation.PSObject Source, int Occurrence), PsObjectNode>? _children;
+
+    /// <summary>The cached wrapper for the <paramref name="occurrence"/>-th listing of <paramref name="child"/> under this node.</summary>
+    internal PsObjectNode ChildWrapper(global::System.Management.Automation.PSObject child, int occurrence, Func<PsObjectNode> create)
+    {
+        _children ??= new(ChildKeyComparer.Instance);
+        if (!_children.TryGetValue((child, occurrence), out var node))
+        {
+            node = create();
+            _children[(child, occurrence)] = node;
+        }
+
+        return node;
+    }
+
+    private sealed class ChildKeyComparer : IEqualityComparer<(global::System.Management.Automation.PSObject Source, int Occurrence)>
+    {
+        public static readonly ChildKeyComparer Instance = new();
+
+        public bool Equals((global::System.Management.Automation.PSObject Source, int Occurrence) x, (global::System.Management.Automation.PSObject Source, int Occurrence) y)
+            => ReferenceEquals(x.Source, y.Source) && x.Occurrence == y.Occurrence;
+
+        public int GetHashCode((global::System.Management.Automation.PSObject Source, int Occurrence) obj)
+            => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Source), obj.Occurrence);
+    }
 
     /// <summary>The wrapped <see cref="System.Management.Automation.PSObject"/>.</summary>
     public global::System.Management.Automation.PSObject Source { get; }

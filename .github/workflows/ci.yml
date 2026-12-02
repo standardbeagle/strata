@@ -86,3 +86,11 @@ jobs:
           for p in src/Strata.Abstractions/Strata.Abstractions.csproj src/Strata.Core/Strata.Core.csproj; do
             dotnet build "$p" --configuration Release --no-restore /p:TreatWarningsAsErrors=true
           done
+
+      - name: Native AOT publish + run (Spectre demo)
+        # Building with the analyzers is not proof: publish the demo as a native executable and run it.
+        run: |
+          set -e
+          dotnet publish samples/Strata.Demo.Spectre/Strata.Demo.Spectre.csproj -c Release -r linux-x64 -o ./aot-out /p:TreatWarningsAsErrors=true
+          ./aot-out/Strata.Demo.Spectre > aot-run.txt
+          grep -q chrome aot-run.txt

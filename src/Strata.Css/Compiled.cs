@@ -15,6 +15,10 @@ internal enum AttrOp
     StartsWith,
     EndsWith,
     Contains,
+    GreaterThan,
+    GreaterOrEqual,
+    LessThan,
+    LessOrEqual,
 }
 
 internal sealed class CompoundSelector
@@ -33,6 +37,18 @@ internal sealed class AttributeMatcher
     public required string Name { get; init; }
     public AttrOp Op { get; init; }
     public string? Value { get; init; }
+
+    /// <summary>The operand as a number: always set for the comparison ops, set for '=' when the
+    /// operand was written as a bare number.</summary>
+    public double? Number { get; init; }
+
+    /// <summary>
+    /// For a numeric comparison, the same text as an <c>[expr]</c> predicate. When the node has
+    /// no such attribute and <see cref="CssPredicates"/> is enabled, the comparison is evaluated
+    /// against <see cref="ITreeNode.Underlying"/> instead, as it was before comparisons were
+    /// native.
+    /// </summary>
+    public TypedPredicate? Fallback { get; init; }
 }
 
 internal abstract class PseudoEntry
@@ -40,9 +56,12 @@ internal abstract class PseudoEntry
     public abstract Specificity Specificity { get; }
 }
 
-internal sealed class SimplePseudo(string name) : PseudoEntry
+internal sealed class SimplePseudo(string name, int position) : PseudoEntry
 {
     public string Name { get; } = name;
+
+    /// <summary>Offset of the ':' in the selector source, for diagnostics.</summary>
+    public int Position { get; } = position;
 
     public override Specificity Specificity => new(0, 1, 0);
 }

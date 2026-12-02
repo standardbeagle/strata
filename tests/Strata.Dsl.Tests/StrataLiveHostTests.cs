@@ -77,4 +77,54 @@ public sealed class StrataLiveHostTests
             File.Delete(cssPath);
         }
     }
+
+    [Fact]
+    public void Redirected_non_ansi_console_is_repainted_without_clearing()
+    {
+        // Spectre's non-ANSI Clear() calls System.Console.Clear(), which throws "The handle is
+        // invalid" on Windows when output is redirected. Frames are appended instead.
+        var cssPath = WriteTempCss("Text { color: white; }");
+        try
+        {
+            var store = StrataStore.FromJson("""{ "v": 1 }""");
+            var root = new StrataElement("Text", attributes: new Dictionary<string, object?> { ["bind-text"] = "$.v" });
+            var (console, writer) = RecordingConsole();
+
+            using var host = StrataLiveHost.Attach(root, cssPath, store, console);
+            store.Set("$.v", 2);
+
+            writer.ToString().Should().Contain("1").And.Contain("2");
+        }
+        finally
+        {
+            File.Delete(cssPath);
+        }
+    }
+
+    [Fact]
+    public void Ansi_console_is_cleared_before_each_frame()
+    {
+        var cssPath = WriteTempCss("Text { color: white; }");
+        try
+        {
+            var store = StrataStore.FromJson("""{ "v": 1 }""");
+            var root = new StrataElement("Text", attributes: new Dictionary<string, object?> { ["bind-text"] = "$.v" });
+            var writer = new StringWriter();
+            var console = AnsiConsole.Create(new AnsiConsoleSettings
+            {
+                Ansi = AnsiSupport.Yes,
+                ColorSystem = ColorSystemSupport.NoColors,
+                Out = new AnsiConsoleOutput(writer),
+            });
+
+            using var host = StrataLiveHost.Attach(root, cssPath, store, console);
+            store.Set("$.v", 2);
+
+            writer.ToString().Split("\u001b[2J").Length.Should().Be(3); // two clears
+        }
+        finally
+        {
+            File.Delete(cssPath);
+        }
+    }
 }

@@ -9,6 +9,64 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+Fixes from the 2026-11 format evaluation. Several change behaviour; see **Changed**.
+
+### Changed
+
+- **Stylesheet parsing recovers from errors, as CSS does** (`CssStylesheetParser`). An unknown
+  property, an invalid value, a bad selector, an unknown pseudo-class or an at-rule now drops only
+  that declaration or rule; the rest of the sheet applies. Before, any of these rejected the whole
+  sheet with no location. Each problem is reported with its line and column through the new
+  `Parse(css, out IReadOnlyList<CssDiagnostic>)`. **`Parse(css)` no longer throws on a bad sheet;**
+  callers that relied on that pass `new CssParseOptions { Strict = true }`, which throws a
+  `CssParseException` (`Line`, `Column`, `Position`, `Reason`) at the first problem.
+- **Later declaration in one rule wins** (CSS Cascade 4 order of appearance):
+  `A { color: red; color: blue; }` is blue. The first one won before.
+- **The initial `color` is `transparent`** (the terminal's default foreground). Unstyled text no
+  longer carries SGR 37 (grey, unreadable on light themes). Projections already treat a transparent
+  color as "no color".
+- **Unknown pseudo-classes fail at parse time** with their position (`CssParseException`), including
+  inside `:not()`/`:is()`/`:where()`/`:has()`, instead of throwing during the first render.
+- **Parsed keyword values are canonical** (`BOLD` → `bold`), so projections compare them reliably.
+- `Strata.Adapters.PSObject`: a PSObject listed twice under one parent (or under two parents) is two
+  nodes with the right `Parent`, so `:last-child`, `+` and `~` are correct; root wrappers are still
+  cached per object.
+
+### Added
+
+- Native numeric attribute comparisons `[CPU > 50]`, `>=`, `<`, `<=` (and `[CPU = 50]` compared
+  numerically), read through `TryGetAttribute`: AOT-safe, no `CssPredicates.Enable()` needed. With
+  `[expr]` enabled, a node without the attribute falls back to `Underlying` as before.
+- `:hover` and `:focus`, the CSS spellings of `:hovered` and `:focused`.
+- All CSS Color 4 named colours (`orange`, `purple`, `rebeccapurple`, …), case-insensitive colour
+  names, `bright-red`-style hyphenated names, `#rgba`, and `transparent`. The 16 ANSI names keep
+  their terminal-palette values.
+- CSS keyword spellings: `font-weight: 100`–`900`/`bolder`/`lighter`, `font-style: oblique`,
+  `text-decoration: line-through`. `EnumPropertyDescriptor` takes an optional alias map.
+- `SpectreProjection.ColorSystem`: on a Standard (16) or Legacy (8) colour terminal Strata picks the
+  palette entry itself, preserving hue (`#88ccff` → bright cyan, not silver).
+- `SpectreProjection.EscapeControlCharacters` (default on): control characters in node text are
+  shown as visible stand-ins instead of reaching the terminal (no retitling or clearing from data).
+- `TreeQueryScope` (`Strata.Abstractions`): a per-thread cache of child lists used by the cascade
+  for sibling queries; available to custom pseudo-classes.
+- `PsObjectTreeAdapter.BareTypeName`.
+
+### Fixed
+
+- Property names are ASCII case-insensitive (`COLOR: red`).
+- A comment inside a value, and `;`/`}` inside a quoted value, no longer break the declaration.
+- Escapes in quoted attribute values (`[Name="a\"b"]`, `\41 `) per CSS Syntax 3.
+- `#hex` colours rendered white/grey on 16-colour terminals (see `SpectreProjection.ColorSystem`).
+- Sibling selectors were quadratic or worse: `:last-child`, `:first-child`, `:only-child`,
+  `:nth-child`, `+` and `~` over 20k siblings took ~295 s; they are now linear during a cascade.
+- Stack overflow on deep trees (20k levels): the cascade, `Find`, `:has()` and the Spectre
+  projection of plain containers are iterative.
+- `Strata.Dsl`: `StrataLiveHost` called `Console.Clear()` on a redirected non-ANSI console, which
+  throws "The handle is invalid" on Windows; it now clears only an ANSI or real terminal.
+- `Strata.Adapters.PSObject`: an array-valued `class` property (`object[]`) was ignored; generic
+  types got a garbage `Kind` (cut inside the generic argument's assembly name); an `Id` getter
+  that threw failed the whole wrap.
+
 ## [0.1.0-alpha.2] — 2026-11-30
 
 ### Added

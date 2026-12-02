@@ -8,38 +8,38 @@ namespace Strata.Css;
 /// child / adj-sibling / gen-sibling), simple pseudo-classes (<c>:name</c>), and the
 /// functional pseudo-classes <c>:not</c>, <c>:is</c>, <c>:where</c>, <c>:has</c>,
 /// <c>:nth-child(an+b)</c>.
-/// <para>Typed predicates (<c>[expr]</c>) and pseudo-elements (<c>::</c>) are explicit
-/// failures for now.</para>
+/// <para>Pseudo-elements (<c>::</c>) are an explicit failure. Every error is a
+/// <see cref="SelectorSyntaxException"/> carrying the offset into the source.</para>
 /// </remarks>
 internal static class SelectorParser
 {
+    /// <summary>Parse one complex selector. Errors are <see cref="SelectorSyntaxException"/>s carrying the offset.</summary>
     public static ComplexSelector Parse(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
         var src = source.AsSpan();
         var i = 0;
-        var result = ParseComplex(src, ref i, source);
+        var result = ParseComplex(src, ref i);
         SkipWhitespace(src, ref i);
         if (i < src.Length)
         {
-            throw new FormatException(
-                $"Unexpected trailing characters at position {i} in selector '{source}'.");
+            throw Error($"Unexpected '{src[i]}'", i);
         }
 
         return result;
     }
 
-    /// <summary>Parse a comma-separated list of complex selectors (no top-level commas left unconsumed).</summary>
-    public static ComplexSelector[] ParseSelectorList(string source)
+    /// <summary>
+    /// Parse a comma-separated selector list in place, stopping before an unbalanced ')' (the end
+    /// of a functional pseudo-class) or the end of input.
+    /// </summary>
+    private static ComplexSelector[] ParseListInPlace(ReadOnlySpan<char> src, ref int i)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        var src = source.AsSpan();
-        var i = 0;
         var list = new List<ComplexSelector>();
-        while (i < src.Length)
+        while (true)
         {
             SkipWhitespace(src, ref i);
-            list.Add(ParseComplex(src, ref i, source));
+            list.Add(ParseComplex(src, ref i));
             SkipWhitespace(src, ref i);
             if (i < src.Length && src[i] == ',')
             {
@@ -47,19 +47,13 @@ internal static class SelectorParser
                 continue;
             }
 
-            break;
+            return list.ToArray();
         }
-
-        if (i < src.Length)
-        {
-            throw new FormatException(
-                $"Unexpected trailing characters at position {i} in selector list '{source}'.");
-        }
-
-        return list.ToArray();
     }
 
-    private static ComplexSelector ParseComplex(ReadOnlySpan<char> src, ref int i, string source)
+    internal static SelectorSyntaxException Error(string reason, int position) => new(reason, position);
+
+    private static ComplexSelector ParseComplex(ReadOnlySpan<char> src, ref int i)
     {
         var parts = new List<CompoundSelector>();
         var combinators = new List<Combinator>();
@@ -67,7 +61,7 @@ internal static class SelectorParser
         SkipWhitespace(src, ref i);
         if (i >= src.Length || IsStopChar(src[i]))
         {
-            throw new FormatException("Empty selector.");
+            throw Error("Empty selector", i);
         }
 
         parts.Add(ParseCompound(src, ref i));
@@ -102,8 +96,7 @@ internal static class SelectorParser
                 default:
                     if (!hadWs)
                     {
-                        throw new FormatException(
-                            $"Unexpected character '{src[i]}' at position {i} in selector '{source}'.");
+                        throw Error($"Unexpected '{src[i]}'", i);
                     }
 
                     combinator = Combinator.Descendant;
@@ -143,7 +136,7 @@ internal static class SelectorParser
             {
                 if (any)
                 {
-                    throw new FormatException($"Universal '*' must lead a compound (position {i}).");
+                    throw Error("Universal '*' must lead a compound selector", i);
                 }
 
                 isUniversal = true;
@@ -167,12 +160,12 @@ internal static class SelectorParser
             }
             else if (c == '#')
             {
-                i++;
                 if (id is not null)
                 {
-                    throw new FormatException($"Duplicate '#id' at position {i}.");
+                    throw Error("Duplicate '#id'", i);
                 }
 
+                i++;
                 id = ReadIdent(src, ref i);
                 any = true;
             }
@@ -190,13 +183,14 @@ internal static class SelectorParser
             }
             else if (c == ':')
             {
+                var colon = i;
                 i++;
                 if (i < src.Length && src[i] == ':')
                 {
-                    throw new FormatException("Pseudo-elements (::name) are not supported.");
+                    throw Error("Pseudo-elements (::name) are not supported", colon);
                 }
 
-                pseudos.Add(ParsePseudo(src, ref i));
+                pseudos.Add(ParsePseudo(src, ref i, colon));
                 any = true;
             }
             else
@@ -207,7 +201,7 @@ internal static class SelectorParser
 
         if (!any)
         {
-            throw new FormatException($"Expected simple selector at position {i}.");
+            throw Error("Expected a simple selector", i);
         }
 
         return new CompoundSelector
@@ -235,6 +229,7 @@ internal static class SelectorParser
         List<TypedPredicate> typedPredicates)
     {
         // Scan to matching ']' with quote + paren awareness; capture content.
+        var open = i - 1;
         var start = i;
         var depth = 0;
         while (i < src.Length)
@@ -284,7 +279,7 @@ internal static class SelectorParser
 
         if (i >= src.Length || src[i] != ']')
         {
-            throw new FormatException("Unclosed '['.");
+            throw Error("Unclosed '['", open);
         }
 
         var content = src[start..i].ToString();
@@ -296,7 +291,26 @@ internal static class SelectorParser
         }
         else
         {
-            typedPredicates.Add(new TypedPredicate(content.Trim()));
+            try
+            {
+                typedPredicates.Add(new TypedPredicate(content.Trim()));
+            }
+            catch (FormatException ex)
+            {
+                throw Error($"Invalid predicate [{content.Trim()}]: {ex.Message.TrimEnd('.')}", open);
+            }
+        }
+    }
+
+    private static TypedPredicate? TryTypedPredicate(string expression)
+    {
+        try
+        {
+            return new TypedPredicate(expression);
+        }
+        catch (FormatException)
+        {
+            return null;
         }
     }
 
@@ -325,25 +339,65 @@ internal static class SelectorParser
             return true;
         }
 
-        // Operator must be exactly one of the five simple forms.
+        // Numeric comparison: IDENT ('>' | '>=' | '<' | '<=') NUMBER. Read through the node's
+        // attribute (no reflection), so it works without CssPredicates.Enable().
+        if (src[i] is '>' or '<')
+        {
+            var greater = src[i] == '>';
+            i++;
+            var orEqual = i < src.Length && src[i] == '=';
+            if (orEqual)
+            {
+                i++;
+            }
+
+            SkipWhitespace(src, ref i);
+            if (!TryReadNumber(src, ref i, out var number))
+            {
+                return false;
+            }
+
+            SkipWhitespace(src, ref i);
+            if (i < src.Length)
+            {
+                return false; // e.g. "CPU > 50 and ..." → typed predicate
+            }
+
+            attr = new AttributeMatcher
+            {
+                Name = name,
+                Op = (greater, orEqual) switch
+                {
+                    (true, false) => AttrOp.GreaterThan,
+                    (true, true) => AttrOp.GreaterOrEqual,
+                    (false, false) => AttrOp.LessThan,
+                    _ => AttrOp.LessOrEqual,
+                },
+                Number = number,
+                Fallback = TryTypedPredicate(content.Trim()),
+            };
+            return true;
+        }
+
+        // Otherwise the operator must be exactly one of the five simple forms.
         AttrOp op;
-        if (i + 1 < src.Length && src[i + 1] == '=')
+        if (i + 1 < src.Length && src[i + 1] == '=' && src[i] != '=')
         {
             op = src[i] switch
             {
                 '^' => AttrOp.StartsWith,
                 '$' => AttrOp.EndsWith,
                 '*' => AttrOp.Contains,
-                _ => default,
+                _ => AttrOp.Exists,
             };
-            if (op == default && src[i] != '=')
+            if (op == AttrOp.Exists)
             {
                 return false;
             }
 
             i += 2;
         }
-        else if (src[i] == '=')
+        else if (src[i] == '=' && (i + 1 >= src.Length || src[i + 1] != '='))
         {
             op = AttrOp.Equals;
             i++;
@@ -360,6 +414,7 @@ internal static class SelectorParser
         }
 
         string value;
+        double? numeric = null;
         if (src[i] == '"' || src[i] == '\'')
         {
             try
@@ -371,9 +426,21 @@ internal static class SelectorParser
                 return false;
             }
         }
-        else if (IsIdentStart(src[i]))
+        else if (IsIdentStart(src[i]) && !(src[i] == '-' && i + 1 < src.Length && char.IsAsciiDigit(src[i + 1])))
         {
             value = ReadIdent(src, ref i);
+        }
+        else if (op == AttrOp.Equals)
+        {
+            // [Id=5]: CSS wants an identifier or string, but a bare number is unambiguous.
+            var numberStart = i;
+            if (!TryReadNumber(src, ref i, out var n))
+            {
+                return false;
+            }
+
+            value = src[numberStart..i].ToString();
+            numeric = n;
         }
         else
         {
@@ -386,78 +453,110 @@ internal static class SelectorParser
             return false; // trailing tokens → typed predicate
         }
 
-        attr = new AttributeMatcher { Name = name, Op = op, Value = value };
+        attr = new AttributeMatcher { Name = name, Op = op, Value = value, Number = numeric };
         return true;
     }
 
-    private static PseudoEntry ParsePseudo(ReadOnlySpan<char> src, ref int i)
+    private static bool TryReadNumber(ReadOnlySpan<char> src, ref int i, out double value)
+    {
+        var start = i;
+        var j = i;
+        if (j < src.Length && src[j] is '+' or '-')
+        {
+            j++;
+        }
+
+        var digits = 0;
+        while (j < src.Length && char.IsAsciiDigit(src[j]))
+        {
+            j++;
+            digits++;
+        }
+
+        if (j < src.Length && src[j] == '.')
+        {
+            j++;
+            while (j < src.Length && char.IsAsciiDigit(src[j]))
+            {
+                j++;
+                digits++;
+            }
+        }
+
+        if (digits == 0
+            || !double.TryParse(src[start..j], System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out value))
+        {
+            value = 0;
+            return false;
+        }
+
+        i = j;
+        return true;
+    }
+
+    private static PseudoEntry ParsePseudo(ReadOnlySpan<char> src, ref int i, int colon)
     {
         var name = ReadIdent(src, ref i);
 
         if (i >= src.Length || src[i] != '(')
         {
-            return new SimplePseudo(name);
+            return new SimplePseudo(name, colon);
         }
 
-        // Functional pseudo: read balanced-paren argument string.
+        var open = i;
         i++; // consume '('
-        var argStart = i;
-        var depth = 1;
-        while (i < src.Length && depth > 0)
+        PseudoEntry entry;
+        switch (name)
         {
-            switch (src[i])
-            {
-                case '(':
-                    depth++;
-                    break;
-                case ')':
-                    depth--;
-                    if (depth == 0)
-                    {
-                        goto done;
-                    }
+            case "not":
+                entry = new NotPseudo(ParseListInPlace(src, ref i));
+                break;
+            case "is":
+                entry = new IsPseudo(ParseListInPlace(src, ref i));
+                break;
+            case "where":
+                entry = new WherePseudo(ParseListInPlace(src, ref i));
+                break;
+            case "has":
+                SkipWhitespace(src, ref i);
+                var relative = ParseComplex(src, ref i);
+                SkipWhitespace(src, ref i);
+                if (i < src.Length && src[i] == ',')
+                {
+                    throw Error(":has() expects a single relative selector, not a list", i);
+                }
 
-                    break;
-            }
+                entry = new HasPseudo(relative);
+                break;
+            case "nth-child":
+                var argStart = i;
+                while (i < src.Length && src[i] != ')')
+                {
+                    i++;
+                }
 
-            i++;
+                try
+                {
+                    entry = ParseNthChild(src[argStart..i].ToString());
+                }
+                catch (FormatException ex)
+                {
+                    throw Error(ex.Message.TrimEnd('.'), argStart);
+                }
+
+                break;
+            default:
+                throw Error($"Unknown functional pseudo-class ':{name}()'", colon);
         }
 
-        done:
-        if (depth != 0)
+        if (i >= src.Length || src[i] != ')')
         {
-            throw new FormatException("Unbalanced parentheses in functional pseudo.");
+            throw Error($"Expected ')' to close ':{name}('", i >= src.Length ? open : i);
         }
 
-        var args = src[argStart..i].ToString();
         i++; // consume ')'
-
-        return name switch
-        {
-            "not" => new NotPseudo(ParseSelectorListInside(args)),
-            "is" => new IsPseudo(ParseSelectorListInside(args)),
-            "where" => new WherePseudo(ParseSelectorListInside(args)),
-            "has" => new HasPseudo(ParseComplexInside(args)),
-            "nth-child" => ParseNthChild(args),
-            _ => throw new FormatException($"Unknown functional pseudo-class ':{name}(...)'."),
-        };
-    }
-
-    private static ComplexSelector[] ParseSelectorListInside(string args) => ParseSelectorList(args);
-
-    private static ComplexSelector ParseComplexInside(string args)
-    {
-        var src = args.AsSpan();
-        var i = 0;
-        SkipWhitespace(src, ref i);
-        var result = ParseComplex(src, ref i, args);
-        SkipWhitespace(src, ref i);
-        if (i < src.Length)
-        {
-            throw new FormatException(":has() expects a single relative selector, not a list.");
-        }
-
-        return result;
+        return entry;
     }
 
     private static NthChildPseudo ParseNthChild(string args)
@@ -495,7 +594,9 @@ internal static class SelectorParser
         {
             "" or "+" => 1,
             "-" => -1,
-            _ => int.Parse(coeff, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture),
+            _ => int.TryParse(coeff, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+                ? parsed
+                : throw new FormatException($":nth-child argument '{s}' is not valid."),
         };
 
         idx = nPos + 1;
@@ -526,7 +627,12 @@ internal static class SelectorParser
             var rest = s[idx..].Trim();
             if (rest.Length > 0)
             {
-                b = sign * int.Parse(rest, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture);
+                if (!int.TryParse(rest, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedB))
+                {
+                    throw new FormatException($":nth-child argument '{s}' is not valid.");
+                }
+
+                b = sign * parsedB;
             }
         }
 
@@ -573,7 +679,7 @@ internal static class SelectorParser
     {
         if (i >= src.Length || !IsIdentStart(src[i]))
         {
-            throw new FormatException($"Expected identifier at position {i}.");
+            throw Error("Expected an identifier", i);
         }
 
         var start = i;
@@ -589,27 +695,86 @@ internal static class SelectorParser
     private static string ReadString(ReadOnlySpan<char> src, ref int i)
     {
         var quote = src[i];
+        var open = i;
         i++;
-        var start = i;
+        var sb = new System.Text.StringBuilder();
         while (i < src.Length && src[i] != quote)
         {
-            if (src[i] == '\\' && i + 1 < src.Length)
+            if (src[i] == '\\')
             {
-                i += 2;
+                i++;
+                ReadEscape(src, ref i, sb);
                 continue;
             }
 
+            sb.Append(src[i]);
             i++;
         }
 
         if (i >= src.Length)
         {
-            throw new FormatException("Unterminated string in selector.");
+            throw Error("Unterminated string", open);
         }
 
-        var value = src[start..i].ToString();
         i++;
-        return value;
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// CSS Syntax 3 §4.3.7 "consume an escaped code point", entered just after the backslash:
+    /// 1–6 hex digits (plus one optional whitespace) name a code point; a newline is a line
+    /// continuation; anything else stands for itself.
+    /// </summary>
+    internal static void ReadEscape(ReadOnlySpan<char> src, ref int i, System.Text.StringBuilder sb)
+    {
+        if (i >= src.Length)
+        {
+            sb.Append('\uFFFD');
+            return;
+        }
+
+        if (char.IsAsciiHexDigit(src[i]))
+        {
+            var start = i;
+            while (i < src.Length && i - start < 6 && char.IsAsciiHexDigit(src[i]))
+            {
+                i++;
+            }
+
+            var cp = int.Parse(src[start..i], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
+            if (i < src.Length && src[i] is ' ' or '\t' or '\n')
+            {
+                i++;
+            }
+            else if (i + 1 < src.Length && src[i] == '\r' && src[i + 1] == '\n')
+            {
+                i += 2;
+            }
+            else if (i < src.Length && src[i] == '\r')
+            {
+                i++;
+            }
+
+            if (cp == 0 || cp > 0x10FFFF || cp is >= 0xD800 and <= 0xDFFF)
+            {
+                sb.Append('\uFFFD');
+            }
+            else
+            {
+                sb.Append(char.ConvertFromUtf32(cp));
+            }
+
+            return;
+        }
+
+        if (src[i] == '\n')
+        {
+            i++;
+            return;
+        }
+
+        sb.Append(src[i]);
+        i++;
     }
 
     private static void SkipWhitespace(ReadOnlySpan<char> src, ref int i)
@@ -619,4 +784,21 @@ internal static class SelectorParser
             i++;
         }
     }
+}
+
+/// <summary>A selector syntax error at a known offset into the selector source.</summary>
+internal sealed class SelectorSyntaxException : FormatException
+{
+    public SelectorSyntaxException(string reason, int position)
+        : base($"{reason} at position {position}.")
+    {
+        Reason = reason;
+        Position = position;
+    }
+
+    /// <summary>The message without its location.</summary>
+    public string Reason { get; }
+
+    /// <summary>Zero-based offset into the selector source.</summary>
+    public int Position { get; }
 }

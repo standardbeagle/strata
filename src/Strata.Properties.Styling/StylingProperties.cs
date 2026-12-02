@@ -49,6 +49,25 @@ public static class StylingProperties
     private static readonly string[] FontWeightValues = ["normal", "bold"];
     private static readonly string[] FontStyleValues = ["normal", "italic"];
     private static readonly string[] TextDecorationValues = ["none", "underline", "strikethrough"];
+    // CSS spellings accepted for Strata's terminal keywords. A terminal has two weights, so the
+    // CSS numeric scale splits at 600 (where CSS's own "bolder" fallback treats a face as bold).
+    private static readonly Dictionary<string, string> FontWeightAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["100"] = "normal", ["200"] = "normal", ["300"] = "normal", ["400"] = "normal", ["500"] = "normal",
+        ["600"] = "bold", ["700"] = "bold", ["800"] = "bold", ["900"] = "bold",
+        ["lighter"] = "normal", ["bolder"] = "bold",
+    };
+
+    private static readonly Dictionary<string, string> FontStyleAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["oblique"] = "italic",
+    };
+
+    private static readonly Dictionary<string, string> TextDecorationAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["line-through"] = "strikethrough",
+    };
+
     private static readonly string[] WrapValues = ["wrap", "nowrap"];
     private static readonly string[] OverflowValues = ["visible", "hidden", "ellipsis"];
 
@@ -57,17 +76,19 @@ public static class StylingProperties
     {
         ArgumentNullException.ThrowIfNull(registry);
 
-        registry.Register(new ColorPropertyDescriptor(Color, new ColorValue(170, 170, 170), inherits: true));
+        // The initial color is "none": the terminal's own default foreground (CSS's CanvasText),
+        // so unstyled text emits no SGR color and reads correctly on light and dark themes.
+        registry.Register(new ColorPropertyDescriptor(Color, ColorValue.Transparent, inherits: true));
         registry.Register(new ColorPropertyDescriptor(Background, ColorValue.Transparent, inherits: false));
 
         registry.Register(new EnumPropertyDescriptor(
-            FontWeight, initial: "normal", inherits: true, allowedValues: FontWeightValues));
+            FontWeight, initial: "normal", inherits: true, allowedValues: FontWeightValues, aliases: FontWeightAliases));
 
         registry.Register(new EnumPropertyDescriptor(
-            FontStyle, initial: "normal", inherits: true, allowedValues: FontStyleValues));
+            FontStyle, initial: "normal", inherits: true, allowedValues: FontStyleValues, aliases: FontStyleAliases));
 
         registry.Register(new EnumPropertyDescriptor(
-            TextDecoration, initial: "none", inherits: true, allowedValues: TextDecorationValues));
+            TextDecoration, initial: "none", inherits: true, allowedValues: TextDecorationValues, aliases: TextDecorationAliases));
 
         // text-align drives grid column alignment in the Spectre projection (right-align
         // numeric columns). Non-inherited: alignment is per box, not inherited from a parent.
