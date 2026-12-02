@@ -77,6 +77,9 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   (U+202A–U+202E, U+2066–U+2069, "Trojan Source") and unpaired surrogates; they become U+FFFD.
 - Spectre: a tab in node text broke column and border alignment (Spectre counts it as zero cells,
   the terminal jumps to the next tab stop). Tabs expand to 8-cell stops.
+- `InteractionHost`: a long-lived subscription handed its handler the cascade from when it was
+  created, and kept that cascade (and nodes removed since) alive; handlers now get the latest one.
+  `Reconcile` walks the tree iteratively (a 20k-deep tree overflowed the stack).
 
 ## [0.1.0-alpha.2] — 2026-11-30
 
