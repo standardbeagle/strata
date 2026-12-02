@@ -31,90 +31,105 @@ internal static class SelectorMatcher
             return true;
         }
 
-        var frames = new List<Frame> { new(0, node) };
-        var result = Outcome.Matches;
-        var haveResult = false;
-        while (frames.Count > 0)
+        // One frame stack per thread, shared by nested calls (:is/:not/:has re-enter here): each
+        // call works above the depth it found and leaves the stack as it found it, so matching
+        // allocates nothing per node.
+        var frames = t_frames ??= new List<Frame>();
+        var bottom = frames.Count;
+        frames.Add(new Frame(0, node));
+        try
         {
-            var top = frames.Count - 1;
-            var f = frames[top];
-            var combinator = selector.Combinators[f.Level];
-
-            if (haveResult)
+            var result = Outcome.Matches;
+            var haveResult = false;
+            while (frames.Count > bottom)
             {
-                haveResult = false;
-                var done = combinator switch
+                var top = frames.Count - 1;
+                var f = frames[top];
+                var combinator = selector.Combinators[f.Level];
+
+                if (haveResult)
                 {
-                    Combinator.Descendant => result is Outcome.Matches or Outcome.FailsCompletely,
-                    Combinator.GeneralSibling => result is not Outcome.FailsLocally,
-                    _ => true, // child and adjacent sibling: one candidate only
-                };
-                if (done)
+                    haveResult = false;
+                    var done = combinator switch
+                    {
+                        Combinator.Descendant => result is Outcome.Matches or Outcome.FailsCompletely,
+                        Combinator.GeneralSibling => result is not Outcome.FailsLocally,
+                        _ => true, // child and adjacent sibling: one candidate only
+                    };
+                    if (done)
+                    {
+                        frames.RemoveAt(top);
+                        haveResult = true;
+                        continue;
+                    }
+                }
+
+                // Next candidate for Parts[Level + 1].
+                var next = selector.Parts[f.Level + 1];
+                ITreeNode? candidate = null;
+                var compoundChecked = false;
+                switch (combinator)
+                {
+                    case Combinator.Descendant:
+                        candidate = (f.Cursor ?? f.Node).Parent;
+                        break;
+                    case Combinator.Child:
+                        candidate = f.Started ? null : f.Node.Parent;
+                        break;
+                    case Combinator.AdjacentSibling:
+                        if (!f.Started && TryLocate(f.Node, out var adjacent, out var adjacentIndex) && adjacentIndex > 0)
+                        {
+                            candidate = adjacent[adjacentIndex - 1];
+                        }
+
+                        break;
+                    case Combinator.GeneralSibling:
+                        candidate = NextPreviousSibling(ref f, next, pseudos, anchor);
+                        compoundChecked = true;
+                        break;
+                }
+
+                f.Started = true;
+                f.Cursor = candidate;
+                frames[top] = f;
+
+                if (candidate is null)
                 {
                     frames.RemoveAt(top);
+                    result = combinator switch
+                    {
+                        Combinator.Descendant or Combinator.Child => Outcome.FailsCompletely,
+                        _ => Outcome.FailsAllSiblings,
+                    };
                     haveResult = true;
                     continue;
                 }
-            }
 
-            // Next candidate for Parts[Level + 1].
-            var next = selector.Parts[f.Level + 1];
-            ITreeNode? candidate = null;
-            var compoundChecked = false;
-            switch (combinator)
-            {
-                case Combinator.Descendant:
-                    candidate = (f.Cursor ?? f.Node).Parent;
-                    break;
-                case Combinator.Child:
-                    candidate = f.Started ? null : f.Node.Parent;
-                    break;
-                case Combinator.AdjacentSibling:
-                    if (!f.Started && TryLocate(f.Node, out var adjacent, out var adjacentIndex) && adjacentIndex > 0)
-                    {
-                        candidate = adjacent[adjacentIndex - 1];
-                    }
-
-                    break;
-                case Combinator.GeneralSibling:
-                    candidate = NextPreviousSibling(ref f, next, pseudos, anchor);
-                    compoundChecked = true;
-                    break;
-            }
-
-            f.Started = true;
-            f.Cursor = candidate;
-            frames[top] = f;
-
-            if (candidate is null)
-            {
-                frames.RemoveAt(top);
-                result = combinator switch
+                if (!compoundChecked && !MatchCompound(next, candidate, pseudos, anchor))
                 {
-                    Combinator.Descendant or Combinator.Child => Outcome.FailsCompletely,
-                    _ => Outcome.FailsAllSiblings,
-                };
-                haveResult = true;
-                continue;
+                    result = Outcome.FailsLocally;
+                    haveResult = true;
+                    continue;
+                }
+
+                if (f.Level + 1 == selector.Combinators.Length)
+                {
+                    return true;
+                }
+
+                frames.Add(new Frame(f.Level + 1, candidate));
             }
 
-            if (!compoundChecked && !MatchCompound(next, candidate, pseudos, anchor))
-            {
-                result = Outcome.FailsLocally;
-                haveResult = true;
-                continue;
-            }
-
-            if (f.Level + 1 == selector.Combinators.Length)
-            {
-                return true;
-            }
-
-            frames.Add(new Frame(f.Level + 1, candidate));
+            return haveResult && result == Outcome.Matches;
         }
-
-        return haveResult && result == Outcome.Matches;
+        finally
+        {
+            frames.RemoveRange(bottom, frames.Count - bottom);
+        }
     }
+
+    [ThreadStatic]
+    private static List<Frame>? t_frames;
 
     private enum Outcome
     {
