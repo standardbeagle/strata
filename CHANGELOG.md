@@ -9,7 +9,11 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
-Fixes from the 2026-11 format evaluation. Several change behaviour; see **Changed**.
+## [0.1.0-alpha.4] — 2026-12-02
+
+Fixes from the 2026-11 format evaluation and a conformance deep dive (selectors and cascade checked against
+Chromium and AngleSharp, JSONPath against the RFC 9535 compliance suite, layout against Yoga's fixtures).
+Several change behaviour, and `CssStylesheetParser.Parse` has a new shape; see **Changed**.
 
 ### Changed
 
@@ -381,7 +385,8 @@ through Phases 0–9 (11 packages).
   was never adopted; the selector/stylesheet parser is hand-written. Neither package is
   referenced by any project.
 
-[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.3...HEAD
+[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.4...HEAD
+[0.1.0-alpha.4]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/standardbeagle/strata/releases/tag/v0.1.0-alpha.1
