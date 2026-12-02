@@ -23,4 +23,7 @@
     <ProjectReference Include="..\..\src\Strata.Properties.Styling\Strata.Properties.Styling.csproj" />
     <ProjectReference Include="..\..\src\Strata.Layout.Yoga\Strata.Layout.Yoga.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Gentest\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

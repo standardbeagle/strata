@@ -472,8 +472,8 @@ Values are parsed per `IPropertyDescriptor.Parse`. Common forms (defined in `Str
 
 | Type | Examples |
 |---|---|
-| Color | `red`, `#ff0000`, `rgb(255,0,0)`, `rgba(255,0,0,0.5)` |
-| Length | `10` (cells), `auto`, `25%`, `1fr` (grid only) |
+| Color | `red`, `#ff0000`, `#f008`, `rgb(255,0,0)`, `rgba(255,0,0,0.5)`, `rgb(100% 0% 0% / 50%)` |
+| Length | `10` (cells), `auto`, `25%`, `1fr` (grid track lists only) |
 | Enum | `block`, `flex`, `grid`, `none` |
 | Ident list | `kill, meter` (used for `behavior:`) |
 | String | `"hello"` |
@@ -490,6 +490,13 @@ Color names are case-insensitive: the 16 ANSI names (`red`, `brightred` / `brigh
 properties accept CSS spellings: `font-weight: 100`–`500`/`lighter` → `normal`,
 `600`–`900`/`bolder` → `bold`; `font-style: oblique` → `italic`;
 `text-decoration: line-through` → `strikethrough`. Parsed keywords are canonical lowercase.
+
+`rgb()`/`rgba()` take either CSS Color 4 syntax (commas, or spaces with `/ alpha`), numbers or
+percentages; out-of-range channels and alpha clamp as in CSS. `hsl()`, `hwb()`, `currentColor` and
+the other colour functions are not supported: the declaration is dropped with a diagnostic.
+Lengths follow CSS ranges: sizes (`width`, `min-*`, `max-*`, `flex-basis`), `padding`, gaps and grid
+tracks cannot be negative; `margin` and the insets can. `max-width`/`max-height` accept `none`. A
+value out of range, `fr` outside a track list, or a non-finite number is an invalid value.
 
 ### 5.4 At-rules
 
