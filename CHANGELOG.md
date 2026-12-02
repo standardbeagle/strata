@@ -9,6 +9,11 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] — 2026-12-02
+
+Layout measures text, and the cascade indexes rules and updates incrementally. Projections lay out
+with the text they draw, and the interactive hosts re-cascade only what a change can affect.
+
 ### Added
 
 - **`ISummarizedSelector`, `SelectorSummary` and `SelectorReach` (Strata.Abstractions).** An optional
@@ -441,7 +446,8 @@ through Phases 0–9 (11 packages).
   was never adopted; the selector/stylesheet parser is hand-written. Neither package is
   referenced by any project.
 
-[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.4...HEAD
+[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.5...HEAD
+[0.1.0-alpha.5]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
