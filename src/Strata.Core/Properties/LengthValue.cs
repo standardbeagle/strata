@@ -30,16 +30,47 @@ public readonly record struct LengthValue(double Value, LengthUnit Unit) : IProp
     public Type Type => typeof(LengthValue);
 }
 
+/// <summary>Which optional forms a <see cref="LengthPropertyDescriptor"/> accepts.</summary>
+[Flags]
+public enum LengthSyntax
+{
+    /// <summary>Only non-negative cells, percentages and <c>auto</c>.</summary>
+    None = 0,
+
+    /// <summary>Negative values (<c>margin: -1</c>, <c>left: -2</c>).</summary>
+    Negative = 1,
+
+    /// <summary>The <c>fr</c> unit (grid track lists).</summary>
+    Fr = 2,
+
+    /// <summary>The <c>none</c> keyword, read as <see cref="LengthValue.Auto"/> (<c>max-width: none</c>).</summary>
+    NoneKeyword = 4,
+}
+
 /// <summary>Descriptor for length-valued properties.</summary>
 public sealed class LengthPropertyDescriptor : IPropertyDescriptor
 {
-    /// <summary>Create a length descriptor.</summary>
+    private readonly LengthSyntax _syntax;
+
+    /// <summary>Create a length descriptor that accepts every form: negative values, <c>fr</c>, <c>auto</c>.</summary>
     public LengthPropertyDescriptor(string name, LengthValue initial, bool inherits)
+        : this(name, initial, inherits, LengthSyntax.Negative | LengthSyntax.Fr)
+    {
+    }
+
+    /// <summary>
+    /// Create a length descriptor that accepts only the forms in <paramref name="syntax"/> (plus
+    /// non-negative cells, percentages and <c>auto</c>, which every length takes). A value outside
+    /// it — <c>width: -5</c>, <c>width: 1fr</c> — is rejected, so the declaration is dropped with a
+    /// diagnostic rather than applied as something else.
+    /// </summary>
+    public LengthPropertyDescriptor(string name, LengthValue initial, bool inherits, LengthSyntax syntax)
     {
         ArgumentNullException.ThrowIfNull(name);
         Name = name;
         Initial = initial;
         Inherits = inherits;
+        _syntax = syntax;
     }
 
     /// <inheritdoc/>
@@ -58,30 +89,49 @@ public sealed class LengthPropertyDescriptor : IPropertyDescriptor
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var t = source.Trim();
-        if (t.SequenceEqual("auto"))
+        if (t.Equals("auto", StringComparison.OrdinalIgnoreCase))
         {
             return LengthValue.Auto;
         }
 
+        if ((_syntax & LengthSyntax.NoneKeyword) != 0 && t.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return LengthValue.Auto;
+        }
+
+        LengthValue value;
+
         // Recognized suffixes: %, fr. Otherwise plain cells.
         if (t.Length > 0 && t[^1] == '%')
         {
-            var num = t[..^1].Trim();
-            return new LengthValue(ParseNumber(num, Name), LengthUnit.Percent);
+            value = new LengthValue(ParseNumber(t[..^1].Trim(), Name), LengthUnit.Percent);
         }
-
-        if (t.Length > 2 && t.EndsWith("fr", StringComparison.OrdinalIgnoreCase))
+        else if (t.Length > 2 && t.EndsWith("fr", StringComparison.OrdinalIgnoreCase))
         {
-            var num = t[..^2].Trim();
-            return new LengthValue(ParseNumber(num, Name), LengthUnit.Fr);
+            if ((_syntax & LengthSyntax.Fr) == 0)
+            {
+                throw new FormatException($"'{t}': 'fr' is only valid in a grid track list, not in '{Name}'.");
+            }
+
+            value = new LengthValue(ParseNumber(t[..^2].Trim(), Name), LengthUnit.Fr);
+        }
+        else
+        {
+            value = new LengthValue(ParseNumber(t, Name), LengthUnit.Cells);
         }
 
-        return new LengthValue(ParseNumber(t, Name), LengthUnit.Cells);
+        if (value.Value < 0 && (_syntax & LengthSyntax.Negative) == 0)
+        {
+            throw new FormatException($"'{t}': '{Name}' cannot be negative.");
+        }
+
+        return value;
     }
 
     private static double ParseNumber(ReadOnlySpan<char> s, string property)
     {
-        if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+        // double.TryParse also takes "NaN" and "Infinity", which are not CSS numbers.
+        if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || !double.IsFinite(v))
         {
             throw new FormatException($"'{s}' is not a valid length for property '{property}'.");
         }

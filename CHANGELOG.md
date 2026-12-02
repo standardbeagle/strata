@@ -28,6 +28,22 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - **Unknown pseudo-classes fail at parse time** with their position (`CssParseException`), including
   inside `:not()`/`:is()`/`:where()`/`:has()`, instead of throwing during the first render.
 - **Parsed keyword values are canonical** (`BOLD` → `bold`), so projections compare them reliably.
+- **`rgb()`/`rgba()` follow CSS Color 4** (`ColorValue.Parse`): the space syntax with a slash alpha
+  (`rgb(255 0 0 / 50%)`), percentage channels and alpha, fractional channels (rounded), `none`, and
+  `rgb()`/`rgba()` with or without alpha. Out-of-range channels and alpha now clamp as CSS does
+  (`rgb(300,0,0)` is `rgb(255,0,0)`; it was rejected). `rgba(…, NaN)` and `rgba(…, 1.)`, which used
+  to parse (as alpha 0 and 1), are rejected. `hsl()`, `hwb()`, `currentColor` and the other colour
+  functions remain unsupported and are rejected with a diagnostic.
+- **Lengths and numbers are range-checked as in CSS.** `NaN`, `Infinity` and overflowing numbers
+  are rejected everywhere (they reached Yoga as undefined sizes). Negative `width`, `height`,
+  `min-*`/`max-*`, `flex-basis`, `padding`, gaps and grid tracks are rejected, and `fr` outside a
+  track list (`width: 1fr`, which was silently `auto`); `margin` and `top`/`right`/`bottom`/`left`
+  stay signed. `auto` is case-insensitive and `max-width`/`max-height` accept `none`. New
+  `LengthSyntax` flags on `LengthPropertyDescriptor` choose the forms a property accepts; the old
+  constructor still accepts everything.
+- **`text-align` inherits**, as in CSS: `Table { text-align: right }` right-aligns its grid columns.
+- **`row-gap` and `column-gap` start as `auto`** ("not set") so that an explicit `row-gap: 0`
+  overrides a `gap`; before, only a non-zero longhand took effect.
 - `Strata.Adapters.PSObject`: a PSObject listed twice under one parent (or under two parents) is two
   nodes with the right `Parent`, so `:last-child`, `+` and `~` are correct; root wrappers are still
   cached per object.
@@ -50,9 +66,21 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `TreeQueryScope` (`Strata.Abstractions`): a per-thread cache of child lists used by the cascade
   for sibling queries; available to custom pseudo-classes.
 - `PsObjectTreeAdapter.BareTypeName`.
+- `Strata.Layout.Yoga.Tests` runs the 244 cases of upstream Yoga's Chrome-generated fixture suite
+  (gentest) that Strata's properties can express.
 
 ### Fixed
 
+- `Strata.Layout.Yoga`: percentage `padding`/`margin`/`gap`, negative `margin` and `margin: auto`
+  were parsed and then ignored by the layout pass; they now apply (an auto margin centres a flex
+  item). A lone `min-*`/`max-*` declaration no longer leaves the layout trivial.
+- `Strata.Layout.Yoga`: a nested box could be placed a cell outside its parent (and over its
+  parent's next sibling) when sizes were fractional, because Yoga rounds each offset relative to its
+  parent and the pass summed those. Yoga's rounding is now off and every absolute edge is rounded to
+  the nearest cell, so boxes share exact boundaries at every depth.
+- `Strata.Layout.Yoga`: `fr` tracks in `grid-template-columns`/`-rows` collapsed to zero; they now
+  share the container's free space (after fixed and percentage tracks and gaps), resolved by a
+  second layout pass for grids that use `fr`.
 - Property names are ASCII case-insensitive (`COLOR: red`).
 - A comment inside a value, and `;`/`}` inside a quoted value, no longer break the declaration.
 - Escapes in quoted attribute values (`[Name="a\"b"]`, `\41 `) per CSS Syntax 3.

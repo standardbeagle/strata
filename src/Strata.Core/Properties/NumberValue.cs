@@ -40,7 +40,8 @@ public sealed class NumberPropertyDescriptor : IPropertyDescriptor
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var trimmed = source.Trim();
-        if (!double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+        // double.TryParse also takes "NaN" and "Infinity", which are not CSS numbers.
+        if (!double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || !double.IsFinite(v))
         {
             throw new FormatException($"'{trimmed}' is not a valid number for property '{Name}'.");
         }

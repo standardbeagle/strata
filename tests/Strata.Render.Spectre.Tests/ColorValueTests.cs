@@ -118,4 +118,20 @@ public sealed class ColorValueTests
         color.Inherits.Should().BeTrue();
         bg.Inherits.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("color", true)]
+    [InlineData("font-weight", true)]
+    [InlineData("font-style", true)]
+    [InlineData("text-align", true)] // CSS: inherited (was false)
+    [InlineData("wrap", true)] // white-space
+    [InlineData("background", false)]
+    [InlineData("overflow", false)]
+    [InlineData("padding", false)]
+    [InlineData("margin", false)]
+    public void Inheritance_matches_css(string property, bool inherits)
+    {
+        StylingProperties.CreateRegistry().TryGet(property, out var descriptor).Should().BeTrue();
+        descriptor.Inherits.Should().Be(inherits);
+    }
 }
