@@ -83,6 +83,10 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `Strata.Adapters.PSObject`: a child accessor that follows an object graph with a cycle
   (`$a.Child = $b; $b.Child = $a`) made an endless tree. A child that is already on the path from
   the root is now left out; the same object under two siblings is still listed under both.
+- `Strata.Adapters.JsonNode`: wrapping a member on its own (`adapter.Wrap(doc["a"])`) before walking
+  the document cached a parentless wrapper that the walk then handed out, so `object > object` and
+  sibling selectors failed depending on wrap order; a node moved to another parent kept its old
+  `Parent`. Roots and children are now cached apart, and a moved node gets a new wrapper.
 
 ## [0.1.0-alpha.2] — 2026-11-30
 
