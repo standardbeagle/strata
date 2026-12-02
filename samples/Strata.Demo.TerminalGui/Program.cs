@@ -48,6 +48,8 @@ var cascade = new Cascade(registry);
 
 var projection = new TerminalGuiProjection
 {
+    // Rows take Terminal.Gui focus so the host can SetFocus() the FocusController's node.
+    Focusable = node => node.Kind == "Process",
     TextSelector = node =>
     {
         node.TryGetAttribute("Name", out var name);
@@ -127,14 +129,21 @@ try
             return;
         }
 
-        var name = input.HandleKey(key);
-        if (name is not null)
+        // Consume only keys a command: binding used; leave the rest to Terminal.Gui.
+        var before = host.DispatchCount;
+        input.HandleKey(key);
+        if (host.DispatchCount != before)
         {
             key.Handled = true;
         }
     };
 
-    Application.Run(top);
+    // kill/SIGTERM/a closed terminal: leave the loop so Shutdown restores the terminal.
+    using (TerminalSignalGuard.Install())
+    {
+        Application.Run(top);
+    }
+
     top.Dispose();
 }
 finally

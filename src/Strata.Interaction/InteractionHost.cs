@@ -36,6 +36,12 @@ public sealed class InteractionHost : IDisposable
     // from the System.Reactive subscription that routes matching events to the handler.
     private readonly Dictionary<SubscriptionKey, IDisposable> _active = new();
 
+    // The cascade of the latest Reconcile. Handlers always see this one, not the cascade that was
+    // current when their subscription was created: a long-lived subscription (a binding on a
+    // container that never changes) would otherwise hand out an ever older result, and keep that
+    // result, and every node it references, alive after the tree moved on.
+    private ICascadeResult? _cascade;
+
     private bool _disposed;
 
     /// <summary>Create an interaction host bound to an input source and command registry.</summary>
@@ -51,6 +57,13 @@ public sealed class InteractionHost : IDisposable
     public int ActiveSubscriptionCount => _active.Count;
 
     /// <summary>
+    /// How many times a command handler has been invoked. A host compares it before and after
+    /// pushing an input event to learn whether any binding consumed the event, e.g. to leave an
+    /// unbound key to the UI toolkit (Tab navigation, typing) instead of swallowing it.
+    /// </summary>
+    public long DispatchCount { get; private set; }
+
+    /// <summary>
     /// Diff the active subscription set against the command bindings the cascade resolved for the
     /// tree rooted at <paramref name="root"/>, adding and disposing subscriptions accordingly.
     /// Call after each (re-)cascade and on hot reload.
@@ -61,6 +74,8 @@ public sealed class InteractionHost : IDisposable
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(cascade);
 
+        _cascade = cascade;
+
         var desired = new HashSet<SubscriptionKey>();
         CollectBindings(root, cascade, desired);
 
@@ -69,7 +84,7 @@ public sealed class InteractionHost : IDisposable
         {
             if (!_active.ContainsKey(key))
             {
-                _active[key] = Subscribe(key, cascade);
+                _active[key] = Subscribe(key);
             }
         }
 
@@ -93,9 +108,26 @@ public sealed class InteractionHost : IDisposable
     }
 
     private static void CollectBindings(
-        ITreeNode node,
+        ITreeNode root,
         ICascadeResult cascade,
         HashSet<SubscriptionKey> into)
+    {
+        // Iterative: tree depth must never become stack depth (the cascade itself walks deep trees
+        // iteratively, so a recursive walk here would be the first thing to overflow).
+        var pending = new Stack<ITreeNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            CollectNodeBindings(node, cascade, into);
+            foreach (var child in node.Children)
+            {
+                pending.Push(child);
+            }
+        }
+    }
+
+    private static void CollectNodeBindings(ITreeNode node, ICascadeResult cascade, HashSet<SubscriptionKey> into)
     {
         // Additive: every matched rule that declares `command:` contributes. The cascade's single
         // winner is deliberately bypassed here — multiple rules accumulate, none overrides.
@@ -122,25 +154,28 @@ public sealed class InteractionHost : IDisposable
                 }
             }
         }
-
-        foreach (var child in node.Children)
-        {
-            CollectBindings(child, cascade, into);
-        }
     }
 
-    private IDisposable Subscribe(SubscriptionKey key, ICascadeResult cascade)
+    private IDisposable Subscribe(SubscriptionKey key)
     {
         return _input.Events
             .Where(e => string.Equals(e.Name, key.Event, StringComparison.Ordinal))
-            .Subscribe(e => Dispatch(key, e, cascade));
+            .Subscribe(e => Dispatch(key, e));
     }
 
-    private void Dispatch(SubscriptionKey key, HostEvent hostEvent, ICascadeResult cascade)
+    private void Dispatch(SubscriptionKey key, HostEvent hostEvent)
     {
+        // A subscription disposed during this very event (an earlier handler re-cascaded and the
+        // binding went away) can still be called once by the subject's snapshot; skip it.
+        if (_disposed || !_active.ContainsKey(key))
+        {
+            return;
+        }
+
         if (_commands.TryGet(key.Command, out var handler))
         {
-            handler(new CommandContext(key.Node, hostEvent, cascade));
+            DispatchCount++;
+            handler(new CommandContext(key.Node, hostEvent, _cascade!));
         }
     }
 
@@ -158,6 +193,7 @@ public sealed class InteractionHost : IDisposable
         }
 
         _active.Clear();
+        _cascade = null;
         _disposed = true;
     }
 

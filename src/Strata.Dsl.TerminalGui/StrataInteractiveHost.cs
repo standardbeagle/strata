@@ -57,6 +57,53 @@ public sealed class StrataInteractiveHost
         }
     }
 
+    /// <summary>
+    /// Copy each bound text field's store value into its <c>text</c> attribute for the projection,
+    /// so a field shows its initial value and follows later store writes (the store-to-field half of
+    /// the two-way binding; <see cref="WriteFieldValue"/> is the other half).
+    /// </summary>
+    public static void BindFieldValues(StrataElement element, JsonObject state)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(state);
+        var pending = new Stack<StrataElement>();
+        pending.Push(element);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (current.Kind == "TextField" && current.TryGetAttribute("bind-value", out var path) && path is string p)
+            {
+                var node = ResolveFirst(p, state);
+                var text = node is JsonValue value && value.TryGetValue<string>(out var s) ? s : node?.ToJsonString() ?? string.Empty;
+                current.SetAttribute("text", text);
+            }
+
+            foreach (var child in current.Children)
+            {
+                if (child is StrataElement strataChild)
+                {
+                    pending.Push(strataChild);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Feed a Terminal.Gui key to the interaction layer and report whether a <c>command:</c> binding
+    /// consumed it. An unbound key returns <see langword="false"/> so the caller leaves it to
+    /// Terminal.Gui: Tab and the arrows move focus, Enter presses the focused button, typing reaches
+    /// the focused field.
+    /// </summary>
+    public static bool RouteKey(Key key, TerminalGuiInputSource input, InteractionHost interaction)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(interaction);
+        var before = interaction.DispatchCount;
+        input.HandleKey(key);
+        return interaction.DispatchCount != before;
+    }
+
     /// <summary>Write a widget's value back to the store at its <c>bind-value</c> path, if it has one.</summary>
     public static void WriteFieldValue(StrataElement field, StrataStore store, string value)
     {
@@ -123,6 +170,7 @@ public sealed class StrataInteractiveHost
         {
             StrataBinder.Apply(root, store.State);
             BindListItems(root, store.State);
+            BindFieldValues(root, store.State);
         }
 
         if (Console.IsOutputRedirected || Console.IsInputRedirected)
@@ -187,13 +235,21 @@ public sealed class StrataInteractiveHost
                     return;
                 }
 
-                if (input.HandleKey(key) is not null)
+                // Only a key a command: binding used is consumed. Marking every mappable key handled
+                // starved Terminal.Gui: Tab never moved focus, Enter never reached a focused button.
+                if (RouteKey(key, input, interaction))
                 {
                     key.Handled = true;
                 }
             };
 
-            Application.Run(top);
+            // A stop signal (kill, a closed terminal) ends the loop so Shutdown below restores the
+            // terminal, instead of leaving it in the alternate screen with echo off.
+            using (TerminalSignalGuard.Install())
+            {
+                Application.Run(top);
+            }
+
             top.Dispose();
             return "ok";
         }
@@ -208,19 +264,21 @@ public sealed class StrataInteractiveHost
         }
     }
 
-    private readonly HashSet<StrataElement> _wired = new();
+    // Views whose widget events are wired, keyed by the view (weakly): a view rebuilt for the same
+    // element is a new view and gets wired, and a disposed view is not kept alive.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<View, object> _wired = new();
 
     private void WireWidgetEvents(TerminalGuiProjection projection) => WireNode(_root, projection);
 
     private void WireNode(StrataElement element, TerminalGuiProjection projection)
     {
-        if (!_wired.Contains(element) && projection.TryGetView(element, out var view))
+        if (projection.TryGetView(element, out var view) && !_wired.TryGetValue(view, out _))
         {
             switch (view)
             {
                 case Button button when element.TryGetAttribute("on-select", out var id) && id is string sid:
                     button.Accept += (_, _) => _invokeHandler(sid, new StrataUiEvent(_store, element, null));
-                    _wired.Add(element);
+                    _wired.Add(view, element);
                     break;
                 case TextField field when element.TryGetAttribute("bind-value", out _) || element.TryGetAttribute("on-change", out _):
                     // View.TextChanged is a plain EventHandler (no typed args); read the current text directly.
@@ -233,11 +291,11 @@ public sealed class StrataInteractiveHost
                             _invokeHandler(scid, new StrataUiEvent(_store, element, text));
                         }
                     };
-                    _wired.Add(element);
+                    _wired.Add(view, element);
                     break;
                 case ListView list when element.TryGetAttribute("on-enter", out var id) && id is string lid:
                     list.OpenSelectedItem += (_, args) => _invokeHandler(lid, new StrataUiEvent(_store, element, args.Value));
-                    _wired.Add(element);
+                    _wired.Add(view, element);
                     break;
             }
         }

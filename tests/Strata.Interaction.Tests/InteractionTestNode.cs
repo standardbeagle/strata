@@ -52,6 +52,13 @@ internal sealed class InteractionTestNode : ITreeNode, IPseudoStateMutable
         return this;
     }
 
+    public InteractionTestNode Remove(InteractionTestNode child)
+    {
+        _children.Remove(child);
+        child.Parent = null;
+        return this;
+    }
+
     public bool TryGetAttribute(string name, out object? value)
         => _attributes.TryGetValue(name, out value);
 }

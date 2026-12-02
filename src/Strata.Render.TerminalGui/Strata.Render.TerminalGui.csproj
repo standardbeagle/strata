@@ -22,5 +22,6 @@
     <ProjectReference Include="..\Strata.Properties.Styling\Strata.Properties.Styling.csproj" />
     <ProjectReference Include="..\Strata.Interaction\Strata.Interaction.csproj" />
     <PackageReference Include="Terminal.Gui" />
+    <InternalsVisibleTo Include="Strata.Render.TerminalGui.Tests" />
   </ItemGroup>
 </Project>

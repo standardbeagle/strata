@@ -23,7 +23,15 @@ namespace Strata.Render.TerminalGui;
 /// The naming mirrors the conventions already used across the interaction tests and samples:
 /// a printable letter becomes its lowercase form (<c>key.j</c>); cursor keys become
 /// <c>key.ArrowUp/Down/Left/Right</c>; space becomes <c>key.space</c>; modifiers prefix the key
-/// (<c>key.ctrl+c</c>, <c>key.alt+x</c>). The dispatcher matches that name against active bindings.
+/// (<c>key.ctrl+c</c>, <c>key.alt+x</c>, <c>key.ctrl+ArrowDown</c>). The dispatcher matches that
+/// name against active bindings.
+/// </para>
+/// <para>
+/// Named keys also carry Shift (<c>key.shift+tab</c>, <c>key.shift+ArrowUp</c>); a letter never
+/// does, so a binding fires regardless of caps state, and other printable characters already say it
+/// (<c>!</c>, not <c>shift+1</c>). Modifier order is fixed: <c>ctrl+</c>, <c>alt+</c>, <c>shift+</c>.
+/// Further named keys: <c>backspace</c>, <c>delete</c>, <c>insert</c>, <c>home</c>, <c>end</c>,
+/// <c>pageup</c>, <c>pagedown</c>, <c>f1</c>–<c>f12</c>.
 /// </para>
 /// </remarks>
 public sealed class TerminalGuiInputSource : IInputSource, IDisposable
@@ -42,20 +50,20 @@ public sealed class TerminalGuiInputSource : IInputSource, IDisposable
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        var token = Token(key);
+        var token = Token(key, out var named);
         if (token is null)
         {
             return null;
         }
 
-        var name = "key." + Prefix(key) + token;
+        var name = "key." + Prefix(key, named) + token;
         _inner.Push(new HostEvent.Key(name, ToConsoleKeyInfo(key, token)));
         return name;
     }
 
-    private static string Prefix(Key key)
+    private static string Prefix(Key key, bool named)
     {
-        // Modifier order is fixed (ctrl, then alt) so a given chord always yields one stable name.
+        // Modifier order is fixed (ctrl, alt, shift) so a given chord always yields one stable name.
         var prefix = string.Empty;
         if (key.IsCtrl)
         {
@@ -67,13 +75,22 @@ public sealed class TerminalGuiInputSource : IInputSource, IDisposable
             prefix += "alt+";
         }
 
+        if (named && key.IsShift)
+        {
+            prefix += "shift+";
+        }
+
         return prefix;
     }
 
-    private static string? Token(Key key)
+    private static string? Token(Key key, out bool named)
     {
+        named = true;
+
         // Named keys first; their event tokens match the interaction layer's existing conventions.
-        switch (key.KeyCode)
+        // Compare the base key: the modifier bits would otherwise make Ctrl+Down or Shift+Tab match
+        // nothing and be dropped.
+        switch (BaseCode(key))
         {
             case KeyCode.CursorUp:
                 return "ArrowUp";
@@ -91,7 +108,25 @@ public sealed class TerminalGuiInputSource : IInputSource, IDisposable
                 return "esc";
             case KeyCode.Tab:
                 return "tab";
+            case KeyCode.Backspace:
+                return "backspace";
+            case KeyCode.Delete:
+                return "delete";
+            case KeyCode.Insert:
+                return "insert";
+            case KeyCode.Home:
+                return "home";
+            case KeyCode.End:
+                return "end";
+            case KeyCode.PageUp:
+                return "pageup";
+            case KeyCode.PageDown:
+                return "pagedown";
+            case >= KeyCode.F1 and <= KeyCode.F12:
+                return "f" + (1 + (BaseCode(key) - KeyCode.F1));
         }
+
+        named = false;
 
         // A-Z letter keys (including chords like Ctrl+C, where AsRune collapses to a control rune)
         // map by their key code so "key.ctrl+c" resolves the same as a bare "key.c". The base letter
@@ -102,20 +137,24 @@ public sealed class TerminalGuiInputSource : IInputSource, IDisposable
             return char.ToLowerInvariant((char)letter).ToString();
         }
 
-        // Other printable characters (digits, punctuation) become their lowercase form.
+        // Other printable characters (digits, punctuation, any script, emoji outside the BMP) become
+        // their lowercase form.
         var rune = key.AsRune;
-        if (rune.Value != 0 && !char.IsControl((char)Math.Min(rune.Value, char.MaxValue)))
+        if (rune.Value != 0 && !System.Text.Rune.IsControl(rune))
         {
-            return char.ToLowerInvariant((char)rune.Value).ToString();
+            return System.Text.Rune.ToLowerInvariant(rune).ToString();
         }
 
         return null;
     }
 
+    private static KeyCode BaseCode(Key key)
+        => key.KeyCode & ~(KeyCode.ShiftMask | KeyCode.CtrlMask | KeyCode.AltMask);
+
     private static ConsoleKeyInfo ToConsoleKeyInfo(Key key, string token)
     {
         var keyChar = token.Length == 1 ? token[0] : '\0';
-        var consoleKey = key.KeyCode switch
+        var consoleKey = BaseCode(key) switch
         {
             KeyCode.CursorUp => ConsoleKey.UpArrow,
             KeyCode.CursorDown => ConsoleKey.DownArrow,
@@ -125,6 +164,14 @@ public sealed class TerminalGuiInputSource : IInputSource, IDisposable
             KeyCode.Enter => ConsoleKey.Enter,
             KeyCode.Esc => ConsoleKey.Escape,
             KeyCode.Tab => ConsoleKey.Tab,
+            KeyCode.Backspace => ConsoleKey.Backspace,
+            KeyCode.Delete => ConsoleKey.Delete,
+            KeyCode.Insert => ConsoleKey.Insert,
+            KeyCode.Home => ConsoleKey.Home,
+            KeyCode.End => ConsoleKey.End,
+            KeyCode.PageUp => ConsoleKey.PageUp,
+            KeyCode.PageDown => ConsoleKey.PageDown,
+            >= KeyCode.F1 and <= KeyCode.F12 => ConsoleKey.F1 + (int)(BaseCode(key) - KeyCode.F1),
             _ => keyChar is >= 'a' and <= 'z' ? ConsoleKey.A + (keyChar - 'a') : default,
         };
 

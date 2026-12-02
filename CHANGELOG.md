@@ -61,6 +61,22 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `Strata.Adapters.PSObject`: a PSObject listed twice under one parent (or under two parents) is two
   nodes with the right `Parent`, so `:last-child`, `+` and `~` are correct; root wrappers are still
   cached per object.
+- `SpectreProjection.ColorSystem` (16/8 colours): a colour keeps its hue sector. The 16 ANSI names
+  map to their own palette entry; other colours go to the palette hue nearest their own, then to
+  its dark or bright entry. Nearest-RGB sent 111 of a 672-colour test grid a whole sector away
+  (`#ffc0c0` pink to yellow, `#c0c0ff` lavender to magenta); none are now more than 30° off.
+- **Terminal.Gui: static text no longer takes focus** (`TerminalGuiProjection`). Only `Button`,
+  `TextField`, `List` and dialog views are focusable by default, so Tab moves between controls and
+  a form starts on its first control, not its heading. A host whose plain rows should take
+  Terminal.Gui focus sets the new `Focusable` predicate (the Show-Processes sample does).
+- `TerminalGuiInputSource`: named keys carry their modifiers (`key.ctrl+ArrowDown`,
+  `key.shift+tab`, `key.ctrl+space`, `key.alt+enter`); before, any modifier on a named key made it
+  unmappable. Shift is named for named keys only (letters stay caps-folded). New names:
+  `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `f1`–`f12`.
+- **Full-screen hosts consume only keys a `command:` binding used** (`StrataInteractiveHost`, the
+  Show-Processes sample). They used to mark every mappable key handled, which swallowed Tab,
+  Enter and the arrows: in `db-query.ps1` focus could not reach the query field or the Run button.
+  New: `InteractionHost.DispatchCount`, `StrataInteractiveHost.RouteKey`.
 
 ### Added
 
@@ -82,6 +98,9 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `PsObjectTreeAdapter.BareTypeName`.
 - `Strata.Layout.Yoga.Tests` runs the 244 cases of upstream Yoga's Chrome-generated fixture suite
   (gentest) that Strata's properties can express.
+- `TerminalSignalGuard` (`Strata.Render.TerminalGui`): turns SIGINT/SIGTERM/SIGHUP/SIGQUIT into an
+  orderly exit from the Terminal.Gui loop; used by `StrataInteractiveHost` and the sample.
+- `StrataInteractiveHost.BindFieldValues`: a `TextField -Bind` field shows its store value.
 
 ### Fixed
 
@@ -124,6 +143,35 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `Strata.Adapters.PSObject`: an array-valued `class` property (`object[]`) was ignored; generic
   types got a garbage `Kind` (cut inside the generic argument's assembly name); an `Id` getter
   that threw failed the whole wrap.
+- Spectre: a dialog `Title` was parsed as Spectre markup, so `[red]` restyled the border and a
+  stray `[` or `]` threw out of the render; its control characters were also written raw. Titles are
+  now escaped like node text.
+- Spectre: control-character escaping missed the bidi embedding/override/isolate controls
+  (U+202A–U+202E, U+2066–U+2069, "Trojan Source") and unpaired surrogates; they become U+FFFD.
+- Spectre: a tab in node text broke column and border alignment (Spectre counts it as zero cells,
+  the terminal jumps to the next tab stop). Tabs expand to 8-cell stops.
+- `InteractionHost`: a long-lived subscription handed its handler the cascade from when it was
+  created, and kept that cascade (and nodes removed since) alive; handlers now get the latest one.
+  `Reconcile` walks the tree iteratively (a 20k-deep tree overflowed the stack).
+- Terminal.Gui: an underscore in projected text or a dialog title was read as a hotkey marker and
+  hidden (`snake_case` drew as `snakecase`).
+- Terminal.Gui: a `:focused` row drew half inverted (text cyan-on-black, rest of the row
+  black-on-cyan): the focus attribute inverted colours the stylesheet had already set for focus.
+- Terminal.Gui: a node moved to another parent kept its view under the old one; a leaf that gained
+  children stayed a `Label` (stale text, children drawn inside it); removing a subtree could
+  dispose a view twice.
+- `TerminalGuiInputSource`: a key outside the Basic Multilingual Plane (emoji) was truncated to a
+  private-use character.
+- Full-screen apps killed by a signal (`kill`, SIGINT, a closed terminal) left the terminal in the
+  alternate screen with echo off, mouse tracking on and the cursor hidden. They now leave the loop
+  and restore it.
+- Terminal.Gui: a `TextField -Bind` field started empty and never showed store writes; a re-render
+  now updates it only when the bound value changed, so typing is not overwritten.
+- `StrataInteractiveHost`: a widget whose view was rebuilt lost its event wiring, and wired elements
+  were kept forever.
+- Spectre: a `display: grid` container took only its column count from `grid-template-columns`;
+  Spectre sized each column to its content and ignored `column-gap`. Fixed (cell) tracks now set the
+  column width and `column-gap` the space between columns.
 
 ## [0.1.0-alpha.2] — 2026-11-30
 
