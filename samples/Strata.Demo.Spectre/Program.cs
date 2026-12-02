@@ -38,7 +38,7 @@ var rawRoot = adapter.Wrap(json);
 ITreeNode root = new ClassAwareNode(rawRoot, parent: null);
 
 var registry = StylingProperties.CreateRegistry();
-var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css);
+var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css).ThrowIfErrors();
 var cascade = new Cascade(registry).Compute(root, stylesheet);
 
 var projection = new SpectreProjection
@@ -68,7 +68,7 @@ ITreeNode dashRoot = new ClassAwareNode(rawRoot, parent: null, id: "dashboard");
 
 var dashRegistry = StylingProperties.CreateRegistry();
 LayoutProperties.RegisterAll(dashRegistry);
-var dashStylesheet = new CssStylesheetParser(new CssSelectorLanguage(), dashRegistry).Parse(dashCss);
+var dashStylesheet = new CssStylesheetParser(new CssSelectorLanguage(), dashRegistry).Parse(dashCss).ThrowIfErrors();
 var dashCascade = new Cascade(dashRegistry).Compute(dashRoot, dashStylesheet);
 
 // Compute layout against the terminal width, then project honoring the grid rects.
@@ -111,7 +111,7 @@ var fsJson = JsonNode.Parse(
 ITreeNode fsRoot = new ClassAwareNode(new JsonTreeAdapter().Wrap(fsJson), parent: null);
 
 var fsRegistry = StylingProperties.CreateRegistry();
-var fsStylesheet = new CssStylesheetParser(new CssSelectorLanguage(), fsRegistry).Parse(fsCss);
+var fsStylesheet = new CssStylesheetParser(new CssSelectorLanguage(), fsRegistry).Parse(fsCss).ThrowIfErrors();
 var fsCascade = new Cascade(fsRegistry).Compute(fsRoot, fsStylesheet);
 
 var fsProjection = new SpectreProjection

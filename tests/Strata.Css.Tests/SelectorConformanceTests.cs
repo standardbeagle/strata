@@ -239,8 +239,10 @@ public sealed class SelectorConformanceTests
         var parser = new CssStylesheetParser(Css, registry);
         var css = "A" + string.Concat(Enumerable.Repeat(":is(", 10_000)) + "A" + new string(')', 10_000)
             + " { color: red }\nB { color: blue }";
-        var sheet = parser.Parse(css, out var diagnostics);
-        sheet.Rules.Should().ContainSingle();
-        diagnostics.Should().ContainSingle().Which.Message.Should().Contain("nest more than");
+        var result = parser.Parse(css);
+        result.Stylesheet.Rules.Should().ContainSingle();
+        var diagnostic = result.Diagnostics.Should().ContainSingle().Subject;
+        diagnostic.Message.Should().Contain("nest more than");
+        diagnostic.Message.Length.Should().BeLessThan(200, "the 20k-character selector is quoted as an excerpt");
     }
 }

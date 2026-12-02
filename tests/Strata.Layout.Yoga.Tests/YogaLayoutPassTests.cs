@@ -11,7 +11,7 @@ public sealed class YogaLayoutPassTests
         var registry = StylingProperties.CreateRegistry();
         LayoutProperties.RegisterAll(registry);
         var parser = new CssStylesheetParser(new CssSelectorLanguage(), registry);
-        var stylesheet = parser.Parse(css);
+        var stylesheet = parser.Parse(css).Stylesheet;
         return new Cascade(registry).Compute(root, stylesheet);
     }
 
@@ -311,9 +311,7 @@ public sealed class YogaLayoutPassTests
         LayoutProperties.RegisterAll(registry);
         var parser = new CssStylesheetParser(new CssSelectorLanguage(), registry);
 
-        parser.Parse($"Cell {{ {declaration}; }}", out var diagnostics);
-
-        diagnostics.Should().ContainSingle();
+        parser.Parse($"Cell {{ {declaration}; }}").Diagnostics.Should().ContainSingle();
     }
 
     [Theory]
@@ -327,9 +325,7 @@ public sealed class YogaLayoutPassTests
         LayoutProperties.RegisterAll(registry);
         var parser = new CssStylesheetParser(new CssSelectorLanguage(), registry);
 
-        parser.Parse($"Cell {{ {declaration}; }}", out var diagnostics);
-
-        diagnostics.Should().BeEmpty();
+        parser.Parse($"Cell {{ {declaration}; }}").Diagnostics.Should().BeEmpty();
     }
 
     [Theory]

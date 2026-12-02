@@ -51,7 +51,7 @@ public sealed class ColorDowngradeTests
         }
 
         var css = string.Concat(colors.Select(hex => $"#c{hex} {{ color: #{hex}; }}\n"));
-        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css);
+        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css).Stylesheet;
         var cascade = new Cascade(registry).Compute(root, sheet);
         var projection = new SpectreProjection { ColorSystem = system };
 

@@ -43,7 +43,7 @@ foreach (var row in rows)
 // Shared engine: register both styling and interaction (command:) descriptors.
 var registry = StylingProperties.CreateRegistry();
 InteractionProperties.RegisterAll(registry);
-var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css);
+var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css).ThrowIfErrors();
 var cascade = new Cascade(registry);
 
 var projection = new TerminalGuiProjection

@@ -15,7 +15,7 @@ public sealed class TerminalGuiRobustnessTests
     private static ICascadeResult Compute(ITreeNode root, string css)
     {
         var props = StylingProperties.CreateRegistry();
-        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), props).Parse(css);
+        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), props).Parse(css).Stylesheet;
         return new Cascade(props).Compute(root, sheet);
     }
 

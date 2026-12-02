@@ -14,7 +14,7 @@ public sealed class InteractionRobustnessTests
     private static (Cascade Cascade, IStylesheet Sheet) Build(string css)
     {
         var props = InteractionProperties.CreateRegistry();
-        return (new Cascade(props), new CssStylesheetParser(new CssSelectorLanguage(), props).Parse(css));
+        return (new Cascade(props), new CssStylesheetParser(new CssSelectorLanguage(), props).Parse(css).Stylesheet);
     }
 
     [Fact]

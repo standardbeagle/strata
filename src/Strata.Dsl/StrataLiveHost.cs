@@ -29,9 +29,10 @@ public sealed class StrataLiveHost : IDisposable
         _console = console;
 
         var registry = DslStylesheet.CreateRegistry();
-        _stylesheet = DslStylesheet.Load(cssPath, registry, out var diagnostics);
-        Diagnostics = diagnostics;
-        _diagnosticLines = diagnostics.Select(d => DslStylesheet.Format(Path.GetFileName(cssPath), d)).ToArray();
+        var parsed = DslStylesheet.Load(cssPath, registry, Path.GetFileName(cssPath));
+        _stylesheet = parsed.Stylesheet;
+        Diagnostics = parsed.Diagnostics;
+        _diagnosticLines = parsed.Diagnostics.Select(d => d.ToString()).ToArray();
         _cascade = new Cascade(registry);
         _projection = new SpectreProjection { TextSelector = StrataText.ForNode };
     }

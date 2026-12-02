@@ -23,7 +23,7 @@ public static class StrataConsole
         ArgumentNullException.ThrowIfNull(console);
 
         var registry = DslStylesheet.CreateRegistry();
-        var stylesheet = DslStylesheet.Load(cssPath, registry, out _);
+        var stylesheet = DslStylesheet.Load(cssPath, registry).Stylesheet;
         var cascade = new Cascade(registry).Compute(root, stylesheet);
 
         var projection = new SpectreProjection { TextSelector = StrataText.ForNode };
@@ -32,13 +32,13 @@ public static class StrataConsole
     }
 
     /// <summary>
-    /// The problems in a stylesheet file, each with its 1-based line and column. Rendering recovers
-    /// from them as CSS does (the bad declaration or rule is dropped); call this to show them. The
-    /// <c>Strata.PowerShell</c> functions write each as a warning, <c>path:line:column: message</c>.
+    /// The problems in a stylesheet file, each with its 1-based line and column and
+    /// <paramref name="cssPath"/> as its source. Rendering recovers from them as CSS does (the bad
+    /// declaration or rule is dropped); call this to show them. The <c>Strata.PowerShell</c>
+    /// functions write each as a warning, its <c>ToString()</c>: <c>path:line:column: message</c>.
     /// </summary>
     public static IReadOnlyList<CssDiagnostic> CheckStylesheet(string cssPath)
     {
-        DslStylesheet.Load(cssPath, DslStylesheet.CreateRegistry(), out var diagnostics);
-        return diagnostics;
+        return DslStylesheet.Load(cssPath, DslStylesheet.CreateRegistry()).Diagnostics;
     }
 }

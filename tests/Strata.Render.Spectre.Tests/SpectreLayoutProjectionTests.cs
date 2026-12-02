@@ -14,7 +14,7 @@ public sealed class SpectreLayoutProjectionTests
     {
         var registry = StylingProperties.CreateRegistry();
         LayoutProperties.RegisterAll(registry);
-        var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css);
+        var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css).Stylesheet;
         var cascade = new Cascade(registry).Compute(root, stylesheet);
         var layout = YogaLayoutPass.Compute(root, cascade, new global::Strata.Layout.Yoga.Size(width, height));
         return (cascade, layout);

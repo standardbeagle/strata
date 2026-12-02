@@ -78,7 +78,7 @@ public sealed class SelectorRobustnessTests
 
         var props = new PropertyRegistry();
         props.Register(new StringPropertyDescriptor("color", "black", inherits: false));
-        var sheet = new CssStylesheetParser(Css, props).Parse(selector + " { color: red; }");
+        var sheet = new CssStylesheetParser(Css, props).Parse(selector + " { color: red; }").Stylesheet;
         var result = new Cascade(props).Compute(root, sheet);
 
         // Force a few reads so the result is used.

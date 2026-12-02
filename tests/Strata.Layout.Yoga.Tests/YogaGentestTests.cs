@@ -100,8 +100,9 @@ public sealed class YogaGentestTests
 
         var registry = StylingProperties.CreateRegistry();
         LayoutProperties.RegisterAll(registry);
-        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css.ToString(), out var diagnostics);
-        diagnostics.Should().BeEmpty();
+        var parsed = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css.ToString());
+        parsed.Diagnostics.Should().BeEmpty();
+        var sheet = parsed.Stylesheet;
 
         var root = tree[c.Nodes[0].Id];
         var layout = YogaLayoutPass.Compute(root, new Cascade(registry).Compute(root, sheet), Size.Unbounded);

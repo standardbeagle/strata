@@ -41,7 +41,7 @@ public sealed class InteractiveHostInputTests
         var root = new StrataElement("Stack");
         root.Add(field);
         var props = Strata.Properties.Styling.StylingProperties.CreateRegistry();
-        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), props).Parse("TextField { color: red; }");
+        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), props).Parse("TextField { color: red; }").Stylesheet;
         var cascade = new Cascade(props);
         using var projection = new TerminalGuiProjection { TextSelector = StrataText.ForNode };
 
@@ -73,7 +73,7 @@ public sealed class InteractiveHostInputTests
     {
         var props = InteractionProperties.CreateRegistry();
         var sheet = new CssStylesheetParser(new CssSelectorLanguage(), props)
-            .Parse("Stack { command: \"refresh\" when \"key.r\"; }");
+            .Parse("Stack { command: \"refresh\" when \"key.r\"; }").Stylesheet;
         var root = new StrataElement("Stack");
         var registry = new CommandRegistry();
         var refreshed = 0;

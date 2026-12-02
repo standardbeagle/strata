@@ -96,7 +96,7 @@ public sealed class RenderSafetyTests
     internal static string Render(TitledNode root, string css, bool ansi = true, ColorSystem? colorSystem = null)
     {
         var registry = StylingProperties.CreateRegistry();
-        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css);
+        var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css).Stylesheet;
         var cascade = new Cascade(registry).Compute(root, sheet);
         var renderable = new SpectreProjection { ColorSystem = colorSystem }.Project(root, cascade);
         return ansi

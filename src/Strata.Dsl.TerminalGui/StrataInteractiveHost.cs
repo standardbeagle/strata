@@ -162,7 +162,7 @@ public sealed class StrataInteractiveHost
         var registry = StylingProperties.CreateRegistry();
         InteractionProperties.RegisterAll(registry);
         var css = File.ReadAllText(cssPath);
-        var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css);
+        var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css, cssPath).Stylesheet;
         var cascade = new Cascade(registry);
         using var projection = new TerminalGuiProjection { TextSelector = StrataText.ForNode };
 

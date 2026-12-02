@@ -20,7 +20,7 @@ public sealed class StylesheetErrorRecoveryTests
     private static string ColorOf(string css, TestNode node, TestNode? root = null)
     {
         var (parser, props) = NewParser();
-        var sheet = parser.Parse(css);
+        var sheet = parser.Parse(css).Stylesheet;
         return new Cascade(props).Compute(root ?? node, sheet).GetComputed<StringValue>(node, "color").Text;
     }
 
@@ -36,7 +36,7 @@ public sealed class StylesheetErrorRecoveryTests
     public void Semicolon_inside_a_quoted_value_does_not_end_the_declaration()
     {
         var (parser, props) = NewParser();
-        var sheet = parser.Parse("""A { content: "a;b"; color: red; }""");
+        var sheet = parser.Parse("""A { content: "a;b"; color: red; }""").Stylesheet;
         // Values reach the descriptor verbatim, quotes included.
         var node = new TestNode("A");
         var result = new Cascade(props).Compute(node, sheet);
@@ -83,10 +83,12 @@ public sealed class StylesheetErrorRecoveryTests
     public void Each_recovered_problem_is_reported_with_line_and_column()
     {
         var (parser, _) = NewParser();
-        parser.Parse("A {\n  colour: red;\n  color: blue;\n}\nB:bogus { color: red; }\n@media x { }", out var diagnostics);
+        var diagnostics = parser.Parse("A {\n  colour: red;\n  color: blue;\n}\nB:bogus { color: red; }\n@media x { }").Diagnostics;
 
         diagnostics.Should().HaveCount(3);
-        diagnostics[0].Should().Be(new CssDiagnostic(2, 3, "Unknown property 'colour'; the declaration was ignored"));
+        diagnostics[0].Should().Be(new CssDiagnostic(
+            Source: null, Line: 2, Column: 3, Offset: 6, Length: 6,
+            CssDiagnosticSeverity.Error, "Unknown property 'colour'", "the declaration was ignored"));
         diagnostics[1].Line.Should().Be(5);
         diagnostics[1].Column.Should().Be(2);
         diagnostics[1].Message.Should().Contain(":bogus");
@@ -105,8 +107,7 @@ public sealed class StylesheetErrorRecoveryTests
         // Chromium keeps blue; before, the '}' ended the rule there, so the later 'color' fell
         // outside it and the tail was misread as a new rule.
         var (parser, _) = NewParser();
-        parser.Parse(css, out var diagnostics);
-        diagnostics.Should().BeEmpty();
+        parser.Parse(css).Diagnostics.Should().BeEmpty();
         ColorOf(css, new TestNode("A")).Should().Be("blue");
         ColorOf(css, new TestNode("B")).Should().Be("green");
     }
@@ -115,8 +116,10 @@ public sealed class StylesheetErrorRecoveryTests
     public void Clean_sheet_has_no_diagnostics()
     {
         var (parser, _) = NewParser();
-        parser.Parse("A { color: red; /* c */ } B, C { color: blue !important; }", out var diagnostics);
-        diagnostics.Should().BeEmpty();
+        var result = parser.Parse("A { color: red; /* c */ } B, C { color: blue !important; }");
+        result.Diagnostics.Should().BeEmpty();
+        result.HasErrors.Should().BeFalse();
+        result.ThrowIfErrors().Should().BeSameAs(result.Stylesheet);
     }
 
     [Fact]
@@ -128,8 +131,8 @@ public sealed class StylesheetErrorRecoveryTests
 
         Action act = () => parser.Parse("A { color: red; }\nB { colour: red; }");
         act.Should().Throw<CssParseException>()
-            .Where(e => e.Line == 2 && e.Column == 5 && e.Reason.Contains("colour"))
-            .WithMessage("2:5: *");
+            .Where(e => e.Line == 2 && e.Column == 5 && e.Reason == "Unknown property 'colour'")
+            .WithMessage("2:5: Unknown property 'colour'");
     }
 
     [Fact]

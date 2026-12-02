@@ -20,14 +20,15 @@ internal static class DslStylesheet
         return registry;
     }
 
-    public static IStylesheet Load(string cssPath, IPropertyRegistry registry, out IReadOnlyList<CssDiagnostic> diagnostics)
+    /// <summary>
+    /// Parse the file at <paramref name="cssPath"/>. Each diagnostic names the file as
+    /// <paramref name="sourceName"/> (default: <paramref name="cssPath"/>), so its
+    /// <c>ToString()</c> is <c>path:line:column: message</c>, the shape editors and terminals link to.
+    /// </summary>
+    public static CssParseResult Load(string cssPath, IPropertyRegistry registry, string? sourceName = null)
     {
         ArgumentNullException.ThrowIfNull(cssPath);
         var css = File.ReadAllText(cssPath);
-        return new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css, out diagnostics);
+        return new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css, sourceName ?? cssPath);
     }
-
-    /// <summary><c>path:line:column: message</c>, the shape editors and terminals link to.</summary>
-    public static string Format(string cssPath, CssDiagnostic diagnostic)
-        => $"{cssPath}:{diagnostic.Line}:{diagnostic.Column}: {diagnostic.Message}";
 }

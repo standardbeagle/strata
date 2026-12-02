@@ -72,7 +72,7 @@ public sealed class TerminalGuiInputSourceTests
         // Phase 6 re-scope deferred to Phase 7.
         var props = InteractionProperties.CreateRegistry();
         var sheet = new CssStylesheetParser(new CssSelectorLanguage(), props)
-            .Parse("Table { command: \"navigate-down\" when \"key.j\"; }");
+            .Parse("Table { command: \"navigate-down\" when \"key.j\"; }").Stylesheet;
         var cascade = new Cascade(props);
 
         var table = new RenderTestNode("Table");

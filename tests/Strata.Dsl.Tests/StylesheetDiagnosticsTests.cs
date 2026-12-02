@@ -31,7 +31,9 @@ public sealed class StylesheetDiagnosticsTests
             diagnostics.Should().ContainSingle();
             diagnostics[0].Line.Should().Be(2);
             diagnostics[0].Column.Should().Be(8);
-            diagnostics[0].Message.Should().Contain("colr");
+            diagnostics[0].Message.Should().Be("Unknown property 'colr'");
+            diagnostics[0].Source.Should().Be(path);
+            diagnostics[0].ToString().Should().Be($"{path}:2:8: Unknown property 'colr'");
         }
         finally
         {

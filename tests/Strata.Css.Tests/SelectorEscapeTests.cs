@@ -57,9 +57,10 @@ public sealed class SelectorEscapeTests
     {
         var registry = new Strata.Core.PropertyRegistry();
         registry.Register(new Strata.Core.Properties.StringPropertyDescriptor("label", string.Empty, inherits: false));
-        var sheet = new CssStylesheetParser(Css, registry).Parse("""[first\ name="Ada"] { label: hit; }""", out var diagnostics);
+        var result = new CssStylesheetParser(Css, registry).Parse("""[first\ name="Ada"] { label: hit; }""");
+        var sheet = result.Stylesheet;
 
-        diagnostics.Should().BeEmpty();
+        result.Diagnostics.Should().BeEmpty();
         sheet.Rules.Should().ContainSingle();
         sheet.Rules[0].Selector.Matches(WithAttr("first name", "Ada"), out _).Should().BeTrue();
     }

@@ -12,7 +12,7 @@ public sealed class SpectreProjectionTests
     {
         var registry = StylingProperties.CreateRegistry();
         var parser = new CssStylesheetParser(new CssSelectorLanguage(), registry);
-        var stylesheet = parser.Parse(css);
+        var stylesheet = parser.Parse(css).Stylesheet;
         var cascade = new Cascade(registry).Compute(root, stylesheet);
         return (cascade, root);
     }

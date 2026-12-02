@@ -169,10 +169,15 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
         }
         catch (SelectorSyntaxException ex)
         {
-            var (line, column) = new LineMap(source).Locate(ex.Position);
+            var position = Math.Clamp(ex.Position, 0, source.Length);
+            var (line, column) = new LineMap(source).Locate(position);
+            var reason = CssExcerpt.ShortenQuoted(ex.Reason);
+            var diagnostic = new CssDiagnostic(
+                Source: null, line, column, position, source.Length - position,
+                CssDiagnosticSeverity.Error, reason, Recovery: null);
             throw new CssParseException(
-                ex.Reason, ex.Position, line, column,
-                $"{ex.Reason} at position {ex.Position} in selector '{source}'.");
+                diagnostic,
+                $"{reason} at position {ex.Position} in selector '{CssExcerpt.Of(source)}'.");
         }
     }
 

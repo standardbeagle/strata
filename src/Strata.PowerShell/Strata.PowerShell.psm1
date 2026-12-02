@@ -7,10 +7,11 @@ $script:StrataHandlers = [System.Collections.Generic.Dictionary[string, scriptbl
 $script:StrataHandlerSeq = 0
 
 # A stylesheet's problems (an unknown property, a bad value or selector) as warnings,
-# `path:line:column: message`. Rendering still applies the rest of the sheet, as CSS does.
+# `path:line:column: message` (the diagnostic's ToString(); its Source is $Path). Rendering still
+# applies the rest of the sheet, as CSS does.
 function script:Write-StylesheetWarnings([string]$Path) {
     foreach ($d in [Strata.Dsl.StrataConsole]::CheckStylesheet($Path)) {
-        Write-Warning ('{0}:{1}:{2}: {3}' -f $Path, $d.Line, $d.Column, $d.Message)
+        Write-Warning $d.ToString()
     }
 }
 
