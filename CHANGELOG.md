@@ -13,13 +13,52 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 
 ### Changed
 
-- **Stylesheet parsing recovers from errors, as CSS does** (`CssStylesheetParser`). An unknown
-  property, an invalid value, a bad selector, an unknown pseudo-class or an at-rule now drops only
-  that declaration or rule; the rest of the sheet applies. Before, any of these rejected the whole
-  sheet with no location. Each problem is reported with its line and column through the new
-  `Parse(css, out IReadOnlyList<CssDiagnostic>)`. **`Parse(css)` no longer throws on a bad sheet;**
-  callers that relied on that pass `new CssParseOptions { Strict = true }`, which throws a
-  `CssParseException` (`Line`, `Column`, `Position`, `Reason`) at the first problem.
+- **Breaking: `CssStylesheetParser.Parse` returns a `CssParseResult`, and stylesheet parsing
+  recovers from errors, as CSS does.** An unknown property, an invalid value, a bad selector, an
+  unknown pseudo-class or an at-rule now drops only that declaration or rule; the rest of the sheet
+  applies. Before, any of these threw for the whole sheet. Keeping `IStylesheet Parse(string)` with
+  the new meaning would have let callers that relied on the throw compile unchanged and lose their
+  error reporting, so the signature changed instead: such a caller no longer compiles.
+  `IStylesheet Parse(string)` and `Parse(string, out IReadOnlyList<CssDiagnostic>)` are gone.
+  - `Parse(string css, string? sourceName = null)` returns `CssParseResult`: `Stylesheet`,
+    `Diagnostics`, `HasErrors`, and `ThrowIfErrors()`, which throws a `CssParseException` for the
+    first error or returns the stylesheet.
+  - `Parse(IEnumerable<CssSource>)` parses several sources into one stylesheet in cascade order
+    (source order, then position: at equal specificity a later source wins). Each source is parsed
+    on its own, so an unclosed rule cannot swallow the next one. This replaces renumbering rules by
+    hand with `Stylesheet.OrderRules`.
+  - `CssDiagnostic(Source, Line, Column, Offset, Length, Severity, Message, Recovery)`. `Message`
+    is only the problem (`Unknown property 'colr'`); `Recovery` is what the parser did (`the
+    declaration was ignored`). `ToString()` is `source:line:column: message`. A quoted selector or
+    value is cut to 80 characters: a diagnostic used to repeat a selector of any length.
+  - `CssParseOptions { Strict = true }` still throws at the first problem. `CssParseException` now
+    carries the `Diagnostic` (`Line`, `Column`, `Position` and `Reason` remain), and its message no
+    longer says the part "was ignored". `CssParseException.ToDiagnostic()` is replaced by `Diagnostic`.
+  - `CssParseOptions.IgnoredProperties` drops declarations of the named properties (ASCII
+    case-insensitive) without a diagnostic, for a sheet that also carries properties another
+    consumer reads, such as `command:`.
+
+  Migration:
+
+  ```csharp
+  // Before
+  IStylesheet sheet = parser.Parse(css);                          // threw on a bad sheet
+  IStylesheet sheet = parser.Parse(css, out var diagnostics);
+
+  // After
+  IStylesheet sheet = parser.Parse(css).ThrowIfErrors();          // still throws on a bad sheet
+  var result = parser.Parse(css, "theme.css");                    // or: recover and report
+  foreach (var d in result.Diagnostics) Console.Error.WriteLine(d); // theme.css:3:5: Unknown property 'colr'
+  IStylesheet sheet = result.Stylesheet;
+
+  // Several sheets, built-in first
+  var rules = new List<IRule>();                                  // before
+  foreach (var css in sheets) rules.AddRange(parser.Parse(css, out _).Rules);
+  var sheet = new Stylesheet(Stylesheet.OrderRules(rules), version: 1);
+  var sheet = parser.Parse(new[] { new CssSource(builtIn, "built-in"), new CssSource(user, "user.css") })
+      .ThrowIfErrors();                                           // after
+  ```
+
 - **Later declaration in one rule wins** (CSS Cascade 4 order of appearance):
   `A { color: red; color: blue; }` is blue. The first one won before.
 - **The initial `color` is `transparent`** (the terminal's default foreground). Unstyled text no
@@ -212,6 +251,16 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   sibling selectors failed depending on wrap order; a node moved to another parent kept its old
   `Parent`. Roots and children are now cached apart, and a moved node gets a new wrapper.
 
+## [0.1.0-alpha.3] — 2026-12-01
+
+The same library as 0.1.0-alpha.2, which failed to publish: its NuGet push step was rejected
+(an expired API key).
+
+### Changed
+
+- Packages publish through NuGet trusted publishing: the workflow exchanges its OIDC token for a
+  short-lived key, replacing the `NUGET_API_KEY` secret.
+
 ## [0.1.0-alpha.2] — 2026-11-30
 
 ### Added
@@ -325,6 +374,7 @@ through Phases 0–9 (11 packages).
   was never adopted; the selector/stylesheet parser is hand-written. Neither package is
   referenced by any project.
 
-[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.2...HEAD
+[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.3...HEAD
+[0.1.0-alpha.3]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/standardbeagle/strata/releases/tag/v0.1.0-alpha.1
