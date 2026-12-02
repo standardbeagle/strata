@@ -38,13 +38,56 @@ public sealed class ColorValueTests
         ColorValue.Transparent.IsOpaque.Should().BeFalse();
     }
 
+    // Expected values are Chromium's getComputedStyle for the same input (CSS Color 4).
+    [Theory]
+    [InlineData("rgb(255 0 0)", 255, 0, 0, 255)]
+    [InlineData("rgb(255 0 0 / 0.5)", 255, 0, 0, 128)]
+    [InlineData("rgb(255 0 0 / 50%)", 255, 0, 0, 128)]
+    [InlineData("rgb(100%,0%,0%)", 255, 0, 0, 255)]
+    [InlineData("rgb(100% 0% 0%)", 255, 0, 0, 255)]
+    [InlineData("rgb(50%,0%,0%)", 128, 0, 0, 255)]
+    [InlineData("rgb(300,0,0)", 255, 0, 0, 255)]
+    [InlineData("rgb(-10,0,0)", 0, 0, 0, 255)]
+    [InlineData("rgb(256,0,0)", 255, 0, 0, 255)]
+    [InlineData("rgb(127.5,0,0)", 128, 0, 0, 255)]
+    [InlineData("rgb(127.4,0,0)", 127, 0, 0, 255)]
+    [InlineData("rgb(1e2,0,0)", 100, 0, 0, 255)]
+    [InlineData("rgb(+5,0,0)", 5, 0, 0, 255)]
+    [InlineData("rgb(255,0,0,0.5)", 255, 0, 0, 128)]
+    [InlineData("rgba(255,0,0)", 255, 0, 0, 255)]
+    [InlineData("rgba(255,0,0,50%)", 255, 0, 0, 128)]
+    [InlineData("rgba(255,0,0,1.5)", 255, 0, 0, 255)]
+    [InlineData("rgba(255,0,0,-1)", 255, 0, 0, 0)]
+    [InlineData("rgba(1,2,3,.5)", 1, 2, 3, 128)]
+    [InlineData("rgba(1,2,3,0.002)", 1, 2, 3, 1)]
+    [InlineData("rgb( 255 , 0 , 0 )", 255, 0, 0, 255)]
+    [InlineData("RGB(1,2,3)", 1, 2, 3, 255)]
+    [InlineData("rgb(none 0 0)", 0, 0, 0, 255)]
+    public void Parses_css_color_4_rgb_forms(string source, int r, int g, int b, int a)
+        => ColorValue.Parse(source.AsSpan()).Should().Be(new ColorValue((byte)r, (byte)g, (byte)b, (byte)a));
+
     [Theory]
     [InlineData("")]
     [InlineData("#xy")]
     [InlineData("#12345")]
-    [InlineData("rgb(256,0,0)")]
     [InlineData("rgb(0,0)")]
     [InlineData("notacolor")]
+    [InlineData("rgba(255,0,0,NaN)")] // used to parse as alpha 0
+    [InlineData("rgba(255,0,0,Infinity)")]
+    [InlineData("rgb(255 , 0 0)")] // commas and spaces mixed
+    [InlineData("rgb(1,2,3,)")]
+    [InlineData("rgb(1,2,3 / 0.5)")]
+    [InlineData("rgb(50%,0,0)")] // legacy syntax: all numbers or all percentages
+    [InlineData("rgb(none,0,0)")] // none only in the space syntax
+    [InlineData("rgb(1.,0,0)")]
+    [InlineData("rgb(0x10,0,0)")]
+    [InlineData("rgb(calc(1),0,0)")]
+    [InlineData("rgb(1, 2, 3, 4, 5)")]
+    [InlineData("rgb(1 2 3 4)")]
+    [InlineData("rgb(1,2,3)x")]
+    [InlineData("hsl(120, 100%, 50%)")] // not supported: rejected, never misread
+    [InlineData("hwb(120 0% 0%)")]
+    [InlineData("currentColor")]
     public void Rejects_invalid(string source)
     {
         var act = () => ColorValue.Parse(source.AsSpan());
