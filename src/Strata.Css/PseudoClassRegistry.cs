@@ -22,23 +22,27 @@ public sealed class PseudoClassRegistry : IPseudoClassRegistry
 {
     private readonly Dictionary<string, Func<ITreeNode, bool>> _predicates = new(StringComparer.Ordinal);
 
+    // What each built-in reads besides the node's own state, for incremental cascade. A name
+    // leaves this table when Register replaces it: a caller's predicate may read anything.
+    private readonly Dictionary<string, SelectorReach> _builtInReach = new(StringComparer.Ordinal);
+
     /// <summary>Create a registry seeded with built-in pseudo-classes.</summary>
     public static PseudoClassRegistry CreateDefault()
     {
         var r = new PseudoClassRegistry();
-        r.Register("focused", n => n.PseudoStates.Contains("focused"));
-        r.Register("selected", n => n.PseudoStates.Contains("selected"));
-        r.Register("hovered", n => n.PseudoStates.Contains("hovered"));
+        r.RegisterBuiltIn("focused", SelectorReach.None, n => n.PseudoStates.Contains("focused"));
+        r.RegisterBuiltIn("selected", SelectorReach.None, n => n.PseudoStates.Contains("selected"));
+        r.RegisterBuiltIn("hovered", SelectorReach.None, n => n.PseudoStates.Contains("hovered"));
 
         // The CSS spellings of the two interaction states, so a stylesheet written as CSS works.
-        r.Register("hover", n => n.PseudoStates.Contains("hovered"));
-        r.Register("focus", n => n.PseudoStates.Contains("focused"));
-        r.Register("expanded", n => n.PseudoStates.Contains("expanded"));
-        r.Register("root", n => n.Parent is null);
-        r.Register("empty", n => !n.Children.Any());
-        r.Register("first-child", IsFirstChild);
-        r.Register("last-child", IsLastChild);
-        r.Register("only-child", n => IsFirstChild(n) && IsLastChild(n));
+        r.RegisterBuiltIn("hover", SelectorReach.None, n => n.PseudoStates.Contains("hovered"));
+        r.RegisterBuiltIn("focus", SelectorReach.None, n => n.PseudoStates.Contains("focused"));
+        r.RegisterBuiltIn("expanded", SelectorReach.None, n => n.PseudoStates.Contains("expanded"));
+        r.RegisterBuiltIn("root", SelectorReach.None, n => n.Parent is null);
+        r.RegisterBuiltIn("empty", SelectorReach.ChildPresence, n => !n.Children.Any());
+        r.RegisterBuiltIn("first-child", SelectorReach.SiblingPosition, IsFirstChild);
+        r.RegisterBuiltIn("last-child", SelectorReach.SiblingPosition, IsLastChild);
+        r.RegisterBuiltIn("only-child", SelectorReach.SiblingPosition, n => IsFirstChild(n) && IsLastChild(n));
         return r;
     }
 
@@ -48,7 +52,22 @@ public sealed class PseudoClassRegistry : IPseudoClassRegistry
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(predicate);
         _predicates[name] = predicate;
+        _builtInReach.Remove(name);
     }
+
+    private void RegisterBuiltIn(string name, SelectorReach reach, Func<ITreeNode, bool> predicate)
+    {
+        _predicates[name] = predicate;
+        _builtInReach[name] = reach;
+    }
+
+    /// <summary>
+    /// What the pseudo-class <paramref name="name"/> reads besides the node's own state: known
+    /// for an unreplaced built-in, <see cref="SelectorReach.Unbounded"/> for anything registered
+    /// by a caller.
+    /// </summary>
+    internal SelectorReach ReachOf(string name)
+        => _builtInReach.TryGetValue(name, out var reach) ? reach : SelectorReach.Unbounded;
 
     /// <inheritdoc/>
     public bool Test(string name, ITreeNode node)

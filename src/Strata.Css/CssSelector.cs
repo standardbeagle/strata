@@ -4,7 +4,7 @@ namespace Strata.Css;
 /// An <see cref="ISelector"/> produced from a single CSS-subset selector source string
 /// (no commas — comma-separated selector lists are split at the stylesheet level).
 /// </summary>
-public sealed class CssSelector : ISelector
+public sealed class CssSelector : ISelector, ISummarizedSelector
 {
     private readonly ComplexSelector _compiled;
     private readonly IPseudoClassRegistry _pseudos;
@@ -22,6 +22,67 @@ public sealed class CssSelector : ISelector
 
     /// <summary>The original selector source for diagnostics.</summary>
     public string Source => _source;
+
+    /// <inheritdoc/>
+    /// <remarks>The keys are the subject compound's own type, id and classes (a pseudo-class such
+    /// as <c>:is()</c> only narrows further, so it is ignored). The reach is recomputed on each
+    /// access, because a pseudo-class registered after parsing changes what the selector
+    /// reads.</remarks>
+    public SelectorSummary Summary
+    {
+        get
+        {
+            var subject = _compiled.Parts[0];
+            var kind = subject.IsUniversal ? null : subject.Kind;
+            return new SelectorSummary(kind, subject.Id, subject.Classes, ReachOf(_compiled, _pseudos));
+        }
+    }
+
+    /// <summary>What a match of <paramref name="selector"/> reads besides the candidate's own state.</summary>
+    internal static SelectorReach ReachOf(ComplexSelector selector, IPseudoClassRegistry pseudos)
+    {
+        var reach = SelectorReach.None;
+        foreach (var combinator in selector.Combinators)
+        {
+            reach |= combinator is Combinator.Descendant or Combinator.Child
+                ? SelectorReach.Ancestors
+                : SelectorReach.PrecedingSiblings;
+        }
+
+        foreach (var part in selector.Parts)
+        {
+            foreach (var pseudo in part.Pseudos)
+            {
+                reach |= pseudo switch
+                {
+                    SimplePseudo sp => pseudos is PseudoClassRegistry registry
+                        ? registry.ReachOf(sp.Name)
+                        : SelectorReach.Unbounded,
+                    NthChildPseudo => SelectorReach.SiblingPosition,
+                    NotPseudo np => ReachOf(np.Inner, pseudos),
+                    IsPseudo ip => ReachOf(ip.Inner, pseudos),
+                    WherePseudo wp => ReachOf(wp.Inner, pseudos),
+
+                    // :has() reads descendants or later siblings: a change below or after a node
+                    // can change whether an ancestor or earlier sibling matches.
+                    _ => SelectorReach.Unbounded,
+                };
+            }
+        }
+
+        return reach;
+    }
+
+    private static SelectorReach ReachOf(ComplexSelector[] selectors, IPseudoClassRegistry pseudos)
+    {
+        var reach = SelectorReach.None;
+        foreach (var s in selectors)
+        {
+            reach |= ReachOf(s, pseudos);
+        }
+
+        return reach;
+    }
 
     internal ComplexSelector Compiled => _compiled;
 

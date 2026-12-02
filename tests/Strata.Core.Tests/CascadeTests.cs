@@ -150,15 +150,22 @@ public sealed class CascadeTests
     }
 
     [Fact]
-    public void Update_throws_for_tree_changes_in_phase_2()
+    public void Update_applies_tree_changes_for_selectors_without_a_summary()
     {
+        // KindSelector gives no summary, so the engine cannot bound the change and recomputes
+        // the whole tree; the result must still reflect the change.
         var (engine, _) = NewEngine();
         var root = new TestNode("Process");
-        var ss = StylesheetOf();
+        var ss = StylesheetOf(
+            (new KindSelector("Process", new Specificity(0, 1, 1), requiredClass: "x"),
+             new[] { Decl("color", "red") }));
         var result = engine.Compute(root, ss);
+        result.GetComputed<StringValue>(root, "color").Text.Should().Be("black");
 
-        Action act = () => engine.Update(result, new TreeChange[] { new TreeChange.ClassChanged(root, "x", true) });
-        act.Should().Throw<NotImplementedException>();
+        var updated = engine.Update(result, new[] { root.SetClass("x", true) });
+
+        updated.GetComputed<StringValue>(root, "color").Text.Should().Be("red");
+        result.GetComputed<StringValue>(root, "color").Text.Should().Be("black", "the prior result is immutable");
     }
 
     [Fact]

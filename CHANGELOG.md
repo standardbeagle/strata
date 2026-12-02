@@ -9,6 +9,25 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+### Added
+
+- **`ISummarizedSelector`, `SelectorSummary` and `SelectorReach` (Strata.Abstractions).** An optional
+  capability a selector implements to say, without matching, what its subject compound requires
+  (`Kind`, `Id`, `Classes`) and which other nodes a match reads (`Reach`: ancestors, preceding
+  siblings, sibling position, child presence, or unbounded). `CssSelector` implements it; a selector
+  that doesn't (JSONPath) keeps working, unindexed and with full-tree updates.
+- **The cascade indexes rules by subject** (tech-design §2.1). Each rule is bucketed by its subject's
+  id, else first class, else type; rules with no key or no summary are universal. A node is tested only
+  against its candidates, in stylesheet order, so results and precedence are identical to testing
+  every rule. The index is cached per stylesheet reference and `Version`. On a 1000-node tree with a
+  200-rule sheet, `Compute` makes 22,836 `Matches` calls instead of 200,000.
+- **`Cascade.Update` applies tree changes** instead of throwing `NotImplementedException`. It
+  re-cascades only the nodes a change can affect given the stylesheet's `SelectorReach` (spec §4.3)
+  and falls back to a full recompute for `:has()`, caller-registered pseudo-classes, selectors without
+  a summary, and removal of the root. A move is reported as `Removed` then `Inserted`.
+  `PseudoClassRegistry.Register` marks the name as caller-defined (unbounded reach), so replacing a
+  built-in stays correct.
+
 ## [0.1.0-alpha.4] — 2026-12-02
 
 Fixes from the 2026-11 format evaluation and a conformance deep dive (selectors and cascade checked against
