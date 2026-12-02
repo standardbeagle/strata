@@ -111,6 +111,9 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   now updates it only when the bound value changed, so typing is not overwritten.
 - `StrataInteractiveHost`: a widget whose view was rebuilt lost its event wiring, and wired elements
   were kept forever.
+- Spectre: a `display: grid` container took only its column count from `grid-template-columns`;
+  Spectre sized each column to its content and ignored `column-gap`. Fixed (cell) tracks now set the
+  column width and `column-gap` the space between columns.
 
 ## [0.1.0-alpha.2] — 2026-11-30
 

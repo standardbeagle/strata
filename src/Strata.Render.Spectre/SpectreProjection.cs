@@ -180,13 +180,24 @@ public sealed class SpectreProjection : IProjection<IRenderable>
         LayoutResult layout)
     {
         var columns = GridColumnCount(node, cascade);
+        var tracks = cascade.GetComputed<TrackListValue>(node, LayoutProperties.GridTemplateColumns).Tracks;
+        var gap = cascade.TryGetComputed<LengthValue>(node, LayoutProperties.ColumnGap, out var g) && g.Unit == LengthUnit.Cells
+            ? Math.Max(0, (int)g.Value)
+            : 0;
         var grid = new Grid();
         for (var c = 0; c < columns; c++)
         {
             // Per-column alignment from the column's first cell's text-align (children fill
             // row-major, so children[c] is the first cell in column c). Lets a stylesheet
             // right-align numeric columns: cells tagged text-align:right -> Justify.Right.
-            var column = new GridColumn();
+            // A fixed track (grid-template-columns: 24) sets the column's width, and column-gap
+            // the space after every column but the last, as the layout pass sized them.
+            var column = new GridColumn { Padding = new Padding(0, 0, c < columns - 1 ? gap : 0, 0) };
+            if (!tracks.IsDefaultOrEmpty && tracks[c].Unit == LengthUnit.Cells && tracks[c].Value >= 1)
+            {
+                column.Width = (int)tracks[c].Value;
+            }
+
             if (c < children.Count)
             {
                 column.Alignment = cascade.GetComputed<EnumValue>(children[c], StylingProperties.TextAlign).Value switch
