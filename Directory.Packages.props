@@ -15,6 +15,10 @@
     <!-- Property-based tests (Phase 2) -->
     <PackageVersion Include="FsCheck.Xunit" Version="3.0.0-rc3" />
 
+    <!-- Selector differential tests (test-only): AngleSharp's Selectors 4 matcher is the oracle
+         for Strata.Css.Tests. Never referenced by a shipped package. -->
+    <PackageVersion Include="AngleSharp" Version="1.11.0" />
+
     <!-- Selector languages (Phase 1/9) -->
     <PackageVersion Include="ExCSS" Version="4.2.5" />
     <PackageVersion Include="System.Linq.Dynamic.Core" Version="1.7.2" />
