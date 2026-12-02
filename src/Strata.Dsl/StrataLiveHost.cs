@@ -11,13 +11,17 @@ namespace Strata.Dsl;
 /// the cascade → clear → write. The author owns their own sampling loop and pushes updates into
 /// the store; the host reacts.
 /// </summary>
+/// <remarks>
+/// The first frame runs a full cascade; every later frame updates the previous result with the
+/// tree changes since (the attributes and classes the rebind changed, plus any mutation the
+/// author made), through a <see cref="StrataCascadeTracker"/>.
+/// </remarks>
 public sealed class StrataLiveHost : IDisposable
 {
     private readonly StrataElement _root;
     private readonly StrataStore _store;
     private readonly IAnsiConsole _console;
-    private readonly IStylesheet _stylesheet;
-    private readonly Cascade _cascade;
+    private readonly StrataCascadeTracker _tracker;
     private readonly SpectreProjection _projection;
     private readonly string[] _diagnosticLines;
     private bool _disposed;
@@ -30,10 +34,9 @@ public sealed class StrataLiveHost : IDisposable
 
         var registry = DslStylesheet.CreateRegistry();
         var parsed = DslStylesheet.Load(cssPath, registry, Path.GetFileName(cssPath));
-        _stylesheet = parsed.Stylesheet;
         Diagnostics = parsed.Diagnostics;
         _diagnosticLines = parsed.Diagnostics.Select(d => d.ToString()).ToArray();
-        _cascade = new Cascade(registry);
+        _tracker = new StrataCascadeTracker(new Cascade(registry), parsed.Stylesheet, root);
         _projection = new SpectreProjection { TextSelector = StrataText.ForNode };
     }
 
@@ -64,13 +67,16 @@ public sealed class StrataLiveHost : IDisposable
     /// </summary>
     public IReadOnlyList<CssDiagnostic> Diagnostics { get; }
 
+    /// <summary>The host's cascade tracker: its counts show how each frame was cascaded.</summary>
+    internal StrataCascadeTracker Tracker => _tracker;
+
     private void OnStoreChanged(object? sender, EventArgs e) => Render();
 
     /// <summary>Rebind state, re-cascade, and repaint the console.</summary>
     public void Render()
     {
         StrataBinder.Apply(_root, _store.State);
-        var result = _cascade.Compute(_root, _stylesheet);
+        var result = _tracker.Refresh();
         ClearScreen(_console);
         _console.Write(_projection.Project(_root, result));
         foreach (var line in _diagnosticLines)

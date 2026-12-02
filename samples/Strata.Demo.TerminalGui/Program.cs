@@ -100,9 +100,11 @@ try
     // FocusController is assigned before this closure runs (it only fires on a later keystroke), so
     // capturing it here is safe.
     FocusController focus = null!;
-    void OnFocusChanged(TreeChange _)
+    void OnFocusChanged(TreeChange change)
     {
-        current = cascade.Compute(table, stylesheet);
+        // The controller has already toggled the pseudo-state: update the previous result with that
+        // one change instead of re-cascading the whole tree.
+        current = cascade.Update(current, [change]);
         projection.Project(table, current); // reconciles the existing view tree
         host.Reconcile(table, current);
         if (focus.Focused is { } focused && projection.TryGetView(focused, out var focusedView))
