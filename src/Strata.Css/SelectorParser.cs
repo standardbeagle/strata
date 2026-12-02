@@ -143,7 +143,7 @@ internal static class SelectorParser
                 i++;
                 any = true;
             }
-            else if (IsIdentStart(c))
+            else if (IsIdentStart(c) || StartsEscape(src, i))
             {
                 if (kind is not null || isUniversal)
                 {
@@ -166,7 +166,7 @@ internal static class SelectorParser
                 }
 
                 i++;
-                id = ReadIdent(src, ref i);
+                id = ReadName(src, ref i);
                 any = true;
             }
             else if (c == '.')
@@ -256,6 +256,12 @@ internal static class SelectorParser
                 continue;
             }
 
+            if (c == '\\' && i + 1 < src.Length)
+            {
+                i += 2;
+                continue;
+            }
+
             if (c == '(' || c == '[')
             {
                 depth++;
@@ -325,7 +331,7 @@ internal static class SelectorParser
         var src = content.AsSpan();
         var i = 0;
         SkipWhitespace(src, ref i);
-        if (i >= src.Length || !IsIdentStart(src[i]))
+        if (i >= src.Length || !(IsIdentStart(src[i]) || StartsEscape(src, i)))
         {
             return false;
         }
@@ -426,7 +432,8 @@ internal static class SelectorParser
                 return false;
             }
         }
-        else if (IsIdentStart(src[i]) && !(src[i] == '-' && i + 1 < src.Length && char.IsAsciiDigit(src[i + 1])))
+        else if ((IsIdentStart(src[i]) && !(src[i] == '-' && i + 1 < src.Length && char.IsAsciiDigit(src[i + 1])))
+            || StartsEscape(src, i))
         {
             value = ReadIdent(src, ref i);
         }
@@ -675,21 +682,73 @@ internal static class SelectorParser
     private static bool HasWhitespace(ReadOnlySpan<char> src, int i)
         => i < src.Length && (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r');
 
+    /// <summary>A backslash that begins a CSS escape (CSS Syntax 3 §4.3.8: not before a newline).</summary>
+    private static bool StartsEscape(ReadOnlySpan<char> src, int i)
+        => i + 1 < src.Length && src[i] == '\\' && src[i + 1] is not ('\n' or '\r' or '\f');
+
+    /// <summary>
+    /// An identifier, with CSS escapes decoded: <c>first\ name</c> is <c>first name</c>,
+    /// <c>a\.b</c> is <c>a.b</c>, <c>\31 23</c> is <c>123</c>. Escapes are how a selector names
+    /// an attribute, class or kind that is not a plain identifier (a JSON key with a space or a dot).
+    /// </summary>
     private static string ReadIdent(ReadOnlySpan<char> src, ref int i)
     {
-        if (i >= src.Length || !IsIdentStart(src[i]))
+        if (i >= src.Length || !(IsIdentStart(src[i]) || StartsEscape(src, i)))
         {
             throw Error("Expected an identifier", i);
         }
 
+        return ReadNameChars(src, ref i);
+    }
+
+    /// <summary>
+    /// The name after <c>#</c>: identifier characters, which (as in a CSS hash token) may start
+    /// with a digit, so a numeric id such as a process id is <c>#1234</c>.
+    /// </summary>
+    private static string ReadName(ReadOnlySpan<char> src, ref int i)
+    {
+        if (i >= src.Length || !(IsIdentPart(src[i]) || StartsEscape(src, i)))
+        {
+            throw Error("Expected an identifier", i);
+        }
+
+        return ReadNameChars(src, ref i);
+    }
+
+    private static string ReadNameChars(ReadOnlySpan<char> src, ref int i)
+    {
         var start = i;
-        i++;
         while (i < src.Length && IsIdentPart(src[i]))
         {
             i++;
         }
 
-        return src[start..i].ToString();
+        if (!StartsEscape(src, i))
+        {
+            return src[start..i].ToString();
+        }
+
+        var sb = new System.Text.StringBuilder();
+        sb.Append(src[start..i]);
+        while (i < src.Length)
+        {
+            if (StartsEscape(src, i))
+            {
+                i++;
+                ReadEscape(src, ref i, sb);
+            }
+            else if (IsIdentPart(src[i]))
+            {
+                sb.Append(src[i]);
+                i++;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return sb.ToString();
     }
 
     private static string ReadString(ReadOnlySpan<char> src, ref int i)

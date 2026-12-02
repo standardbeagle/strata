@@ -50,12 +50,19 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `TreeQueryScope` (`Strata.Abstractions`): a per-thread cache of child lists used by the cascade
   for sibling queries; available to custom pseudo-classes.
 - `PsObjectTreeAdapter.BareTypeName`.
+- CSS escapes in identifiers (CSS Syntax 3): `[first\ name="Ada"]`, `[a\.b]`, `.md\:wide`,
+  `[\32 fa]`. They are how a selector names a JSON key or property with a space or a dot; before,
+  any backslash in an identifier was a parse error or silently became a typed predicate.
+- An id may start with a digit, as in a CSS hash token: `#1234` selects a process by its id
+  (`#\31 234` works too).
 
 ### Fixed
 
 - Property names are ASCII case-insensitive (`COLOR: red`).
 - A comment inside a value, and `;`/`}` inside a quoted value, no longer break the declaration.
 - Escapes in quoted attribute values (`[Name="a\"b"]`, `\41 `) per CSS Syntax 3.
+- `[ok=true]` never matched a boolean attribute (a JSON `true`, a PowerShell `$true`): the value was
+  compared as `True`. Booleans now read as `true`/`false`, and `[ok=True]` still matches.
 - `#hex` colours rendered white/grey on 16-colour terminals (see `SpectreProjection.ColorSystem`).
 - Sibling selectors were quadratic or worse: `:last-child`, `:first-child`, `:only-child`,
   `:nth-child`, `+` and `~` over 20k siblings took ~295 s; they are now linear during a cascade.
