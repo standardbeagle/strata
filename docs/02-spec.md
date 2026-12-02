@@ -522,9 +522,32 @@ text. Not recognised: the HTML comment tokens `<!--` and `-->` (CSS ignores them
 Strata reads them as part of a selector). Diagnostics count lines at LF, CRLF and CR; a form feed
 is not a line break there (CSS treats it as one).
 
-Each problem is reported as a `CssDiagnostic(Line, Column, Message)` through
-`Parse(css, out diagnostics)`. With `new CssParseOptions { Strict = true }` the first problem throws
-a `CssParseException` carrying `Line`, `Column` and `Position` instead (for tests, CI, linters).
+`Parse(css, sourceName)` returns a `CssParseResult`: the `Stylesheet` built from everything that
+parsed, and its `Diagnostics`, one per problem in source order:
+
+```csharp
+public sealed record CssDiagnostic(
+    string? Source, int Line, int Column, int Offset, int Length,
+    CssDiagnosticSeverity Severity, string Message, string? Recovery);
+```
+
+`Line` and `Column` are 1-based and `Offset`/`Length` mark the offending text, all in UTF-16 code
+units of that source. `Message` states only the problem (`Unknown property 'colr'`); `Recovery`
+says what the parser did (`the declaration was ignored`). A selector or value quoted in a message
+is cut to 80 characters with an ellipsis. `ToString()` is `source:line:column: message`
+(`line:column: message` without a source). `HasErrors` is true when any diagnostic is an `Error`,
+and `ThrowIfErrors()` throws a `CssParseException` for the first one or returns the stylesheet.
+
+`Parse(IEnumerable<CssSource>)` parses several sources into one stylesheet whose order of
+appearance is source order, then position, as the CSS cascade orders several sheets: at equal
+specificity a later source wins. Each source is parsed on its own (a rule left open at the end of
+one cannot swallow the next), and each diagnostic names its source.
+
+With `new CssParseOptions { Strict = true }` the first problem throws a `CssParseException`
+instead (for tests, CI, linters); its `Diagnostic` has no `Recovery`, and it keeps `Line`,
+`Column`, `Position` and `Reason`. A declaration of a property in
+`CssParseOptions.IgnoredProperties` (ASCII case-insensitive) is dropped without a diagnostic, for a
+sheet that carries properties another consumer reads.
 
 ## 6. Interactions (Phase 5+)
 

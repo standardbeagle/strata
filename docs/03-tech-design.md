@@ -36,7 +36,7 @@ This document describes how Strata is built internally. Public contracts are in 
 The flow at runtime:
 
 1. **Adapter** wraps source objects into `ITreeNode`.
-2. **Selector language** parses stylesheet text into `IStylesheet`.
+2. **Stylesheet parser** (`CssStylesheetParser`, over the selector language) parses one or several stylesheet sources into one `IStylesheet` plus diagnostics (`CssParseResult`).
 3. **Cascade engine** computes per-node winning declarations.
 4. **Layout pass** (optional) maps computed values into Yoga, computes box rects.
 5. **Projection** turns the cascade + layout into a target value space (Spectre `IRenderable`, Terminal.Gui `View`, GraphQL resolver, React element).
@@ -458,6 +458,17 @@ Cascade instances are not thread-safe. The expected pattern:
 For ps-bash interactive, the cascade lives on the prompt thread. For Terminal.Gui, on the application's main loop thread.
 
 ## 9. Diagnostics
+
+### 9.0 Stylesheet problems
+
+Parsing never throws for a bad sheet unless asked to: `CssStylesheetParser.Parse` returns a
+`CssParseResult` whose `Diagnostics` each carry `Source`, `Line`, `Column`, `Offset`, `Length`,
+`Severity`, `Message` (the problem) and `Recovery` (what was dropped or repaired). A caller that
+needs a hard failure calls `ThrowIfErrors()` (all problems collected first) or sets
+`CssParseOptions.Strict` (stop at the first). Returning a result instead of an `IStylesheet` means
+a caller that ignores problems has to say so (`.Stylesheet`). Several sources parse into one sheet
+in cascade order with `Parse(IEnumerable<CssSource>)`, so hosts that layer a built-in sheet under a
+user's do not renumber rules themselves.
 
 ### 9.1 Dump
 
