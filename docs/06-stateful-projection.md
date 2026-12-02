@@ -67,10 +67,19 @@ Phase 7 supplies it: `TerminalGuiInputSource : IInputSource`. It adapts Terminal
 ```csharp
 window.KeyDown += (_, key) =>
 {
-    var name = input.HandleKey(key);   // "key.j", "key.ArrowDown", "key.ctrl+c", ...
-    if (name is not null) key.Handled = true;
+    var before = interaction.DispatchCount;
+    input.HandleKey(key);              // "key.j", "key.ArrowDown", "key.ctrl+c", ...
+    if (interaction.DispatchCount != before) key.Handled = true;
 };
 ```
+
+Mark a key handled only when a binding used it. Terminal.Gui delivers a key to the focused view
+first and to the window's `KeyDown` after; Tab navigation and Enter-on-a-button run after that, so a
+handler that swallows every key leaves the app with no keyboard navigation.
+
+Wrap `Application.Run` in `using (TerminalSignalGuard.Install())`: a SIGTERM/SIGINT/SIGHUP then ends
+the loop and the `finally { Application.Shutdown(); }` restores the terminal, instead of the process
+dying in the alternate screen with echo off.
 
 The keystroke flows: `Terminal.Gui Key → TerminalGuiInputSource → InteractionHost dispatcher → command → FocusController → :focused → re-cascade → reconcile`. The whole interaction layer runs unchanged; only the input *source* is new.
 

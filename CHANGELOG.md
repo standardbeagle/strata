@@ -43,6 +43,10 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   `key.shift+tab`, `key.ctrl+space`, `key.alt+enter`); before, any modifier on a named key made it
   unmappable. Shift is named for named keys only (letters stay caps-folded). New names:
   `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `f1`–`f12`.
+- **Full-screen hosts consume only keys a `command:` binding used** (`StrataInteractiveHost`, the
+  Show-Processes sample). They used to mark every mappable key handled, which swallowed Tab,
+  Enter and the arrows: in `db-query.ps1` focus could not reach the query field or the Run button.
+  New: `InteractionHost.DispatchCount`, `StrataInteractiveHost.RouteKey`.
 
 ### Added
 
@@ -62,6 +66,9 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `TreeQueryScope` (`Strata.Abstractions`): a per-thread cache of child lists used by the cascade
   for sibling queries; available to custom pseudo-classes.
 - `PsObjectTreeAdapter.BareTypeName`.
+- `TerminalSignalGuard` (`Strata.Render.TerminalGui`): turns SIGINT/SIGTERM/SIGHUP/SIGQUIT into an
+  orderly exit from the Terminal.Gui loop; used by `StrataInteractiveHost` and the sample.
+- `StrataInteractiveHost.BindFieldValues`: a `TextField -Bind` field shows its store value.
 
 ### Fixed
 
@@ -97,6 +104,13 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   dispose a view twice.
 - `TerminalGuiInputSource`: a key outside the Basic Multilingual Plane (emoji) was truncated to a
   private-use character.
+- Full-screen apps killed by a signal (`kill`, SIGINT, a closed terminal) left the terminal in the
+  alternate screen with echo off, mouse tracking on and the cursor hidden. They now leave the loop
+  and restore it.
+- Terminal.Gui: a `TextField -Bind` field started empty and never showed store writes; a re-render
+  now updates it only when the bound value changed, so typing is not overwritten.
+- `StrataInteractiveHost`: a widget whose view was rebuilt lost its event wiring, and wired elements
+  were kept forever.
 
 ## [0.1.0-alpha.2] — 2026-11-30
 
