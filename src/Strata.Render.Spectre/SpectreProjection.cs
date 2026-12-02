@@ -45,10 +45,13 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     public ColorSystem? ColorSystem { get; init; }
 
     /// <summary>
-    /// When <see langword="true"/> (the default), C0/C1 control characters in node text (ESC,
-    /// BEL, CSI, CR, …) are replaced by visible stand-ins (U+2400 control pictures, or U+FFFD
-    /// for C1) instead of being written raw, so data such as a file name or process title cannot
-    /// retitle, clear or otherwise drive the terminal. Tab and newline are kept.
+    /// When <see langword="true"/> (the default), C0/C1 control characters in node text and in
+    /// dialog titles (ESC, BEL, CSI, CR, …) are replaced by visible stand-ins (U+2400 control
+    /// pictures, or U+FFFD for C1) instead of being written raw, so data such as a file name or
+    /// process title cannot retitle, clear or otherwise drive the terminal. The bidirectional
+    /// embedding, override and isolate controls (U+202A–U+202E, U+2066–U+2069), which reorder
+    /// how the following text displays ("Trojan Source"), and unpaired surrogates become U+FFFD
+    /// too. Newline is kept; tab is expanded to spaces either way.
     /// </summary>
     public bool EscapeControlCharacters { get; init; } = true;
 
@@ -249,7 +252,7 @@ public sealed class SpectreProjection : IProjection<IRenderable>
 
     private Text RenderLeaf(ITreeNode node, ICascadeResult cascade)
     {
-        var text = TextSelector(node);
+        var text = ExpandTabs(TextSelector(node));
         if (EscapeControlCharacters)
         {
             text = EscapeControls(text);
@@ -269,12 +272,20 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     }
 
     /// <summary>Wrap dialog content in a bordered, titled panel — a floating dialog box.</summary>
-    private static Panel WrapDialog(ITreeNode node, IRenderable content)
+    private Panel WrapDialog(ITreeNode node, IRenderable content)
     {
+        // The title is data (a Title attribute), but PanelHeader parses its text as Spectre markup:
+        // escape it so "[red]" or a stray '[' is shown, not interpreted or thrown on.
+        var title = ExpandTabs(DialogTitle(node));
+        if (EscapeControlCharacters)
+        {
+            title = EscapeControls(title);
+        }
+
         var panel = new Panel(content)
         {
             Border = BoxBorder.Rounded,
-            Header = new PanelHeader(DialogTitle(node)),
+            Header = new PanelHeader(Markup.Escape(title)),
         };
         return panel;
     }
@@ -295,11 +306,14 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     private static double ZIndex(ITreeNode node, ICascadeResult cascade)
         => cascade.TryGetComputed<NumberValue>(node, LayoutProperties.ZIndex, out var z) ? z.Value : 0d;
 
-    /// <summary>Replace control characters (other than tab and newline) with visible stand-ins.</summary>
+    /// <summary>
+    /// Replace control characters (other than tab and newline), bidirectional embedding/override/
+    /// isolate controls and unpaired surrogates with visible stand-ins.
+    /// </summary>
     internal static string EscapeControls(string text)
     {
         var i = 0;
-        while (i < text.Length && !IsEscapable(text[i]))
+        while (i < text.Length && !IsEscapable(text, i))
         {
             i++;
         }
@@ -314,7 +328,7 @@ public sealed class SpectreProjection : IProjection<IRenderable>
         for (; i < text.Length; i++)
         {
             var c = text[i];
-            if (!IsEscapable(c))
+            if (!IsEscapable(text, i))
             {
                 sb.Append(c);
             }
@@ -328,15 +342,75 @@ public sealed class SpectreProjection : IProjection<IRenderable>
             }
             else
             {
-                sb.Append('\uFFFD'); // C1 (0x80–0x9F), e.g. the 8-bit CSI 0x9B
+                // C1 (0x80–0x9F, e.g. the 8-bit CSI 0x9B), a bidi control, or a lone surrogate.
+                sb.Append('\uFFFD');
             }
         }
 
         return sb.ToString();
     }
 
-    private static bool IsEscapable(char c)
-        => (c < 0x20 && c != '\t' && c != '\n') || (c >= 0x7F && c <= 0x9F);
+    private static bool IsEscapable(string text, int index)
+    {
+        var c = text[index];
+        if ((c < 0x20 && c != '\t' && c != '\n') || (c >= 0x7F && c <= 0x9F))
+        {
+            return true;
+        }
+
+        // Bidi embeddings/overrides (LRE RLE PDF LRO RLO) and isolates (LRI RLI FSI PDI): they
+        // reorder the display of whatever follows, so data could make "exe.txt" read as "txt.exe".
+        if (c is (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069'))
+        {
+            return true;
+        }
+
+        if (char.IsHighSurrogate(c))
+        {
+            return index + 1 >= text.Length || !char.IsLowSurrogate(text[index + 1]);
+        }
+
+        return char.IsLowSurrogate(c) && (index == 0 || !char.IsHighSurrogate(text[index - 1]));
+    }
+
+    /// <summary>
+    /// Expand tabs to spaces at 8-cell tab stops measured from the start of each line. Spectre
+    /// measures a tab as zero cells but the terminal jumps to its next tab stop, so a raw tab
+    /// pushes the rest of the line (and any border or column after it) out of alignment.
+    /// </summary>
+    internal static string ExpandTabs(string text)
+    {
+        if (!text.Contains('\t', StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        var sb = new System.Text.StringBuilder(text.Length + 8);
+        var segmentStart = 0;  // where the text since the last tab stop (or line start) begins
+        var segmentColumn = 0; // the cell column at segmentStart
+        foreach (var c in text)
+        {
+            if (c == '\t')
+            {
+                var column = segmentColumn + new Segment(sb.ToString(segmentStart, sb.Length - segmentStart)).CellCount();
+                var pad = 8 - (column % 8);
+                sb.Append(' ', pad);
+                segmentStart = sb.Length;
+                segmentColumn = column + pad;
+            }
+            else
+            {
+                sb.Append(c);
+                if (c == '\n')
+                {
+                    segmentStart = sb.Length;
+                    segmentColumn = 0;
+                }
+            }
+        }
+
+        return sb.ToString();
+    }
 
     private Style BuildStyle(ITreeNode node, ICascadeResult cascade)
     {

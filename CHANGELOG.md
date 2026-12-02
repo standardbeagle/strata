@@ -66,6 +66,13 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `Strata.Adapters.PSObject`: an array-valued `class` property (`object[]`) was ignored; generic
   types got a garbage `Kind` (cut inside the generic argument's assembly name); an `Id` getter
   that threw failed the whole wrap.
+- Spectre: a dialog `Title` was parsed as Spectre markup, so `[red]` restyled the border and a
+  stray `[` or `]` threw out of the render; its control characters were also written raw. Titles are
+  now escaped like node text.
+- Spectre: control-character escaping missed the bidi embedding/override/isolate controls
+  (U+202A–U+202E, U+2066–U+2069, "Trojan Source") and unpaired surrogates; they become U+FFFD.
+- Spectre: a tab in node text broke column and border alignment (Spectre counts it as zero cells,
+  the terminal jumps to the next tab stop). Tabs expand to 8-cell stops.
 
 ## [0.1.0-alpha.2] — 2026-11-30
 
