@@ -418,7 +418,12 @@ public sealed class CssStylesheetParser
             return limit;
         }
 
-        /// <summary>The '}' matching the '{' at <paramref name="open"/>, or the limit if it is never closed.</summary>
+        /// <summary>
+        /// The '}' matching the '{' at <paramref name="open"/>, or the limit if it is never closed.
+        /// Blocks nest as CSS Syntax 3 §5.4.8 "consume a simple block" says: a '(' or '[' block
+        /// runs to its own closer, so a '}' inside one (<c>x: [}]</c>, <c>url(a}b)</c>) does not
+        /// end the rule, and a closer that does not match the innermost open block is ignored.
+        /// </summary>
         private int MatchingBrace(int open, int limit = -1)
         {
             if (limit < 0)
@@ -426,7 +431,7 @@ public sealed class CssStylesheetParser
                 limit = _s.Length;
             }
 
-            var depth = 0;
+            var closers = new Stack<char>();
             var i = open;
             while (i < limit)
             {
@@ -446,11 +451,17 @@ public sealed class CssStylesheetParser
                         i += 2;
                         continue;
                     case '{':
-                        depth++;
+                        closers.Push('}');
                         break;
-                    case '}':
-                        depth--;
-                        if (depth == 0)
+                    case '(':
+                        closers.Push(')');
+                        break;
+                    case '[':
+                        closers.Push(']');
+                        break;
+                    case '}' or ')' or ']' when closers.Count > 0 && closers.Peek() == c:
+                        closers.Pop();
+                        if (closers.Count == 0)
                         {
                             return i;
                         }

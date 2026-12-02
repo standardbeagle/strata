@@ -95,6 +95,22 @@ public sealed class StylesheetErrorRecoveryTests
         diagnostics[0].ToString().Should().StartWith("2:3: ");
     }
 
+    [Theory]
+    [InlineData("A { content: [}]; color: blue; } B { color: green; }")]
+    [InlineData("A { content: url(a}b); color: blue; } B { color: green; }")]
+    [InlineData("A { content: (a}b); color: blue; } B { color: green; }")]
+    public void Close_brace_inside_a_bracket_or_paren_block_does_not_end_the_rule(string css)
+    {
+        // CSS Syntax 3 "consume a simple block": a '[' or '(' block runs to its own closer.
+        // Chromium keeps blue; before, the '}' ended the rule there, so the later 'color' fell
+        // outside it and the tail was misread as a new rule.
+        var (parser, _) = NewParser();
+        parser.Parse(css, out var diagnostics);
+        diagnostics.Should().BeEmpty();
+        ColorOf(css, new TestNode("A")).Should().Be("blue");
+        ColorOf(css, new TestNode("B")).Should().Be("green");
+    }
+
     [Fact]
     public void Clean_sheet_has_no_diagnostics()
     {
