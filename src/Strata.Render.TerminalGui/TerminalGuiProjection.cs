@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Text;
 using Strata.Core.Properties;
+using Strata.Interaction;
 using Strata.Properties.Styling;
 using Terminal.Gui;
 using TgAttribute = Terminal.Gui.Attribute;
@@ -47,6 +49,19 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
     // The reconciliation map: one persistent View per logical node, keyed by node identity.
     private readonly Dictionary<ITreeNode, View> _viewByNode = new();
 
+    // What each view was built as. A node whose shape changes (a leaf gains children, its kind
+    // becomes Button, …) needs a different View type, so its view is rebuilt.
+    private readonly Dictionary<ITreeNode, ViewShape> _shapeByNode = new();
+
+    // The text last projected into each TextField. A field is the user's to edit, so a re-project
+    // writes the node's text into it only when that text changed (a store update), never just
+    // because something else re-rendered, which would throw away what the user typed.
+    private readonly Dictionary<ITreeNode, string> _fieldTextByNode = new();
+
+    // Terminal.Gui reads '_' in Text and Title as a hotkey marker and hides it ("snake_case" draws
+    // as "snakecase"). Projected text is data, so the projection turns the marker off.
+    private static readonly Rune NoHotKey = new(0xFFFF);
+
     private bool _disposed;
 
     /// <summary>
@@ -54,6 +69,15 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
     /// <see cref="object.ToString"/> on <see cref="ITreeNode.Underlying"/>.
     /// </summary>
     public Func<ITreeNode, string> TextSelector { get; init; } = DefaultText;
+
+    /// <summary>
+    /// Decides which nodes' views take Terminal.Gui focus (Tab order, keyboard input). By default
+    /// only interactive kinds do: <c>Button</c>, <c>TextField</c>, <c>List</c> and dialogs. Static
+    /// text does not, so Tab moves between controls and the first control, not a heading, starts
+    /// focused. A host whose plain rows should take focus (to <see cref="View.SetFocus()"/> the
+    /// <see cref="FocusController"/>'s node) returns <see langword="true"/> for them here.
+    /// </summary>
+    public Func<ITreeNode, bool>? Focusable { get; init; }
 
     /// <summary>The number of nodes currently backed by a live view.</summary>
     public int LiveViewCount => _viewByNode.Count;
@@ -90,49 +114,75 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
     {
         live.Add(node);
 
-        if (!_viewByNode.TryGetValue(node, out var view))
+        var shape = ShapeOf(node);
+        if (_viewByNode.TryGetValue(node, out var view) && _shapeByNode[node] != shape)
         {
-            view = CreateView(node, cascade);
+            // Same node, different kind of view: rebuild it. Its subviews belong to child nodes
+            // that reconcile below, so detach them first (disposing a View disposes its subviews).
+            foreach (var sub in view.Subviews.ToList())
+            {
+                view.Remove(sub);
+            }
+
+            view.SuperView?.Remove(view);
+            view.Dispose();
+            _viewByNode.Remove(node);
+            _fieldTextByNode.Remove(node);
+            view = null;
+        }
+
+        if (view is null)
+        {
+            view = CreateView(node, cascade, shape);
             _viewByNode[node] = view;
+            _shapeByNode[node] = shape;
             parent?.Add(view);
         }
         else
         {
             UpdateView(view, node, cascade);
+            if (parent is not null && !ReferenceEquals(view.SuperView, parent))
+            {
+                // The node moved to a different parent: move its view with it.
+                view.SuperView?.Remove(view);
+                parent.Add(view);
+            }
         }
 
         ReconcileChildren(view, node, cascade, live);
         return view;
     }
 
-    private View CreateView(ITreeNode node, ICascadeResult cascade)
+    private View CreateView(ITreeNode node, ICascadeResult cascade, ViewShape shape)
     {
         View view;
-        if (IsButton(node))
+        if (shape == ViewShape.Button)
         {
             // Native button widget: Terminal.Gui's Button renders [ Text ] chrome, takes focus, and
             // raises Accept on Enter/Space. Command activation flows through the CSS command bindings
             // the interaction host subscribes on the focused node — the same path other controls use.
-            view = new Button { Text = TextSelector(node) };
+            view = new Button { HotKeySpecifier = NoHotKey, Text = TextSelector(node) };
             view.Width = Dim.Auto();
             view.Height = Dim.Auto();
         }
-        else if (IsDialog(node))
+        else if (shape == ViewShape.Dialog)
         {
             // Native popup/modal/dialog: a bordered, titled Window floating centered above the rest
             // of the tree. ReconcileChildren centers and sizes it; ApplyZOrder keeps it frontmost.
-            view = new Window { Title = DialogTitle(node), Modal = true };
+            view = new Window { HotKeySpecifier = NoHotKey, Title = DialogTitle(node), Modal = true };
             view.Width = Dim.Absolute(DefaultDialogWidth);
             view.Height = Dim.Absolute(DefaultDialogHeight);
         }
-        else if (IsTextField(node))
+        else if (shape == ViewShape.TextField)
         {
-            var field = new TextField { Text = TextSelector(node) };
+            var text = TextSelector(node);
+            var field = new TextField { Text = text };
+            _fieldTextByNode[node] = text;
             field.Width = Dim.Fill();
             field.Height = Dim.Absolute(1);
             view = field;
         }
-        else if (IsList(node))
+        else if (shape == ViewShape.List)
         {
             var list = new ListView();
             list.SetSource(new ObservableCollection<string>(Items(node)));
@@ -142,8 +192,8 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
         }
         else
         {
-            var isLeaf = !node.Children.Any();
-            view = isLeaf ? new Label { Text = TextSelector(node) } : new View();
+            var isLeaf = shape == ViewShape.Leaf;
+            view = isLeaf ? new Label { HotKeySpecifier = NoHotKey, Text = TextSelector(node) } : new View();
             view.Width = Dim.Fill();
             view.Height = isLeaf ? Dim.Auto() : Dim.Fill();
         }
@@ -152,10 +202,9 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
         view.Y = 0;
         view.ColorScheme = BuildColorScheme(node, cascade);
 
-        // Buttons, dialogs, text fields, lists, and leaves take focus directly; plain containers
-        // route focus to children so the live FocusController's :focused node can receive Terminal.Gui
-        // focus on SetFocus.
-        view.CanFocus = IsButton(node) || IsDialog(node) || IsTextField(node) || IsList(node) || !node.Children.Any();
+        // Interactive controls take focus; plain containers route it to their children. Static
+        // text takes it only when the host's Focusable predicate says so.
+        view.CanFocus = Focusable?.Invoke(node) ?? shape is ViewShape.Button or ViewShape.Dialog or ViewShape.TextField or ViewShape.List;
         return view;
     }
 
@@ -175,8 +224,22 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
                 }
 
                 break;
-            case Label label when !node.Children.Any():
+            case Label label:
                 SetText(label, TextSelector(node));
+                break;
+            case TextField field:
+                var fieldText = TextSelector(node);
+                if (!_fieldTextByNode.TryGetValue(node, out var projected) || !string.Equals(projected, fieldText, StringComparison.Ordinal))
+                {
+                    _fieldTextByNode[node] = fieldText;
+
+                    // TextField.Text hides View.Text; the base property is not what the field shows.
+                    if (!string.Equals(field.Text, fieldText, StringComparison.Ordinal))
+                    {
+                        field.Text = fieldText;
+                    }
+                }
+
                 break;
             case ListView listView:
                 listView.SetSource(new ObservableCollection<string>(Items(node)));
@@ -276,12 +339,29 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
         }
 
         var removed = _viewByNode.Keys.Where(n => !live.Contains(n)).ToList();
+        DetachThenDispose(removed.Select(n => _viewByNode[n]).ToList());
         foreach (var node in removed)
         {
-            var view = _viewByNode[node];
-            view.SuperView?.Remove(view);
-            view.Dispose();
             _viewByNode.Remove(node);
+            _shapeByNode.Remove(node);
+            _fieldTextByNode.Remove(node);
+        }
+    }
+
+    /// <summary>
+    /// Remove every view from its superview, then dispose them. Detaching all first means a removed
+    /// parent no longer holds a removed child when it is disposed, so no view is disposed twice.
+    /// </summary>
+    private static void DetachThenDispose(List<View> views)
+    {
+        foreach (var view in views)
+        {
+            view.SuperView?.Remove(view);
+        }
+
+        foreach (var view in views)
+        {
+            view.Dispose();
         }
     }
 
@@ -295,11 +375,23 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
 
         var normal = new TgAttribute(foreground, back);
 
-        // Focus inverts foreground/background so the :focused row reads as a cursor even before the
-        // stylesheet's own :focused rule re-cascades.
-        var focus = new TgAttribute(back, foreground);
+        // A view Terminal.Gui focuses draws its text in the Focus attribute but clears the rest of
+        // its row in Normal. When the node itself is :focused the cascade already styled it for
+        // focus, so Focus = Normal and the whole row reads as one cursor. Otherwise (Terminal.Gui
+        // focus the stylesheet does not know about, e.g. after Tab) Focus inverts Normal.
+        var focus = node.PseudoStates.Contains(FocusController.FocusedState)
+            ? normal
+            : new TgAttribute(back, foreground);
         return new ColorScheme(normal, focus, normal, normal, focus);
     }
+
+    private static ViewShape ShapeOf(ITreeNode node)
+        => IsButton(node) ? ViewShape.Button
+            : IsDialog(node) ? ViewShape.Dialog
+            : IsTextField(node) ? ViewShape.TextField
+            : IsList(node) ? ViewShape.List
+            : node.Children.Any() ? ViewShape.Container
+            : ViewShape.Leaf;
 
     private const int DefaultDialogWidth = 40;
     private const int DefaultDialogHeight = 10;
@@ -350,13 +442,21 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
             return;
         }
 
-        foreach (var view in _viewByNode.Values)
-        {
-            view.SuperView?.Remove(view);
-            view.Dispose();
-        }
-
+        DetachThenDispose(_viewByNode.Values.ToList());
         _viewByNode.Clear();
+        _shapeByNode.Clear();
+        _fieldTextByNode.Clear();
         _disposed = true;
     }
+}
+
+/// <summary>The kind of Terminal.Gui view a node projects to.</summary>
+internal enum ViewShape
+{
+    Leaf,
+    Container,
+    Button,
+    Dialog,
+    TextField,
+    List,
 }

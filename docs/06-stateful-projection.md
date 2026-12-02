@@ -25,7 +25,9 @@ On each `Project(root, cascade)` it walks the tree:
 - **Existing node**: keep the view; refresh only its mutable, cascade-derived state (`Text`, `ColorScheme`). The view instance — and therefore its focus and layout — is preserved.
 - **Removed node** (in the map but no longer in the tree): remove its view from the parent, `Dispose()` it, drop it from the map.
 
-Leaf nodes (no children) project to a `Label`; container nodes project to a plain `View` that stacks its children vertically.
+Leaf nodes (no children) project to a `Label`; container nodes project to a plain `View` that stacks its children vertically. A node whose shape changes (a leaf gains children, or the reverse) gets its view rebuilt, and a node that moves to another parent takes its view with it.
+
+Only interactive kinds (`Button`, `TextField`, `List`, dialogs) take Terminal.Gui focus by default; static text does not, so Tab moves between controls. A host that wants plain rows focusable (to `SetFocus()` the `FocusController`'s node) sets `Focusable`. Projected text is data, so the `_` hotkey marker is turned off on every view the projection creates.
 
 ### Why identity matters
 

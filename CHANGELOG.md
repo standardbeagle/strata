@@ -35,6 +35,10 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   map to their own palette entry; other colours go to the palette hue nearest their own, then to
   its dark or bright entry. Nearest-RGB sent 111 of a 672-colour test grid a whole sector away
   (`#ffc0c0` pink to yellow, `#c0c0ff` lavender to magenta); none are now more than 30° off.
+- **Terminal.Gui: static text no longer takes focus** (`TerminalGuiProjection`). Only `Button`,
+  `TextField`, `List` and dialog views are focusable by default, so Tab moves between controls and
+  a form starts on its first control, not its heading. A host whose plain rows should take
+  Terminal.Gui focus sets the new `Focusable` predicate (the Show-Processes sample does).
 
 ### Added
 
@@ -80,6 +84,13 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `InteractionHost`: a long-lived subscription handed its handler the cascade from when it was
   created, and kept that cascade (and nodes removed since) alive; handlers now get the latest one.
   `Reconcile` walks the tree iteratively (a 20k-deep tree overflowed the stack).
+- Terminal.Gui: an underscore in projected text or a dialog title was read as a hotkey marker and
+  hidden (`snake_case` drew as `snakecase`).
+- Terminal.Gui: a `:focused` row drew half inverted (text cyan-on-black, rest of the row
+  black-on-cyan): the focus attribute inverted colours the stylesheet had already set for focus.
+- Terminal.Gui: a node moved to another parent kept its view under the old one; a leaf that gained
+  children stayed a `Label` (stale text, children drawn inside it); removing a subtree could
+  dispose a view twice.
 
 ## [0.1.0-alpha.2] — 2026-11-30
 
