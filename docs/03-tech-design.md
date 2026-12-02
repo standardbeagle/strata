@@ -47,7 +47,9 @@ Layers are independent. A caller can use just selector matching without cascade,
 
 ### 2.1 Rule index
 
-The cascade engine maintains a precomputed index of rules by their subject selector's primary key. The primary key is, in priority order: `Id`, `Kind`, first `Class`. Rules without any of these go in a catch-all bucket.
+The cascade engine maintains a precomputed index of rules by their subject selector's primary key. The primary key is, in priority order: `Id`, first `Class`, `Kind` (a class is usually more selective than a kind). Rules without any of these, and rules whose selector does not implement `ISummarizedSelector`, go in a catch-all bucket.
+
+> **As built** (`src/Strata.Core/RuleIndex.cs`): buckets hold rule positions; a node's candidates (universal + id + each class + each kind in its `IKindHierarchy`) are merged back into stylesheet order before testing, so results are identical to a scan of every rule. The sketch below is the original design.
 
 ```csharp
 internal sealed class RuleIndex
@@ -212,6 +214,17 @@ Precedence sort key (high-to-low):
 Important within important compares the same way, so the comparer handles it uniformly.
 
 ### 3.3 Incremental update
+
+> **As built** (`Cascade.Update`): invalidation is driven by `SelectorReach`, the union of what the
+> stylesheet's selectors read besides the subject (ancestors, preceding siblings, sibling position,
+> child presence, or unbounded), rather than per-class flags. A changed node N re-cascades N, plus its
+> descendants under ancestor reach, plus its later siblings (and their descendants) under
+> preceding-sibling reach: exactly the nodes that reach N by parent and previous-sibling steps.
+> Insertions and removals add the parent's children (sibling position) or the parent (child
+> presence). `:has()`, caller-registered pseudo-classes and selectors without a summary fall back to a
+> full recompute. Inheritance is resolved on read, so no descendant needs re-cascading for an
+> inherited value. See the `Cascade` class remarks and spec §4.3. The sketch below is the original
+> design.
 
 ```csharp
 ICascadeResult Update(ICascadeResult prior, IReadOnlyList<TreeChange> changes, ...)

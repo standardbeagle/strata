@@ -420,23 +420,24 @@ Matching evaluates the subject first against the candidate node, then walks ance
 
 ### 4.2 Subject-based rule indexing
 
-The cascade engine MUST maintain a rule index keyed by the subject's primary criterion (in priority order: `Id`, `Kind`, `first Class`). When computing matches for a node, it MUST consult only buckets that could match.
+The cascade engine MUST maintain a rule index keyed by the subject's primary criterion (in priority order: `Id`, first `Class`, `Kind`). When computing matches for a node, it MUST consult only buckets that could match.
 
 This is the standard browser CSS engine optimization. Without it, every node would test every rule.
 
+A selector exposes its subject's keys by implementing the optional `ISummarizedSelector` (`SelectorSummary`: `Kind`, `Id`, `Classes`, `Reach`). Each key is a necessary condition for a match. Selectors that don't implement it (e.g. JSONPath) go in the universal bucket and are tested against every node. A node's candidates are the universal bucket plus the buckets for its id, each of its classes, and its `Kind` and `IKindHierarchy` entries; they are tested in stylesheet order, so the matched rules and their precedence are exactly what testing every rule gives. The index is built once per stylesheet and cached against the stylesheet reference and `Version`.
+
 ### 4.3 Incremental updates
 
-When `TreeChange` events arrive:
+`Cascade.Update(prior, changes)` takes changes that have already been applied to the tree under the prior result's root (a move is a `Removed` then an `Inserted`). What a change re-cascades depends on what the stylesheet's selectors read, `SelectorReach` (the union over all rules):
 
 | Change | Re-cascade scope |
 |---|---|
-| `Inserted` | New node + its descendants |
-| `Removed` | Drop cached results for removed subtree |
-| `ClassChanged` | Node + descendants if any selector uses descendant combinator with this class |
-| `PseudoStateChanged` | Node only, plus descendants if inheritable property changes |
-| `AttributeChanged` | Node only (Strata has no attribute-driven combinators in v1) |
+| `ClassChanged`, `PseudoStateChanged`, `AttributeChanged` on N | N; plus N's descendants if any selector reads ancestors (descendant/child combinators); plus N's later siblings (and their descendants) if any selector reads preceding siblings (`+`, `~`) |
+| `Inserted` N | N's subtree; N's later siblings as above; every child of N's parent if any selector reads sibling position (`:nth-child`, `:first-child`, `:last-child`, `:only-child`); the parent as a changed node if any selector reads child presence (`:empty`) |
+| `Removed` N | Drop the results of N's subtree; every remaining child of the old parent if any selector reads preceding siblings or sibling position (the old position is not known); the old parent as a changed node under `:empty` |
+| any, when a selector's reach is unbounded | the whole tree: `:has()`, a caller-registered pseudo-class, a selector with no summary (JSONPath), or removal of the root |
 
-The cascade engine MUST not re-evaluate rules whose subjects can't be affected by the change. The rule index supports this via change-keyed lookups.
+The cascade engine MUST not re-evaluate rules whose subjects can't be affected by the change. Inherited values need no separate invalidation: a result resolves inheritance from ancestors on read.
 
 ## 5. Stylesheet syntax
 

@@ -56,7 +56,7 @@ A host drives the loop:
 3. The controller's change sink re-cascades and calls `Project` again — which **reconciles in place**, re-styling the affected node's existing view.
 4. The host drives Terminal.Gui focus onto the newly `:focused` node via `projection.TryGetView(node, out var view)` → `view.SetFocus()`.
 
-Re-cascade is a full `Cascade.Compute` (the incremental `Cascade.Update` path defers tree-change-driven updates, see `src/Strata.Core/Cascade.cs`).
+The shipped hosts re-cascade with a full `Cascade.Compute`. `Cascade.Update(prior, [change])` now applies tree changes incrementally (see `src/Strata.Core/Cascade.cs` and spec §4.3); switching a host's change sink to it is a drop-in change.
 
 ## 5. Live terminal input — the Phase 6 deferral, now wired
 
