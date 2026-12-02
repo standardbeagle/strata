@@ -12,10 +12,12 @@ namespace Strata.Interaction;
 /// <para>
 /// The loop is: input event → dispatcher → command handler mutates a node's pseudo-state via a
 /// controller → the controller's change sink calls <see cref="OnPseudoStateChanged"/> → the
-/// session re-cascades and re-reconciles the host. Re-cascade is a full
-/// <see cref="ICascade.Compute"/>: the incremental <see cref="ICascade.Update"/> path explicitly
-/// defers tree-change-driven updates (see <c>Strata.Core/Cascade.cs</c>), so the session takes the
-/// supported full-recompute route until that lands.
+/// session re-cascades and re-reconciles the host. The construction pass is a full
+/// <see cref="ICascade.Compute"/>; every later pass is an incremental
+/// <see cref="ICascade.Update"/> with the one change the controller reported, so a focus move
+/// re-matches only the nodes the stylesheet's selectors say it can affect (with
+/// <see cref="Strata.Core.Cascade"/>, the node itself and, for sibling or descendant selectors, its
+/// neighbours). The result equals a fresh <see cref="ICascade.Compute"/> on the changed tree.
 /// </para>
 /// <para>
 /// Per the Phase 6 re-scope, the input source here is programmatic: the host (or a test harness)
@@ -65,7 +67,13 @@ public sealed class InteractiveSession : IDisposable
     /// <summary>The most recent cascade result, refreshed on every re-cascade.</summary>
     public ICascadeResult Cascade { get; private set; }
 
-    /// <summary>The number of full re-cascades performed since construction.</summary>
+    /// <summary>
+    /// The number of re-cascade passes since construction: one per pseudo-state change reported
+    /// to <see cref="OnPseudoStateChanged"/>. The construction pass is not counted. Each pass is an
+    /// <see cref="ICascade.Update"/>; whether the engine re-matched part of the tree or fell back to
+    /// a full recompute (a <c>:has()</c> rule, a caller-registered pseudo-class) does not change the
+    /// count.
+    /// </summary>
     public int RecascadeCount { get; private set; }
 
     /// <summary>
@@ -76,18 +84,21 @@ public sealed class InteractiveSession : IDisposable
 
     /// <summary>
     /// The change sink to hand to <see cref="FocusController"/> / <see cref="SelectionController"/>.
-    /// Each pseudo-state change drives one re-cascade-and-reconcile pass.
+    /// Each pseudo-state change drives one re-cascade-and-reconcile pass: an
+    /// <see cref="ICascade.Update"/> of the previous result with <paramref name="change"/>, which
+    /// must describe a mutation already applied to the session's tree (the controllers report after
+    /// mutating).
     /// </summary>
     public void OnPseudoStateChanged(TreeChange change)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(change);
-        Recascade();
+        Recascade(change);
     }
 
-    private void Recascade()
+    private void Recascade(TreeChange change)
     {
-        Cascade = _cascade.Compute(_root, _stylesheet);
+        Cascade = _cascade.Update(Cascade, [change]);
         RecascadeCount++;
         _host.Reconcile(_root, Cascade);
         Recascaded?.Invoke(Cascade);
