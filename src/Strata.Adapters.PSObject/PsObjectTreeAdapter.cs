@@ -124,10 +124,54 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
         var seen = new Dictionary<global::System.Management.Automation.PSObject, int>(ReferenceEqualityComparer.Instance);
         foreach (var child in _childAccessor(node.Source))
         {
+            // An object already on the path from the root is a cycle ($a.Child = $b; $b.Child = $a):
+            // following it would never end, so the walk stops there. A DAG (one object under two
+            // siblings) is not a cycle and keeps both occurrences.
+            if (child is null || IsOnPath(child, node))
+            {
+                continue;
+            }
+
             seen.TryGetValue(child, out var occurrence);
             seen[child] = occurrence + 1;
             yield return node.ChildWrapper(child, occurrence, () => CreateNode(child, node));
         }
+    }
+
+    private static bool IsOnPath(global::System.Management.Automation.PSObject candidate, PsObjectNode node)
+    {
+        var identity = IdentityOf(candidate);
+        if (identity is null)
+        {
+            return false;
+        }
+
+        for (ITreeNode? at = node; at is PsObjectNode wrapper; at = wrapper.Parent)
+        {
+            if (ReferenceEquals(IdentityOf(wrapper.Source), identity))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The object whose reappearance makes a cycle: the wrapped .NET object (two PSObject wrappers
+    /// of one object are the same object), but the PSObject itself for a PSCustomObject (whose
+    /// <c>BaseObject</c> is one instance shared by every PSCustomObject). Strings and value types
+    /// cannot form a cycle and have none.
+    /// </summary>
+    private static object? IdentityOf(global::System.Management.Automation.PSObject source)
+    {
+        var baseObject = source.BaseObject;
+        return baseObject switch
+        {
+            null or global::System.Management.Automation.PSCustomObject => source,
+            string or ValueType => null,
+            _ => baseObject,
+        };
     }
 
     private PsObjectNode CreateNode(global::System.Management.Automation.PSObject source, PsObjectNode? parent)
@@ -227,6 +271,21 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     public static string BareTypeName(string typeName)
     {
         ArgumentNullException.ThrowIfNull(typeName);
+
+        // A CIM instance: Microsoft.Management.Infrastructure.CimInstance#root/cimv2/Win32_Process
+        // is a Win32_Process (the class after the namespace path), not "CimInstance#root/...".
+        var hash = typeName.IndexOf('#', StringComparison.Ordinal);
+        if (hash >= 0 && hash < typeName.Length - 1)
+        {
+            var cimClass = typeName[(hash + 1)..];
+            var slash = cimClass.LastIndexOf('/');
+            cimClass = slash >= 0 ? cimClass[(slash + 1)..] : cimClass;
+            if (cimClass.Length > 0)
+            {
+                return cimClass;
+            }
+        }
+
         var end = typeName.IndexOfAny(['`', '[']);
         var name = end >= 0 ? typeName[..end] : typeName;
         var lastDot = name.LastIndexOf('.');
@@ -249,17 +308,42 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     }
 
     private static object? SafeValue(global::System.Management.Automation.PSObject source, string name)
+        => TryReadMember(source, name, out var value) ? value : null;
+
+    /// <summary>
+    /// Read a member of a wrapped object the way PowerShell's <c>$obj.Name</c> does: a dictionary
+    /// key first (a hashtable's keys are not in <c>PSObject.Properties</c>), then a property. A
+    /// getter that throws (a ScriptProperty, a disposed object) reads as no member.
+    /// </summary>
+    internal static bool TryReadMember(global::System.Management.Automation.PSObject source, string name, out object? value)
     {
         try
         {
-            return source.Properties[name]?.Value;
+            if (source.BaseObject is System.Collections.IDictionary dictionary && dictionary.Contains(name))
+            {
+                value = dictionary[name];
+                return true;
+            }
+
+            var prop = source.Properties[name];
+            if (prop is null)
+            {
+                value = null;
+                return false;
+            }
+
+            value = prop.Value;
+            return true;
         }
         catch (Exception ex) when (ex is global::System.Management.Automation.GetValueException
             or global::System.Management.Automation.ExtendedTypeSystemException
+            or global::System.Management.Automation.RuntimeException
             or InvalidOperationException
+            or NotSupportedException
             or ObjectDisposedException)
         {
-            return null;
+            value = null;
+            return false;
         }
     }
 

@@ -66,6 +66,16 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `Strata.Adapters.PSObject`: an array-valued `class` property (`object[]`) was ignored; generic
   types got a garbage `Kind` (cut inside the generic argument's assembly name); an `Id` getter
   that threw failed the whole wrap.
+- `Strata.Adapters.PSObject`: a hashtable's or ordered dictionary's keys were not attributes
+  (`@{ Cpu = 71 }` never matched `[Cpu > 50]`, and its `Name` key gave no id). Keys are now read
+  first, as `$h.Key` does in PowerShell. An attribute whose getter throws (a ScriptProperty, a
+  disposed object) reads as absent instead of aborting the cascade.
+- `Strata.Adapters.PSObject`: a CIM instance's kind was `CimInstance#root/cimv2/Win32_Process`, which
+  no selector can name; it is now the CIM class (`Win32_Process`), and the kind hierarchy is the CIM
+  class chain (`Win32_Process`, `CIM_Process`, …, `CimInstance`).
+- `Strata.Adapters.PSObject`: a child accessor that follows an object graph with a cycle
+  (`$a.Child = $b; $b.Child = $a`) made an endless tree. A child that is already on the path from
+  the root is now left out; the same object under two siblings is still listed under both.
 
 ## [0.1.0-alpha.2] — 2026-11-30
 
