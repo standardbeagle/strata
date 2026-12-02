@@ -34,6 +34,8 @@ internal sealed class TestNode : ITreeNode, IKindHierarchy
 
     public IReadOnlySet<string> PseudoStates { get; }
 
+    public IReadOnlyList<TestNode> ChildNodes => _children;
+
     public ITreeNode? Parent { get; private set; }
 
     public IEnumerable<ITreeNode> Children => _children;
@@ -49,4 +51,65 @@ internal sealed class TestNode : ITreeNode, IKindHierarchy
 
     public bool TryGetAttribute(string name, out object? value)
         => _attributes.TryGetValue(name, out value);
+
+    // Mutators for incremental-cascade tests. Each returns the TreeChange it represents.
+
+    public TreeChange Insert(int index, TestNode child)
+    {
+        child.Parent = this;
+        _children.Insert(index, child);
+        return new TreeChange.Inserted(child, index > 0 ? _children[index - 1] : null);
+    }
+
+    public TreeChange RemoveAt(int index)
+    {
+        var child = _children[index];
+        _children.RemoveAt(index);
+        child.Parent = null;
+        return new TreeChange.Removed(child);
+    }
+
+    public TreeChange SetClass(string cls, bool on)
+    {
+        var set = (HashSet<string>)Classes;
+        if (on)
+        {
+            set.Add(cls);
+        }
+        else
+        {
+            set.Remove(cls);
+        }
+
+        return new TreeChange.ClassChanged(this, cls, on);
+    }
+
+    public TreeChange SetPseudoState(string state, bool on)
+    {
+        var set = (HashSet<string>)PseudoStates;
+        if (on)
+        {
+            set.Add(state);
+        }
+        else
+        {
+            set.Remove(state);
+        }
+
+        return new TreeChange.PseudoStateChanged(this, state, on);
+    }
+
+    public TreeChange SetAttribute(string name, object? value)
+    {
+        if (value is null)
+        {
+            _attributes.Remove(name);
+        }
+        else
+        {
+            _attributes[name] = value;
+        }
+
+        return new TreeChange.AttributeChanged(this, name);
+    }
 }
