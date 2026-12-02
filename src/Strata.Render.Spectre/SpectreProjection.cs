@@ -387,41 +387,11 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     /// <summary>
     /// Expand tabs to spaces at 8-cell tab stops measured from the start of each line. Spectre
     /// measures a tab as zero cells but the terminal jumps to its next tab stop, so a raw tab
-    /// pushes the rest of the line (and any border or column after it) out of alignment.
+    /// pushes the rest of the line (and any border or column after it) out of alignment. The
+    /// layout pass measures text with the same <see cref="CellText"/> rules, so a measured box
+    /// fits the expanded text.
     /// </summary>
-    internal static string ExpandTabs(string text)
-    {
-        if (!text.Contains('\t', StringComparison.Ordinal))
-        {
-            return text;
-        }
-
-        var sb = new System.Text.StringBuilder(text.Length + 8);
-        var segmentStart = 0;  // where the text since the last tab stop (or line start) begins
-        var segmentColumn = 0; // the cell column at segmentStart
-        foreach (var c in text)
-        {
-            if (c == '\t')
-            {
-                var column = segmentColumn + new Segment(sb.ToString(segmentStart, sb.Length - segmentStart)).CellCount();
-                var pad = 8 - (column % 8);
-                sb.Append(' ', pad);
-                segmentStart = sb.Length;
-                segmentColumn = column + pad;
-            }
-            else
-            {
-                sb.Append(c);
-                if (c == '\n')
-                {
-                    segmentStart = sb.Length;
-                    segmentColumn = 0;
-                }
-            }
-        }
-
-        return sb.ToString();
-    }
+    internal static string ExpandTabs(string text) => CellText.ExpandTabs(text);
 
     private Style BuildStyle(ITreeNode node, ICascadeResult cascade)
     {

@@ -5,14 +5,18 @@ internal sealed class LayoutTestNode : ITreeNode
 {
     private readonly List<LayoutTestNode> _children = new();
 
-    public LayoutTestNode(string kind, string? id = null, IEnumerable<string>? classes = null)
+    public LayoutTestNode(string kind, string? id = null, IEnumerable<string>? classes = null, string? text = null)
     {
         Kind = kind;
         Id = id;
+        Text = text;
         Classes = (classes ?? Enumerable.Empty<string>()).ToHashSet();
     }
 
     public string Kind { get; }
+
+    /// <summary>The text a projection would draw for this node; the layout tests' text selector reads it.</summary>
+    public string? Text { get; }
 
     public string? Id { get; }
 

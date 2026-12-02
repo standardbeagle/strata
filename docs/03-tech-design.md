@@ -267,10 +267,11 @@ A layout pass walks the styled tree and builds a parallel Yoga tree. Cached on t
 ```csharp
 public sealed class YogaLayoutPass
 {
-    public LayoutResult Compute(
+    public static LayoutResult Compute(
         ITreeNode root,
         ICascadeResult cascade,
-        Size availableSize);
+        Size availableSize,
+        Func<ITreeNode, string?>? textSelector);   // also a 3-argument overload: no text measured
 }
 
 public sealed class LayoutResult
@@ -296,6 +297,8 @@ The mapping table (computed style → Yoga property):
 | `gap` / `row-gap` / `column-gap` | corresponding |
 
 Yoga's unit is the same as ours: terminal cells. We pass `availableSize` in cells, get back rects in cells. Yoga's own pixel-grid rounding is off (it rounds offsets relative to the parent, which drifts when summed down the tree); the pass rounds each absolute edge to the nearest cell instead, so adjacent and nested boxes share exact boundaries. `fr` grid tracks are resolved by a second pass against the container's content box.
+
+**Text measurement.** Given a text selector (pass the projection's own `TextSelector`), every leaf it returns text for gets a Yoga measure function: an `auto`-sized text leaf is as wide as its widest line in terminal cells and as tall as its line count. Widths come from `CellText` (Unicode East Asian Width and emoji tables via the `Wcwidth` package: wide characters and emoji 2 cells, combining marks 0, tabs to 8-cell stops). When Yoga constrains the width (a stretched column child, a shrunk flex item, `max-width`) and the inherited `wrap` property is `wrap` (its initial value), the text wraps greedily at whitespace to the whole cells available, folding a word longer than the line, and the height counts the wrapped lines; `wrap: nowrap` keeps one line per `\n` and overflows. A declared `width`/`height` wins over the measurement. Containers are never measured; their size comes from their children. Without a selector no node is measured, as before.
 
 **Grid status (Phase 4 implementation note).** The Yoga.Net 3.2.3 port exposes the CSS-Grid API surface (`Display.Grid`, grid templates, grid lines) but its layout algorithm does **not** implement grid — grid children collapse to the container origin with zero height. Per the Phase 4 risk fallback in `04-plan.md` ("fall back to flex-only for v1.0 and document grid as v1.1"), `display: grid` is emulated in `YogaLayoutPass` as a wrapping flex row: each direct child gets an explicit width from the `grid-template-columns` track at its column index and a height from the `grid-template-rows` track at its row index (`flex-shrink: 0`), and Yoga's flex-wrap flows the cells row-major. This produces a real multi-column terminal grid (verified by the dashboard demo and `YogaLayoutPassTests`). Native grid placement — column/row spanning, named lines, `minmax`/`fr` track resolution — is deferred to v1.1 when the port's grid algorithm matures. Track lists are still parsed (`TrackListValue`) and drive cell sizing today.
 
