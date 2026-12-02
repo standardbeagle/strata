@@ -81,6 +81,9 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `Strata.Dsl`: a mistake in the author's CSS file was dropped without a word (the DSL used
   `Parse(css)`, which discards diagnostics); see the diagnostics under **Added**. The console and live
   hosts now also accept the `command:` property, as the interactive host does.
+- Packaging: published PDBs carried the CI runner's paths (`/home/runner/work/strata/strata/src/…`)
+  instead of `/_/src/…`: `ContinuousIntegrationBuild` was passed only to the no-build pack step.
+  It is now set for any GitHub Actions or Azure Pipelines build.
 - `Strata.Dsl`: `Update-StrataStore -Value (Get-Date)` threw "Invalid cast from 'DateTime' to
   'Double'"; arrays, hashtables and PSCustomObjects were stored as the text `System.Object[]` /
   `@{a=1}`. Dates are stored as ISO 8601 text and collections as JSON arrays and objects; a
