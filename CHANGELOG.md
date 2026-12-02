@@ -58,6 +58,8 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - **`text-align` inherits**, as in CSS: `Table { text-align: right }` right-aligns its grid columns.
 - **`row-gap` and `column-gap` start as `auto`** ("not set") so that an explicit `row-gap: 0`
   overrides a `gap`; before, only a non-zero longhand took effect.
+- `Strata.Dsl`: `StrataStore.Set` to the value already there raises no `Changed`, so a live
+  dashboard redraws only when its state changed, not on every write of an unchanged reading.
 - `Strata.Adapters.PSObject`: a PSObject listed twice under one parent (or under two parents) is two
   nodes with the right `Parent`, so `:last-child`, `+` and `~` are correct; root wrappers are still
   cached per object.
@@ -101,6 +103,17 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `TerminalSignalGuard` (`Strata.Render.TerminalGui`): turns SIGINT/SIGTERM/SIGHUP/SIGQUIT into an
   orderly exit from the Terminal.Gui loop; used by `StrataInteractiveHost` and the sample.
 - `StrataInteractiveHost.BindFieldValues`: a `TextField -Bind` field shows its store value.
+- `Strata.Dsl`: `StrataStore.Batch()` groups mutations into one `Changed` (one frame per sample,
+  never a frame with half a sample applied); `ping-monitor.ps1` uses it.
+- `Strata.Dsl`: stylesheet diagnostics. `StrataConsole.CheckStylesheet(path)` returns each problem
+  with its line and column; `Show-Styled`, `Start-StrataApp` and `Show-StrataApp` write each as a
+  warning (`path:line:column: message`); `StrataLiveHost.Diagnostics` holds them and every live frame
+  lists them under the UI (a warning printed once would be cleared by the next frame).
+- CSS escapes in identifiers (CSS Syntax 3): `[first\ name="Ada"]`, `[a\.b]`, `.md\:wide`,
+  `[\32 fa]`. They are how a selector names a JSON key or property with a space or a dot; before,
+  any backslash in an identifier was a parse error or silently became a typed predicate.
+- An id may start with a digit, as in a CSS hash token: `#1234` selects a process by its id
+  (`#\31 234` works too).
 
 ### Fixed
 
@@ -133,6 +146,8 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - Property names are ASCII case-insensitive (`COLOR: red`).
 - A comment inside a value, and `;`/`}` inside a quoted value, no longer break the declaration.
 - Escapes in quoted attribute values (`[Name="a\"b"]`, `\41 `) per CSS Syntax 3.
+- `[ok=true]` never matched a boolean attribute (a JSON `true`, a PowerShell `$true`): the value was
+  compared as `True`. Booleans now read as `true`/`false`, and `[ok=True]` still matches.
 - `#hex` colours rendered white/grey on 16-colour terminals (see `SpectreProjection.ColorSystem`).
 - Sibling selectors were quadratic or worse: `:last-child`, `:first-child`, `:only-child`,
   `:nth-child`, `+` and `~` over 20k siblings took ~295 s; they are now linear during a cascade.
@@ -140,6 +155,16 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   projection of plain containers are iterative.
 - `Strata.Dsl`: `StrataLiveHost` called `Console.Clear()` on a redirected non-ANSI console, which
   throws "The handle is invalid" on Windows; it now clears only an ANSI or real terminal.
+- `Strata.Dsl`: a mistake in the author's CSS file was dropped without a word (the DSL used
+  `Parse(css)`, which discards diagnostics); see the diagnostics under **Added**. The console and live
+  hosts now also accept the `command:` property, as the interactive host does.
+- Packaging: published PDBs carried the CI runner's paths (`/home/runner/work/strata/strata/src/…`)
+  instead of `/_/src/…`: `ContinuousIntegrationBuild` was passed only to the no-build pack step.
+  It is now set for any GitHub Actions or Azure Pipelines build.
+- `Strata.Dsl`: `Update-StrataStore -Value (Get-Date)` threw "Invalid cast from 'DateTime' to
+  'Double'"; arrays, hashtables and PSCustomObjects were stored as the text `System.Object[]` /
+  `@{a=1}`. Dates are stored as ISO 8601 text and collections as JSON arrays and objects; a
+  `JsonNode` from another document is copied instead of throwing "node already has a parent".
 - `Strata.Adapters.PSObject`: an array-valued `class` property (`object[]`) was ignored; generic
   types got a garbage `Kind` (cut inside the generic argument's assembly name); an `Id` getter
   that threw failed the whole wrap.
@@ -172,6 +197,20 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - Spectre: a `display: grid` container took only its column count from `grid-template-columns`;
   Spectre sized each column to its content and ignored `column-gap`. Fixed (cell) tracks now set the
   column width and `column-gap` the space between columns.
+- `Strata.Adapters.PSObject`: a hashtable's or ordered dictionary's keys were not attributes
+  (`@{ Cpu = 71 }` never matched `[Cpu > 50]`, and its `Name` key gave no id). Keys are now read
+  first, as `$h.Key` does in PowerShell. An attribute whose getter throws (a ScriptProperty, a
+  disposed object) reads as absent instead of aborting the cascade.
+- `Strata.Adapters.PSObject`: a CIM instance's kind was `CimInstance#root/cimv2/Win32_Process`, which
+  no selector can name; it is now the CIM class (`Win32_Process`), and the kind hierarchy is the CIM
+  class chain (`Win32_Process`, `CIM_Process`, …, `CimInstance`).
+- `Strata.Adapters.PSObject`: a child accessor that follows an object graph with a cycle
+  (`$a.Child = $b; $b.Child = $a`) made an endless tree. A child that is already on the path from
+  the root is now left out; the same object under two siblings is still listed under both.
+- `Strata.Adapters.JsonNode`: wrapping a member on its own (`adapter.Wrap(doc["a"])`) before walking
+  the document cached a parentless wrapper that the walk then handed out, so `object > object` and
+  sibling selectors failed depending on wrap order; a node moved to another parent kept its old
+  `Parent`. Roots and children are now cached apart, and a moved node gets a new wrapper.
 
 ## [0.1.0-alpha.2] — 2026-11-30
 

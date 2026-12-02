@@ -14,7 +14,14 @@ public sealed class StrataStore
     /// <summary>The current state document. Bindings read from this via JSONPath.</summary>
     public JsonObject State { get; }
 
-    /// <summary>Raised after any successful <see cref="Set"/> or <see cref="Append"/>.</summary>
+    private int _batchDepth;
+    private bool _pending;
+
+    /// <summary>
+    /// Raised after a <see cref="Set"/> or <see cref="Append"/> that changed the state — not after a
+    /// <see cref="Set"/> to the value already there — and inside a <see cref="Batch"/> once, when it
+    /// ends.
+    /// </summary>
     public event EventHandler? Changed;
 
     /// <summary>Create a store over an existing state object.</summary>
@@ -39,8 +46,55 @@ public sealed class StrataStore
     public void Set(string path, object? value)
     {
         var (parent, key) = Navigate(path, create: true);
-        parent[key] = ToNode(value);
+        var node = ToNode(value);
+        if (parent.TryGetPropertyValue(key, out var existing) && JsonNode.DeepEquals(existing, node))
+        {
+            // Same value: nothing to redraw. A sampling loop that writes an unchanged reading every
+            // tick must not repaint the dashboard every tick.
+            return;
+        }
+
+        parent[key] = node;
         OnChanged();
+    }
+
+    /// <summary>
+    /// Group several mutations into one <see cref="Changed"/>: raised once when the outermost batch
+    /// is disposed, and only if something changed. A live host then draws one frame per sample
+    /// instead of one per field (and never a frame with half the sample applied).
+    /// </summary>
+    /// <example><code>
+    /// using (store.Batch())
+    /// {
+    ///     store.Append("$.history", ms, cap: 40);
+    ///     store.Set("$.latency", ms);
+    /// }
+    /// </code></example>
+    public IDisposable Batch()
+    {
+        _batchDepth++;
+        return new BatchScope(this);
+    }
+
+    private void EndBatch()
+    {
+        if (--_batchDepth == 0 && _pending)
+        {
+            _pending = false;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private sealed class BatchScope(StrataStore store) : IDisposable
+    {
+        private StrataStore? _store = store;
+
+        public void Dispose()
+        {
+            // Idempotent: a second Dispose must not end an enclosing batch.
+            _store?.EndBatch();
+            _store = null;
+        }
     }
 
     /// <summary>
@@ -70,7 +124,16 @@ public sealed class StrataStore
         OnChanged();
     }
 
-    private void OnChanged() => Changed?.Invoke(this, EventArgs.Empty);
+    private void OnChanged()
+    {
+        if (_batchDepth > 0)
+        {
+            _pending = true;
+            return;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>
     /// Walk a dotted path to the parent object of the final key. <c>$.a.b</c> returns the object
@@ -110,11 +173,16 @@ public sealed class StrataStore
         return (current, segments[^1]);
     }
 
+    /// <summary>
+    /// A .NET value as JSON: numbers, strings and booleans as themselves; a date as its ISO 8601
+    /// text; a dictionary as an object and any other sequence as an array (recursively); anything
+    /// else as its text. A <see cref="JsonNode"/> already in a document is copied, not moved.
+    /// </summary>
     private static JsonNode? ToNode(object? value)
         => value switch
         {
             null => null,
-            JsonNode node => node,
+            JsonNode node => node.Parent is null ? node : node.DeepClone(),
             string s => JsonValue.Create(s),
             bool b => JsonValue.Create(b),
             int i => JsonValue.Create(i),
@@ -122,7 +190,48 @@ public sealed class StrataStore
             double d => JsonValue.Create(d),
             float f => JsonValue.Create((double)f),
             decimal m => JsonValue.Create((double)m),
-            IConvertible conv => JsonValue.Create(conv.ToDouble(CultureInfo.InvariantCulture)),
+            char c => JsonValue.Create(c.ToString()),
+            Enum e => JsonValue.Create(e.ToString()),
+            DateTime dt => JsonValue.Create(dt.ToString("o", CultureInfo.InvariantCulture)),
+            DateTimeOffset dto => JsonValue.Create(dto.ToString("o", CultureInfo.InvariantCulture)),
+            TimeSpan ts => JsonValue.Create(ts.ToString("c", CultureInfo.InvariantCulture)),
+            System.Collections.IDictionary dictionary => ToObject(dictionary),
+            System.Collections.IEnumerable sequence => ToArray(sequence),
+            IConvertible conv => ToNumberOrText(conv),
             _ => JsonValue.Create(value.ToString()),
         };
+
+    private static JsonObject ToObject(System.Collections.IDictionary dictionary)
+    {
+        var obj = new JsonObject();
+        foreach (System.Collections.DictionaryEntry entry in dictionary)
+        {
+            obj[Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty] = ToNode(entry.Value);
+        }
+
+        return obj;
+    }
+
+    private static JsonArray ToArray(System.Collections.IEnumerable sequence)
+    {
+        var array = new JsonArray();
+        foreach (var item in sequence)
+        {
+            array.Add(ToNode(item));
+        }
+
+        return array;
+    }
+
+    private static JsonValue ToNumberOrText(IConvertible value)
+    {
+        // Byte, short, uint, ulong, ... are numbers; a type whose ToDouble throws is text.
+        if (value.GetTypeCode() is TypeCode.Object or TypeCode.DBNull or TypeCode.Empty or TypeCode.DateTime
+            or TypeCode.Char or TypeCode.String or TypeCode.Boolean)
+        {
+            return JsonValue.Create(value.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return JsonValue.Create(value.ToDouble(CultureInfo.InvariantCulture));
+    }
 }

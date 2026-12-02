@@ -94,18 +94,16 @@ public sealed class PsObjectNode : ITreeNode, IKindHierarchy
     public object? Underlying => Source.BaseObject;
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A dictionary's keys are attributes (<c>@{ Cpu = 71 }</c> matches <c>[Cpu &gt; 50]</c>), and a key
+    /// shadows a property of the same name, as <c>$h.Count</c> does in PowerShell. A property whose
+    /// getter throws (a ScriptProperty, a disposed object) is reported as absent instead of failing
+    /// the match.
+    /// </remarks>
     public bool TryGetAttribute(string name, out object? value)
     {
         ArgumentNullException.ThrowIfNull(name);
-        var prop = Source.Properties[name];
-        if (prop is null)
-        {
-            value = null;
-            return false;
-        }
-
-        value = prop.Value;
-        return true;
+        return PsObjectTreeAdapter.TryReadMember(Source, name, out value);
     }
 }
 

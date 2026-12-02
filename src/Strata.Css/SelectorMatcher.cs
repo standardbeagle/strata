@@ -471,9 +471,14 @@ internal static class SelectorMatcher
             };
         }
 
-        var s = value is IFormattable f
-            ? f.ToString(null, System.Globalization.CultureInfo.InvariantCulture)
-            : value?.ToString();
+        // A boolean reads as JSON/CSS spells it (`true`), and compares equal to PowerShell's
+        // `True` too: bool.ToString() alone made [ok=true] never match a JSON true.
+        var s = value switch
+        {
+            bool b => b ? "true" : "false",
+            IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+            _ => value?.ToString(),
+        };
         if (s is null)
         {
             return false;
@@ -482,7 +487,7 @@ internal static class SelectorMatcher
         var expected = attr.Value ?? string.Empty;
         return attr.Op switch
         {
-            AttrOp.Equals => string.Equals(s, expected, StringComparison.Ordinal)
+            AttrOp.Equals => string.Equals(s, expected, value is bool ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
                 || (attr.Number is { } n && TryGetNumber(value, out var v) && v == n),
             // Selectors 4 §6.2: an empty operand makes a substring selector match nothing.
             AttrOp.StartsWith => expected.Length > 0 && s.StartsWith(expected, StringComparison.Ordinal),

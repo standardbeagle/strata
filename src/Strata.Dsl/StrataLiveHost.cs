@@ -1,7 +1,6 @@
 using Spectre.Console;
 using Strata.Core;
 using Strata.Css;
-using Strata.Properties.Styling;
 using Strata.Render.Spectre;
 
 namespace Strata.Dsl;
@@ -20,6 +19,7 @@ public sealed class StrataLiveHost : IDisposable
     private readonly IStylesheet _stylesheet;
     private readonly Cascade _cascade;
     private readonly SpectreProjection _projection;
+    private readonly string[] _diagnosticLines;
     private bool _disposed;
 
     private StrataLiveHost(StrataElement root, string cssPath, StrataStore store, IAnsiConsole console)
@@ -28,9 +28,10 @@ public sealed class StrataLiveHost : IDisposable
         _store = store;
         _console = console;
 
-        var registry = StylingProperties.CreateRegistry();
-        var css = File.ReadAllText(cssPath);
-        _stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css);
+        var registry = DslStylesheet.CreateRegistry();
+        _stylesheet = DslStylesheet.Load(cssPath, registry, out var diagnostics);
+        Diagnostics = diagnostics;
+        _diagnosticLines = diagnostics.Select(d => DslStylesheet.Format(Path.GetFileName(cssPath), d)).ToArray();
         _cascade = new Cascade(registry);
         _projection = new SpectreProjection { TextSelector = StrataText.ForNode };
     }
@@ -55,6 +56,13 @@ public sealed class StrataLiveHost : IDisposable
         return host;
     }
 
+    /// <summary>
+    /// The stylesheet's problems, each with its line and column. The bad parts are dropped (CSS
+    /// error recovery) and every frame lists these below the UI until the file is fixed: a live
+    /// dashboard clears the screen, so a warning printed once would never be seen.
+    /// </summary>
+    public IReadOnlyList<CssDiagnostic> Diagnostics { get; }
+
     private void OnStoreChanged(object? sender, EventArgs e) => Render();
 
     /// <summary>Rebind state, re-cascade, and repaint the console.</summary>
@@ -64,6 +72,10 @@ public sealed class StrataLiveHost : IDisposable
         var result = _cascade.Compute(_root, _stylesheet);
         ClearScreen(_console);
         _console.Write(_projection.Project(_root, result));
+        foreach (var line in _diagnosticLines)
+        {
+            _console.Write(new Text(line + Environment.NewLine, new Style(Color.Yellow)));
+        }
     }
 
     /// <summary>
