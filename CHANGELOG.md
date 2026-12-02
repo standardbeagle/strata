@@ -39,6 +39,10 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   `TextField`, `List` and dialog views are focusable by default, so Tab moves between controls and
   a form starts on its first control, not its heading. A host whose plain rows should take
   Terminal.Gui focus sets the new `Focusable` predicate (the Show-Processes sample does).
+- `TerminalGuiInputSource`: named keys carry their modifiers (`key.ctrl+ArrowDown`,
+  `key.shift+tab`, `key.ctrl+space`, `key.alt+enter`); before, any modifier on a named key made it
+  unmappable. Shift is named for named keys only (letters stay caps-folded). New names:
+  `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `f1`–`f12`.
 
 ### Added
 
@@ -91,6 +95,8 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - Terminal.Gui: a node moved to another parent kept its view under the old one; a leaf that gained
   children stayed a `Label` (stale text, children drawn inside it); removing a subtree could
   dispose a view twice.
+- `TerminalGuiInputSource`: a key outside the Basic Multilingual Plane (emoji) was truncated to a
+  private-use character.
 
 ## [0.1.0-alpha.2] — 2026-11-30
 

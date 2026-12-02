@@ -86,8 +86,12 @@ The keystroke flows: `Terminal.Gui Key → TerminalGuiInputSource → Interactio
 | Enter / Esc / Tab | `key.enter` / `key.esc` / `key.tab` |
 | Ctrl+`c` | `key.ctrl+c` |
 | Alt+`x` | `key.alt+x` |
+| Ctrl+Down, Shift+Tab | `key.ctrl+ArrowDown`, `key.shift+tab` |
+| Backspace / Delete / Insert | `key.backspace` / `key.delete` / `key.insert` |
+| Home / End / PageUp / PageDown | `key.home` / `key.end` / `key.pageup` / `key.pagedown` |
+| F1 … F12 | `key.f1` … `key.f12` |
 
-Letters always lower-case (so a binding fires regardless of caps state; Shift is still carried on the `ConsoleKeyInfo` payload). Modifier order is fixed (`ctrl+`, then `alt+`) so a chord yields one stable name.
+Letters always lower-case (so a binding fires regardless of caps state; Shift is still carried on the `ConsoleKeyInfo` payload); other printable characters carry Shift in the character itself (`key.!`). Named keys carry it as `shift+`. Modifier order is fixed (`ctrl+`, `alt+`, `shift+`) so a chord yields one stable name.
 
 ## 6. The shared engine — one stylesheet, two renderers
 
