@@ -22,7 +22,7 @@
     <!-- Selector languages (Phase 1/9) -->
     <PackageVersion Include="ExCSS" Version="4.2.5" />
     <PackageVersion Include="System.Linq.Dynamic.Core" Version="1.7.2" />
-    <PackageVersion Include="JsonPath.Net" Version="1.1.6" />
+    <PackageVersion Include="JsonPath.Net" Version="2.2.0" />
 
     <!-- Behaviors (Phase 5) -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />

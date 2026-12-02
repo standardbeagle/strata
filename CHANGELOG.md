@@ -118,6 +118,13 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   Show-Processes sample). They used to mark every mappable key handled, which swallowed Tab,
   Enter and the arrows: in `db-query.ps1` focus could not reach the query field or the Run button.
   New: `InteractionHost.DispatchCount`, `StrataInteractiveHost.RouteKey`.
+- **`Strata.JsonPath` and `Strata.Dsl` use JsonPath.Net 2.2.0** (was 1.1.6), which brings
+  Json.More.Net 2.2.0; both stay plain MIT. No Strata API changes; the RFC 9535 Compliance Test
+  Suite result is unchanged (726 of 738 through Strata, 732 for JsonPath.Net alone). Fixes from the
+  library: a nodelist function used as an existence test works, nodelist functions nest,
+  and a path printed as text, as in the `location` capture, escapes the characters RFC 9535
+  requires. JsonPath.Net 3.x is deliberately not used: its NuGet binaries carry the json-everything
+  maintenance-fee EULA.
 
 ### Added
 
