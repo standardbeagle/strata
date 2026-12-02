@@ -22,7 +22,10 @@ namespace Strata.Render.Spectre;
 /// <c>grid-template-columns</c>, and a container holding absolutely-positioned children
 /// emits a <see cref="Canvas"/>-free composition that places each child at its computed
 /// rect origin via a <see cref="Layout"/>-style absolute layer (built with
-/// <see cref="Grid"/> padding). The no-layout overload renders in document order.</para>
+/// <see cref="Grid"/> padding). The no-layout overload renders in document order.
+/// <see cref="Project(ITreeNode, ICascadeResult, Strata.Layout.Yoga.Size)"/> computes the layout itself
+/// (<see cref="ComputeLayout"/>), measuring each leaf by the text this projection draws
+/// (<see cref="DrawnText"/>).</para>
 ///
 /// <para>The projection is pure: given the same inputs it produces an equivalent renderable,
 /// with no side effects.</para>
@@ -74,6 +77,46 @@ public sealed class SpectreProjection : IProjection<IRenderable>
         ArgumentNullException.ThrowIfNull(cascade);
         ArgumentNullException.ThrowIfNull(layout);
         return Render(root, cascade, layout.Trivial ? null : layout);
+    }
+
+    /// <summary>
+    /// Compute the layout this projection should draw with: <see cref="YogaLayoutPass"/> over
+    /// <paramref name="available"/> cells, measuring each <c>auto</c>-sized leaf by
+    /// <see cref="DrawnText"/>, so a box is as large as the text drawn in it. Prefer this to calling
+    /// <see cref="YogaLayoutPass"/> yourself, which measures no text unless handed a selector.
+    /// </summary>
+    public LayoutResult ComputeLayout(ITreeNode root, ICascadeResult cascade, Strata.Layout.Yoga.Size available)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(cascade);
+        return YogaLayoutPass.Compute(root, cascade, available, DrawnText);
+    }
+
+    /// <summary>
+    /// Lay the tree out in <paramref name="available"/> cells with <see cref="ComputeLayout"/> and
+    /// project it honoring that layout, as <see cref="Project(ITreeNode, ICascadeResult, LayoutResult)"/>
+    /// does.
+    /// </summary>
+    public IRenderable Project(ITreeNode root, ICascadeResult cascade, Strata.Layout.Yoga.Size available)
+        => Project(root, cascade, ComputeLayout(root, cascade, available));
+
+    /// <summary>
+    /// The text this projection draws for a leaf node, the way the layout pass should measure it:
+    /// <see cref="TextSelector"/>'s text with tabs expanded, control characters replaced when
+    /// <see cref="EscapeControlCharacters"/> is set, and a <c>Button</c>'s <c>[ … ]</c> chrome.
+    /// A dialog's border and title are not included.
+    /// </summary>
+    public string DrawnText(ITreeNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var text = LeafText(node);
+        return IsButton(node) ? $"[ {text} ]" : text;
+    }
+
+    private string LeafText(ITreeNode node)
+    {
+        var text = ExpandTabs(TextSelector(node));
+        return EscapeControlCharacters ? EscapeControls(text) : text;
     }
 
     private IRenderable Render(ITreeNode node, ICascadeResult cascade, LayoutResult? layout)
@@ -263,12 +306,7 @@ public sealed class SpectreProjection : IProjection<IRenderable>
 
     private Text RenderLeaf(ITreeNode node, ICascadeResult cascade)
     {
-        var text = ExpandTabs(TextSelector(node));
-        if (EscapeControlCharacters)
-        {
-            text = EscapeControls(text);
-        }
-
+        var text = LeafText(node);
         var style = BuildStyle(node, cascade);
 
         // A Button leaf wears bracket chrome — the conventional terminal button affordance —

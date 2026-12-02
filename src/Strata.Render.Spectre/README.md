@@ -24,6 +24,17 @@ IRenderable view = new SpectreProjection().Project(root, result);
 AnsiConsole.Write(view);
 ```
 
+To honor layout (`display: grid`, `position: absolute`), register `LayoutProperties` and give the
+projection the cell area; it runs the Yoga layout pass and sizes every `auto` leaf by the text it
+draws (`DrawnText`: tabs expanded, control characters replaced, a `Button`'s `[ … ]`):
+
+```csharp
+LayoutProperties.RegisterAll(registry);
+var projection = new SpectreProjection();
+AnsiConsole.Write(projection.Project(root, result, new Strata.Layout.Yoga.Size(80, 24)));
+// or keep the rects: var layout = projection.ComputeLayout(root, result, size);
+```
+
 On a 16- or 8-color terminal, pass the console's color system so Strata picks the palette entry
 and keeps hue (Spectre's own downgrade turns pastels grey: `#88ccff` → silver):
 
