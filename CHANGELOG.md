@@ -31,6 +31,10 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `Strata.Adapters.PSObject`: a PSObject listed twice under one parent (or under two parents) is two
   nodes with the right `Parent`, so `:last-child`, `+` and `~` are correct; root wrappers are still
   cached per object.
+- `SpectreProjection.ColorSystem` (16/8 colours): a colour keeps its hue sector. The 16 ANSI names
+  map to their own palette entry; other colours go to the palette hue nearest their own, then to
+  its dark or bright entry. Nearest-RGB sent 111 of a 672-colour test grid a whole sector away
+  (`#ffc0c0` pink to yellow, `#c0c0ff` lavender to magenta); none are now more than 30° off.
 
 ### Added
 
