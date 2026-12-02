@@ -42,7 +42,7 @@ public sealed class CssSelector : ISelector
                     NotPseudo np => np.Inner,
                     IsPseudo ip => ip.Inner,
                     WherePseudo wp => wp.Inner,
-                    HasPseudo hp => new[] { hp.Inner },
+                    HasPseudo hp => hp.Inner,
                     _ => Array.Empty<ComplexSelector>(),
                 };
                 if (inner.Any(UsesTyped))
@@ -187,7 +187,7 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
                         Array.ForEach(wp.Inner, CheckPseudoClasses);
                         break;
                     case HasPseudo hp:
-                        CheckPseudoClasses(hp.Inner);
+                        Array.ForEach(hp.Inner, CheckPseudoClasses);
                         break;
                 }
             }

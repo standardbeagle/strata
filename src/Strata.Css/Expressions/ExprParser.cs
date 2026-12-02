@@ -24,10 +24,18 @@ namespace Strata.Css.Expressions;
 /// </remarks>
 internal static class ExprParser
 {
+    /// <summary>
+    /// The deepest expression tree accepted. Parsing and evaluation both recurse once per
+    /// level (a parenthesis, a <c>not</c>, an <c>and</c>/<c>or</c> operand, a member access),
+    /// and a stack overflow cannot be caught, so a deeper expression is a syntax error.
+    /// </summary>
+    internal const int MaxDepth = 256;
+
     public static ExprNode Parse(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
         var tokens = Tokenize(source);
+        CheckNesting(tokens);
         var i = 0;
         var node = ParseOr(tokens, ref i);
         if (i < tokens.Count)
@@ -36,7 +44,79 @@ internal static class ExprParser
                 $"Unexpected token '{tokens[i]}' in predicate expression at position {tokens[i].Position}.");
         }
 
+        if (Depth(node) > MaxDepth)
+        {
+            throw new FormatException($"Predicate expression nests more than {MaxDepth} levels deep.");
+        }
+
         return node;
+    }
+
+    /// <summary>Reject nesting the recursive-descent parser itself could not survive.</summary>
+    private static void CheckNesting(List<Token> tokens)
+    {
+        var parens = 0;
+        var nots = 0;
+        foreach (var t in tokens)
+        {
+            parens += t.Kind switch
+            {
+                TokenKind.LParen => 1,
+                TokenKind.RParen => -1,
+                _ => 0,
+            };
+            nots = t.Kind == TokenKind.Keyword && t.Text == "not" ? nots + 1 : 0;
+            if (parens > MaxDepth || nots > MaxDepth)
+            {
+                throw new FormatException(
+                    $"Predicate expression nests more than {MaxDepth} levels deep at position {t.Position}.");
+            }
+        }
+    }
+
+    /// <summary>The height of an expression tree, measured without recursion.</summary>
+    private static int Depth(ExprNode root)
+    {
+        var max = 0;
+        var pending = new Stack<(ExprNode Node, int Depth)>();
+        pending.Push((root, 1));
+        while (pending.Count > 0)
+        {
+            var (node, depth) = pending.Pop();
+            max = Math.Max(max, depth);
+            switch (node)
+            {
+                case MemberAccessNode m:
+                    pending.Push((m.Target, depth + 1));
+                    break;
+                case MethodCallNode c:
+                    pending.Push((c.Target, depth + 1));
+                    foreach (var a in c.Arguments)
+                    {
+                        pending.Push((a, depth + 1));
+                    }
+
+                    break;
+                case BinaryNode b:
+                    pending.Push((b.Left, depth + 1));
+                    pending.Push((b.Right, depth + 1));
+                    break;
+                case LogicalNode l:
+                    pending.Push((l.Left, depth + 1));
+                    pending.Push((l.Right, depth + 1));
+                    break;
+                case NotNode n:
+                    pending.Push((n.Operand, depth + 1));
+                    break;
+            }
+
+            if (max > MaxDepth)
+            {
+                break;
+            }
+        }
+
+        return max;
     }
 
     private static ExprNode ParseOr(List<Token> t, ref int i)

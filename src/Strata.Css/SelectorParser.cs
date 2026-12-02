@@ -13,13 +13,21 @@ namespace Strata.Css;
 /// </remarks>
 internal static class SelectorParser
 {
+    /// <summary>
+    /// How deeply functional pseudo-classes (<c>:not</c>, <c>:is</c>, <c>:where</c>,
+    /// <c>:has</c>) may nest. The parser and the matcher recurse once per level, so without a
+    /// bound a hostile selector such as <c>:is(:is(:is(…</c> overflows the stack, which no
+    /// caller can catch. Real selectors nest two or three levels.
+    /// </summary>
+    internal const int MaxNesting = 32;
+
     /// <summary>Parse one complex selector. Errors are <see cref="SelectorSyntaxException"/>s carrying the offset.</summary>
     public static ComplexSelector Parse(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
         var src = source.AsSpan();
         var i = 0;
-        var result = ParseComplex(src, ref i);
+        var result = ParseComplex(src, ref i, 0);
         SkipWhitespace(src, ref i);
         if (i < src.Length)
         {
@@ -33,13 +41,13 @@ internal static class SelectorParser
     /// Parse a comma-separated selector list in place, stopping before an unbalanced ')' (the end
     /// of a functional pseudo-class) or the end of input.
     /// </summary>
-    private static ComplexSelector[] ParseListInPlace(ReadOnlySpan<char> src, ref int i)
+    private static ComplexSelector[] ParseListInPlace(ReadOnlySpan<char> src, ref int i, int depth)
     {
         var list = new List<ComplexSelector>();
         while (true)
         {
             SkipWhitespace(src, ref i);
-            list.Add(ParseComplex(src, ref i));
+            list.Add(ParseComplex(src, ref i, depth));
             SkipWhitespace(src, ref i);
             if (i < src.Length && src[i] == ',')
             {
@@ -53,7 +61,7 @@ internal static class SelectorParser
 
     internal static SelectorSyntaxException Error(string reason, int position) => new(reason, position);
 
-    private static ComplexSelector ParseComplex(ReadOnlySpan<char> src, ref int i)
+    private static ComplexSelector ParseComplex(ReadOnlySpan<char> src, ref int i, int depth)
     {
         var parts = new List<CompoundSelector>();
         var combinators = new List<Combinator>();
@@ -64,7 +72,7 @@ internal static class SelectorParser
             throw Error("Empty selector", i);
         }
 
-        parts.Add(ParseCompound(src, ref i));
+        parts.Add(ParseCompound(src, ref i, depth));
 
         while (i < src.Length && !IsStopChar(src[i]))
         {
@@ -104,7 +112,7 @@ internal static class SelectorParser
             }
 
             combinators.Add(combinator);
-            parts.Add(ParseCompound(src, ref i));
+            parts.Add(ParseCompound(src, ref i, depth));
         }
 
         parts.Reverse();
@@ -118,7 +126,7 @@ internal static class SelectorParser
         };
     }
 
-    private static CompoundSelector ParseCompound(ReadOnlySpan<char> src, ref int i)
+    private static CompoundSelector ParseCompound(ReadOnlySpan<char> src, ref int i, int depth)
     {
         string? kind = null;
         var isUniversal = false;
@@ -190,7 +198,7 @@ internal static class SelectorParser
                     throw Error("Pseudo-elements (::name) are not supported", colon);
                 }
 
-                pseudos.Add(ParsePseudo(src, ref i, colon));
+                pseudos.Add(ParsePseudo(src, ref i, colon, depth));
                 any = true;
             }
             else
@@ -495,7 +503,7 @@ internal static class SelectorParser
         return true;
     }
 
-    private static PseudoEntry ParsePseudo(ReadOnlySpan<char> src, ref int i, int colon)
+    private static PseudoEntry ParsePseudo(ReadOnlySpan<char> src, ref int i, int colon, int depth)
     {
         var name = ReadIdent(src, ref i);
 
@@ -506,28 +514,25 @@ internal static class SelectorParser
 
         var open = i;
         i++; // consume '('
+        if (name is "not" or "is" or "where" or "has" && depth + 1 > MaxNesting)
+        {
+            throw Error($"Functional pseudo-classes nest more than {MaxNesting} deep", colon);
+        }
+
         PseudoEntry entry;
         switch (name)
         {
             case "not":
-                entry = new NotPseudo(ParseListInPlace(src, ref i));
+                entry = new NotPseudo(ParseListInPlace(src, ref i, depth + 1));
                 break;
             case "is":
-                entry = new IsPseudo(ParseListInPlace(src, ref i));
+                entry = new IsPseudo(ParseListInPlace(src, ref i, depth + 1));
                 break;
             case "where":
-                entry = new WherePseudo(ParseListInPlace(src, ref i));
+                entry = new WherePseudo(ParseListInPlace(src, ref i, depth + 1));
                 break;
             case "has":
-                SkipWhitespace(src, ref i);
-                var relative = ParseComplex(src, ref i);
-                SkipWhitespace(src, ref i);
-                if (i < src.Length && src[i] == ',')
-                {
-                    throw Error(":has() expects a single relative selector, not a list", i);
-                }
-
-                entry = new HasPseudo(relative);
+                entry = new HasPseudo(ParseRelativeList(src, ref i, depth + 1));
                 break;
             case "nth-child":
                 var argStart = i;
@@ -557,6 +562,48 @@ internal static class SelectorParser
 
         i++; // consume ')'
         return entry;
+    }
+
+    /// <summary>
+    /// A <c>&lt;relative-selector-list&gt;</c> (the argument of <c>:has()</c>): each item may
+    /// start with a combinator (<c>&gt;</c>, <c>+</c>, <c>~</c>; descendant when none is
+    /// written) and is anchored at the element <c>:has()</c> is tested against.
+    /// </summary>
+    private static ComplexSelector[] ParseRelativeList(ReadOnlySpan<char> src, ref int i, int depth)
+    {
+        var list = new List<ComplexSelector>();
+        while (true)
+        {
+            SkipWhitespace(src, ref i);
+            var leading = Combinator.Descendant;
+            if (i < src.Length && src[i] is '>' or '+' or '~')
+            {
+                leading = src[i] switch
+                {
+                    '>' => Combinator.Child,
+                    '+' => Combinator.AdjacentSibling,
+                    _ => Combinator.GeneralSibling,
+                };
+                i++;
+                SkipWhitespace(src, ref i);
+            }
+
+            var complex = ParseComplex(src, ref i, depth);
+            list.Add(new ComplexSelector
+            {
+                Parts = [.. complex.Parts, CompoundSelector.Anchor],
+                Combinators = [.. complex.Combinators, leading],
+                Specificity = complex.Specificity,
+            });
+            SkipWhitespace(src, ref i);
+            if (i < src.Length && src[i] == ',')
+            {
+                i++;
+                continue;
+            }
+
+            return list.ToArray();
+        }
     }
 
     private static NthChildPseudo ParseNthChild(string args)

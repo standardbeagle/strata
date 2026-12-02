@@ -2,39 +2,217 @@ namespace Strata.Css;
 
 internal static class SelectorMatcher
 {
+    /// <summary>Does <paramref name="node"/> match <paramref name="selector"/>?</summary>
     public static bool Matches(ComplexSelector selector, ITreeNode node, IPseudoClassRegistry pseudos)
+        => Matches(selector, node, pseudos, anchor: null);
+
+    /// <summary>
+    /// Match right to left with backtracking, as browsers do: when the nearest ancestor (or
+    /// sibling) that fits a compound does not lead to a full match, a farther one is tried.
+    /// The failure kinds prune the search (WebKit/Blink's SelectorChecker): a part that ran out
+    /// of ancestors fails "completely" — no farther ancestor can help — and one that ran out of
+    /// siblings fails "all siblings" — only a farther ancestor can help. The walk keeps its own
+    /// stack, so a selector with any number of compounds cannot overflow the call stack.
+    /// </summary>
+    /// <param name="selector">The compiled selector, subject first.</param>
+    /// <param name="node">The candidate subject.</param>
+    /// <param name="pseudos">Simple pseudo-class predicates.</param>
+    /// <param name="anchor">The element a <c>:has()</c> relative selector is anchored at; the
+    /// <see cref="CompoundSelector.Anchor"/> part matches only it.</param>
+    private static bool Matches(ComplexSelector selector, ITreeNode node, IPseudoClassRegistry pseudos, ITreeNode? anchor)
     {
-        if (!MatchCompound(selector.Parts[0], node, pseudos))
+        if (!MatchCompound(selector.Parts[0], node, pseudos, anchor))
         {
             return false;
         }
 
-        ITreeNode? cursor = node;
-        for (var i = 0; i < selector.Combinators.Length; i++)
+        if (selector.Combinators.Length == 0)
         {
-            var combinator = selector.Combinators[i];
-            var next = selector.Parts[i + 1];
+            return true;
+        }
 
-            cursor = combinator switch
-            {
-                Combinator.Child => MatchParent(cursor, next, pseudos),
-                Combinator.Descendant => FindAncestor(cursor, next, pseudos),
-                Combinator.AdjacentSibling => MatchPrevSibling(cursor, next, pseudos),
-                Combinator.GeneralSibling => FindPrevSibling(cursor, next, pseudos),
-                _ => null,
-            };
+        var frames = new List<Frame> { new(0, node) };
+        var result = Outcome.Matches;
+        var haveResult = false;
+        while (frames.Count > 0)
+        {
+            var top = frames.Count - 1;
+            var f = frames[top];
+            var combinator = selector.Combinators[f.Level];
 
-            if (cursor is null)
+            if (haveResult)
             {
-                return false;
+                haveResult = false;
+                var done = combinator switch
+                {
+                    Combinator.Descendant => result is Outcome.Matches or Outcome.FailsCompletely,
+                    Combinator.GeneralSibling => result is not Outcome.FailsLocally,
+                    _ => true, // child and adjacent sibling: one candidate only
+                };
+                if (done)
+                {
+                    frames.RemoveAt(top);
+                    haveResult = true;
+                    continue;
+                }
+            }
+
+            // Next candidate for Parts[Level + 1].
+            var next = selector.Parts[f.Level + 1];
+            ITreeNode? candidate = null;
+            var compoundChecked = false;
+            switch (combinator)
+            {
+                case Combinator.Descendant:
+                    candidate = (f.Cursor ?? f.Node).Parent;
+                    break;
+                case Combinator.Child:
+                    candidate = f.Started ? null : f.Node.Parent;
+                    break;
+                case Combinator.AdjacentSibling:
+                    if (!f.Started && TryLocate(f.Node, out var adjacent, out var adjacentIndex) && adjacentIndex > 0)
+                    {
+                        candidate = adjacent[adjacentIndex - 1];
+                    }
+
+                    break;
+                case Combinator.GeneralSibling:
+                    candidate = NextPreviousSibling(ref f, next, pseudos, anchor);
+                    compoundChecked = true;
+                    break;
+            }
+
+            f.Started = true;
+            f.Cursor = candidate;
+            frames[top] = f;
+
+            if (candidate is null)
+            {
+                frames.RemoveAt(top);
+                result = combinator switch
+                {
+                    Combinator.Descendant or Combinator.Child => Outcome.FailsCompletely,
+                    _ => Outcome.FailsAllSiblings,
+                };
+                haveResult = true;
+                continue;
+            }
+
+            if (!compoundChecked && !MatchCompound(next, candidate, pseudos, anchor))
+            {
+                result = Outcome.FailsLocally;
+                haveResult = true;
+                continue;
+            }
+
+            if (f.Level + 1 == selector.Combinators.Length)
+            {
+                return true;
+            }
+
+            frames.Add(new Frame(f.Level + 1, candidate));
+        }
+
+        return haveResult && result == Outcome.Matches;
+    }
+
+    private enum Outcome
+    {
+        Matches,
+        FailsLocally,
+        FailsAllSiblings,
+        FailsCompletely,
+    }
+
+    /// <summary>
+    /// One combinator being resolved: <see cref="Node"/> matched <c>Parts[Level]</c>, and
+    /// candidates for <c>Parts[Level + 1]</c> are being tried.
+    /// </summary>
+    private struct Frame(int level, ITreeNode node)
+    {
+        public readonly int Level = level;
+        public readonly ITreeNode Node = node;
+        public ITreeNode? Cursor;
+        public bool Started;
+        public IReadOnlyList<ITreeNode>? Siblings;
+        public int[]? Nearest;
+        public int Position;
+    }
+
+    /// <summary>The next earlier sibling (nearest first) that matches <paramref name="compound"/>.</summary>
+    private static ITreeNode? NextPreviousSibling(ref Frame f, CompoundSelector compound, IPseudoClassRegistry pseudos, ITreeNode? anchor)
+    {
+        if (!f.Started)
+        {
+            if (!TryLocate(f.Node, out var siblings, out var index) || index == 0)
+            {
+                return null;
+            }
+
+            f.Siblings = siblings;
+            f.Position = index;
+            var scope = TreeQueryScope.Current;
+            if (scope is not null && !compound.IsAnchor)
+            {
+                // Inside a cascade every sibling asks the same question of the same list: answer
+                // it for all of them in one pass ("nearest sibling at or before i matching").
+                f.Nearest = scope.GetOrAdd(compound, f.Node.Parent!, () => NearestMatches(siblings, compound, pseudos));
             }
         }
 
-        return true;
+        if (f.Nearest is not null)
+        {
+            var at = f.Position > 0 ? f.Nearest[f.Position - 1] : -1;
+            f.Position = Math.Max(at, 0);
+            return at < 0 ? null : f.Siblings![at];
+        }
+
+        for (var i = f.Position - 1; i >= 0; i--)
+        {
+            if (MatchCompound(compound, f.Siblings![i], pseudos, anchor))
+            {
+                f.Position = i;
+                return f.Siblings[i];
+            }
+        }
+
+        f.Position = 0;
+        return null;
     }
 
-    private static bool MatchCompound(CompoundSelector compound, ITreeNode node, IPseudoClassRegistry pseudos)
+    /// <summary>
+    /// A node's position among its inclusive siblings. A node without a parent is the only
+    /// one (Selectors 4 §13.3: the tree-structural pseudo-classes need no parent).
+    /// </summary>
+    internal static bool TryPosition(ITreeNode node, out int index, out int count)
     {
+        if (node.Parent is null)
+        {
+            index = 0;
+            count = 1;
+            return true;
+        }
+
+        if (TreeQueryScope.TryLocate(node, out var siblings, out index))
+        {
+            count = siblings.Count;
+            return true;
+        }
+
+        count = 0;
+        return false;
+    }
+
+    private static bool TryLocate(ITreeNode node, out IReadOnlyList<ITreeNode> siblings, out int index)
+        => TreeQueryScope.TryLocate(node, out siblings, out index);
+
+    private static bool MatchCompound(CompoundSelector compound, ITreeNode node, IPseudoClassRegistry pseudos, ITreeNode? anchor = null)
+    {
+        if (compound.IsAnchor)
+        {
+            return anchor is not null && (ReferenceEquals(node, anchor) || node.Equals(anchor));
+        }
+
         if (!compound.IsUniversal && compound.Kind is not null
             && !string.Equals(compound.Kind, node.Kind, StringComparison.Ordinal)
             && !MatchesKindHierarchy(compound.Kind, node))
@@ -112,7 +290,7 @@ internal static class SelectorMatcher
             NotPseudo np => !AnyMatchOf(np.Inner, node, pseudos),
             IsPseudo ip => AnyMatchOf(ip.Inner, node, pseudos),
             WherePseudo wp => AnyMatchOf(wp.Inner, node, pseudos),
-            HasPseudo hp => HasDescendantMatch(hp.Inner, node, pseudos),
+            HasPseudo hp => HasMatch(hp.Inner, node, pseudos),
             NthChildPseudo nth => MatchNthChild(nth, node),
             _ => false,
         };
@@ -130,57 +308,110 @@ internal static class SelectorMatcher
         return false;
     }
 
-    private static bool HasDescendantMatch(ComplexSelector relative, ITreeNode node, IPseudoClassRegistry pseudos)
+    /// <summary>
+    /// <c>:has()</c>: does any relative selector match some element when anchored at
+    /// <paramref name="node"/>? Only the elements a relative selector can reach are visited:
+    /// descendants for a leading <c>&gt;</c> or descendant combinator, later siblings (and
+    /// their descendants, if the selector goes down from them) for <c>+</c> and <c>~</c>; a
+    /// selector that only goes down by <c>&gt;</c> stops at that depth. The walk is iterative,
+    /// so a deep subtree cannot overflow the stack.
+    /// </summary>
+    private static bool HasMatch(ComplexSelector[] relatives, ITreeNode node, IPseudoClassRegistry pseudos)
     {
-        // Treat :has(relative) as "exists a descendant that matches the inner selector
-        // when evaluated with the descendant as the candidate". This is the lenient
-        // interpretation per spec §3.1; the strict "relative selector" form (with
-        // implicit anchor) is deferred until a real consumer demands it.
-        // Iterative pre-order walk, so a deep subtree cannot overflow the stack.
-        var pending = new Stack<IEnumerator<ITreeNode>>();
-        pending.Push(node.Children.GetEnumerator());
-        try
+        foreach (var relative in relatives)
         {
-            while (pending.Count > 0)
+            if (HasMatch(relative, node, pseudos))
             {
-                var top = pending.Peek();
-                if (!top.MoveNext())
-                {
-                    pending.Pop().Dispose();
-                    continue;
-                }
-
-                var child = top.Current;
-                if (Matches(relative, child, pseudos))
-                {
-                    return true;
-                }
-
-                pending.Push(child.Children.GetEnumerator());
+                return true;
             }
-
-            return false;
         }
-        finally
+
+        return false;
+    }
+
+    private static bool HasMatch(ComplexSelector relative, ITreeNode anchor, IPseudoClassRegistry pseudos)
+    {
+        var combinators = relative.Combinators;
+        var leading = combinators[^1];
+        var siblingsFirst = leading is Combinator.AdjacentSibling or Combinator.GeneralSibling;
+
+        // How far down the subject can be: the number of '>' steps, unless a descendant
+        // combinator lets it be anywhere below.
+        var maxDepth = 0;
+        foreach (var c in combinators)
         {
-            while (pending.Count > 0)
+            if (c == Combinator.Descendant)
             {
-                pending.Pop().Dispose();
+                maxDepth = int.MaxValue;
+                break;
             }
+
+            if (c == Combinator.Child)
+            {
+                maxDepth++;
+            }
+        }
+
+        var pending = new Stack<(ITreeNode Node, int Depth)>();
+        if (siblingsFirst)
+        {
+            if (!TryLocate(anchor, out var siblings, out var index))
+            {
+                return false;
+            }
+
+            // ':has(+ x)' can only be the next sibling; any longer selector may reach further.
+            var last = leading == Combinator.AdjacentSibling && combinators.Length == 1
+                ? Math.Min(index + 1, siblings.Count - 1)
+                : siblings.Count - 1;
+            for (var i = last; i > index; i--)
+            {
+                pending.Push((siblings[i], 0));
+            }
+        }
+        else
+        {
+            PushChildren(pending, anchor, 1);
+        }
+
+        while (pending.Count > 0)
+        {
+            var (candidate, depth) = pending.Pop();
+            if (Matches(relative, candidate, pseudos, anchor))
+            {
+                return true;
+            }
+
+            if (depth < maxDepth)
+            {
+                PushChildren(pending, candidate, depth + 1);
+            }
+        }
+
+        return false;
+    }
+
+    private static void PushChildren(Stack<(ITreeNode, int)> pending, ITreeNode node, int depth)
+    {
+        // Push in reverse so children are visited in document order.
+        var children = node.Children as IReadOnlyList<ITreeNode> ?? node.Children.ToArray();
+        for (var i = children.Count - 1; i >= 0; i--)
+        {
+            pending.Push((children[i], depth));
         }
     }
 
     private static bool MatchNthChild(NthChildPseudo nth, ITreeNode node)
     {
-        if (!TreeQueryScope.TryLocate(node, out _, out var position))
+        if (!TryPosition(node, out var position, out _))
         {
             return false;
         }
 
-        var index = position + 1;
+        var index = (long)position + 1;
 
         // index is 1-based. We want (n-th index satisfies index = a*k + b for some k >= 0).
-        var diff = index - nth.B;
+        var diff = index - nth.B; // long: B may be near int.MinValue
         if (nth.A == 0)
         {
             return diff == 0;
@@ -238,9 +469,10 @@ internal static class SelectorMatcher
         {
             AttrOp.Equals => string.Equals(s, expected, StringComparison.Ordinal)
                 || (attr.Number is { } n && TryGetNumber(value, out var v) && v == n),
-            AttrOp.StartsWith => s.StartsWith(expected, StringComparison.Ordinal),
-            AttrOp.EndsWith => s.EndsWith(expected, StringComparison.Ordinal),
-            AttrOp.Contains => s.Contains(expected, StringComparison.Ordinal),
+            // Selectors 4 §6.2: an empty operand makes a substring selector match nothing.
+            AttrOp.StartsWith => expected.Length > 0 && s.StartsWith(expected, StringComparison.Ordinal),
+            AttrOp.EndsWith => expected.Length > 0 && s.EndsWith(expected, StringComparison.Ordinal),
+            AttrOp.Contains => expected.Length > 0 && s.Contains(expected, StringComparison.Ordinal),
             _ => false,
         };
     }
@@ -276,72 +508,6 @@ internal static class SelectorMatcher
                 return double.TryParse(text, System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out number);
         }
-    }
-
-    private static ITreeNode? MatchParent(ITreeNode? node, CompoundSelector compound, IPseudoClassRegistry pseudos)
-    {
-        var parent = node?.Parent;
-        if (parent is null)
-        {
-            return null;
-        }
-
-        return MatchCompound(compound, parent, pseudos) ? parent : null;
-    }
-
-    private static ITreeNode? FindAncestor(ITreeNode? node, CompoundSelector compound, IPseudoClassRegistry pseudos)
-    {
-        var cursor = node?.Parent;
-        while (cursor is not null)
-        {
-            if (MatchCompound(compound, cursor, pseudos))
-            {
-                return cursor;
-            }
-
-            cursor = cursor.Parent;
-        }
-
-        return null;
-    }
-
-    private static ITreeNode? MatchPrevSibling(ITreeNode? node, CompoundSelector compound, IPseudoClassRegistry pseudos)
-    {
-        if (node is null || !TreeQueryScope.TryLocate(node, out var siblings, out var index) || index == 0)
-        {
-            return null;
-        }
-
-        var prev = siblings[index - 1];
-        return MatchCompound(compound, prev, pseudos) ? prev : null;
-    }
-
-    private static ITreeNode? FindPrevSibling(ITreeNode? node, CompoundSelector compound, IPseudoClassRegistry pseudos)
-    {
-        if (node is null || !TreeQueryScope.TryLocate(node, out var siblings, out var index) || index == 0)
-        {
-            return null;
-        }
-
-        var scope = TreeQueryScope.Current;
-        if (scope is not null)
-        {
-            // Inside a cascade every sibling asks the same question of the same list: answer it
-            // for all of them in one pass ("nearest sibling at or before i matching compound").
-            var nearest = scope.GetOrAdd(compound, node.Parent!, () => NearestMatches(siblings, compound, pseudos));
-            var at = nearest[index - 1];
-            return at < 0 ? null : siblings[at];
-        }
-
-        for (var i = index - 1; i >= 0; i--)
-        {
-            if (MatchCompound(compound, siblings[i], pseudos))
-            {
-                return siblings[i];
-            }
-        }
-
-        return null;
     }
 
     private static int[] NearestMatches(IReadOnlyList<ITreeNode> siblings, CompoundSelector compound, IPseudoClassRegistry pseudos)
