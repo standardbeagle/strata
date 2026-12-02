@@ -28,6 +28,8 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - **Unknown pseudo-classes fail at parse time** with their position (`CssParseException`), including
   inside `:not()`/`:is()`/`:where()`/`:has()`, instead of throwing during the first render.
 - **Parsed keyword values are canonical** (`BOLD` → `bold`), so projections compare them reliably.
+- `Strata.Dsl`: `StrataStore.Set` to the value already there raises no `Changed`, so a live
+  dashboard redraws only when its state changed, not on every write of an unchanged reading.
 - `Strata.Adapters.PSObject`: a PSObject listed twice under one parent (or under two parents) is two
   nodes with the right `Parent`, so `:last-child`, `+` and `~` are correct; root wrappers are still
   cached per object.
@@ -50,6 +52,12 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `TreeQueryScope` (`Strata.Abstractions`): a per-thread cache of child lists used by the cascade
   for sibling queries; available to custom pseudo-classes.
 - `PsObjectTreeAdapter.BareTypeName`.
+- `Strata.Dsl`: `StrataStore.Batch()` groups mutations into one `Changed` (one frame per sample,
+  never a frame with half a sample applied); `ping-monitor.ps1` uses it.
+- `Strata.Dsl`: stylesheet diagnostics. `StrataConsole.CheckStylesheet(path)` returns each problem
+  with its line and column; `Show-Styled`, `Start-StrataApp` and `Show-StrataApp` write each as a
+  warning (`path:line:column: message`); `StrataLiveHost.Diagnostics` holds them and every live frame
+  lists them under the UI (a warning printed once would be cleared by the next frame).
 - CSS escapes in identifiers (CSS Syntax 3): `[first\ name="Ada"]`, `[a\.b]`, `.md\:wide`,
   `[\32 fa]`. They are how a selector names a JSON key or property with a space or a dot; before,
   any backslash in an identifier was a parse error or silently became a typed predicate.
@@ -70,6 +78,13 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
   projection of plain containers are iterative.
 - `Strata.Dsl`: `StrataLiveHost` called `Console.Clear()` on a redirected non-ANSI console, which
   throws "The handle is invalid" on Windows; it now clears only an ANSI or real terminal.
+- `Strata.Dsl`: a mistake in the author's CSS file was dropped without a word (the DSL used
+  `Parse(css)`, which discards diagnostics); see the diagnostics under **Added**. The console and live
+  hosts now also accept the `command:` property, as the interactive host does.
+- `Strata.Dsl`: `Update-StrataStore -Value (Get-Date)` threw "Invalid cast from 'DateTime' to
+  'Double'"; arrays, hashtables and PSCustomObjects were stored as the text `System.Object[]` /
+  `@{a=1}`. Dates are stored as ISO 8601 text and collections as JSON arrays and objects; a
+  `JsonNode` from another document is copied instead of throwing "node already has a parent".
 - `Strata.Adapters.PSObject`: an array-valued `class` property (`object[]`) was ignored; generic
   types got a garbage `Kind` (cut inside the generic argument's assembly name); an `Id` getter
   that threw failed the whole wrap.
