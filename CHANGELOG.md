@@ -28,6 +28,15 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - **Unknown pseudo-classes fail at parse time** with their position (`CssParseException`), including
   inside `:not()`/`:is()`/`:where()`/`:has()`, instead of throwing during the first render.
 - **Parsed keyword values are canonical** (`BOLD` → `bold`), so projections compare them reliably.
+- **`:has()` is anchored at the element tested, and takes relative selectors** (Selectors 4):
+  `X:has(A B)` needs the `A` inside `X`; before, an `A` anywhere above satisfied it. New:
+  `:has(> a)`, `:has(+ a)`, `:has(~ a)` and lists, `:has(> a, + b)`. Specificity is the most
+  specific argument.
+- **A node without a parent matches `:first-child`, `:last-child`, `:only-child` and
+  `:nth-child(1)`** (Selectors 4 counts inclusive siblings; a browser's root element matches).
+  Before, the root never matched them.
+- **`[a^=""]`, `[a$=""]` and `[a*=""]` match nothing** (Selectors 4 §6.2); they matched every node
+  with the attribute.
 - `Strata.Adapters.PSObject`: a PSObject listed twice under one parent (or under two parents) is two
   nodes with the right `Parent`, so `:last-child`, `+` and `~` are correct; root wrappers are still
   cached per object.
@@ -52,6 +61,22 @@ Fixes from the 2026-11 format evaluation. Several change behaviour; see **Change
 - `PsObjectTreeAdapter.BareTypeName`.
 
 ### Fixed
+
+- Combinators did not backtrack: `A > B D` failed when the nearest `B` above `D` was not a child of
+  `A`, even if a farther one was; likewise `X + A ~ C`. Found by a differential run against
+  Chromium (7,200 random selectors over random trees): Strata now agrees on every valid selector it
+  supports, and on 11,308 cascaded values (importance, specificity, order, inheritance).
+- Stack overflow (which kills the process) on deeply nested selectors (`:is(:is(…` 10k deep) and
+  `[expr]` predicates (`[((((…`, long `not`/`and`/member chains). Nesting is now bounded (32
+  functional pseudo-classes, 256 expression levels) and a deeper one is a syntax error that drops
+  only its rule.
+- `:nth-child(n-2147483647)` overflowed and matched nothing.
+- A `}` inside a `(…)` or `[…]` block in a declaration (`url(a}b)`, `x: [}]`) ended the rule there
+  (CSS Syntax 3 nests blocks), so the rest of the rule was misread as new rules.
+- `Strata.JsonPath`: `Find` mapped each result back with a recursive search from the root (O(nodes)
+  per result, and a stack overflow on a deep tree); it now indexes the tree once, iteratively.
+  `Matches` evaluated the whole path once per node asked (O(n²) per cascade); inside a
+  `TreeQueryScope` (as in a cascade) it now evaluates once per root.
 
 - Property names are ASCII case-insensitive (`COLOR: red`).
 - A comment inside a value, and `;`/`}` inside a quoted value, no longer break the declaration.

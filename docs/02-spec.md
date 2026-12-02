@@ -295,8 +295,10 @@ Built-in:
 - `:empty` — `!Children.Any()`
 - `:first-child`, `:last-child`, `:only-child`
 - `:nth-child(an+b)`
-- `:not(simple-selector)` — negation
-- `:has(relative-selector)` — descendant existence
+- `:not(s1, s2, ...)` — negation
+- `:has(rs1, rs2, ...)` — a relative selector list, anchored at the element tested (Selectors 4
+  §4.5): `:has(> a)` (child), `:has(+ a)`, `:has(~ a)`, `:has(a b)` (an `a` inside the element with
+  a `b` inside it). Nested `:has()` is accepted, though CSS forbids it.
 - `:is(s1, s2, ...)` — match any of the inner selectors (specificity = max)
 - `:where(s1, s2, ...)` — like `:is` but specificity = 0
 
@@ -314,6 +316,16 @@ public interface IPseudoClassRegistry
 
 A functional pseudo-class takes an argument string: `:has-cpu-over("50")`.
 
+The tree-structural pseudo-classes count a node's *inclusive* siblings (Selectors 4 §13.3), so a
+node without a parent is first, last and only: the root matches `:first-child`, `:only-child` and
+`:nth-child(1)`, as a browser's document element does. Combinators backtrack as in a browser: in
+`A > B D`, any `B` ancestor of `D` whose parent is an `A` will do, not only the nearest `B`.
+`[attr^=""]`, `[attr$=""]` and `[attr*=""]` match nothing (Selectors 4 §6.2).
+
+Functional pseudo-classes (`:not`, `:is`, `:where`, `:has`) nest at most 32 deep, and an `[expr]`
+predicate at most 256 levels; deeper is a syntax error. Parsing and matching recurse per level, and
+a stack overflow cannot be caught, so the bound keeps hostile input from taking the process down.
+
 An unknown pseudo-class is a selector syntax error at **parse** time (`CssParseException`, with its
 position), including inside `:not()`/`:is()`/`:where()`/`:has()`. A pseudo-class must therefore be
 registered before the sheet that uses it is parsed.
@@ -325,7 +337,14 @@ registered before the sheet that uses it is parsed.
 - `:lang`, `:dir`
 - Logical combinators in attribute selectors (`[a=b], [c=d]` inside `[]`)
 - Namespace prefixes
-- Case-insensitive attribute matching `[attr=value i]` (deferred)
+- Case-insensitive attribute matching `[attr=value i]` and the `s` flag (deferred)
+- The `~=` (word) and `|=` (dash-prefix) attribute operators
+- `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`, `:first-of-type`,
+  `:last-of-type`, `:only-of-type`, and `:nth-child(an+b of S)`
+- Forgiving selector lists: an invalid item inside `:is()`/`:where()` makes the whole selector
+  invalid (CSS drops just the item)
+- Escapes in identifiers (`.a\:b`, `#\31 23`); escapes work in quoted attribute values
+- Case-insensitive pseudo-class names (`:FIRST-CHILD`); names are matched as written
 
 #### Specificity computation
 
@@ -336,7 +355,7 @@ registered before the sheet that uses it is parsed.
 | Type, `*` (universal counts as 0) | C |
 | `:not(s)`, `:is(s1,...)` | max of inner |
 | `:where(...)` | 0 |
-| `:has(s)` | inner specificity |
+| `:has(rs1, ...)` | max of inner |
 
 ### 3.2 JSONPath subset (`Strata.JsonPath`)
 
@@ -488,6 +507,13 @@ Not supported in v1. Reserved for future media-query equivalent. An at-rule is s
 | `[expr]` predicate while `CssPredicates` is not enabled | The whole rule |
 | At-rule | The at-rule |
 | Rule still open at end of file | Nothing — it is closed, as CSS does |
+| A stray `;` or `}` between rules | Only itself (CSS makes it part of the next rule's selector, which drops that rule; Strata reports it and keeps the rule) |
+
+Blocks nest as in CSS: a `(…)` or `[…]` block runs to its own closer, so a `}` inside one
+(`url(a}b)`, `[}]`) does not end the rule — and an unclosed `(` or `[` runs to the end of the
+text. Not recognised: the HTML comment tokens `<!--` and `-->` (CSS ignores them between rules;
+Strata reads them as part of a selector). Diagnostics count lines at LF, CRLF and CR; a form feed
+is not a line break there (CSS treats it as one).
 
 Each problem is reported as a `CssDiagnostic(Line, Column, Message)` through
 `Parse(css, out diagnostics)`. With `new CssParseOptions { Strict = true }` the first problem throws
