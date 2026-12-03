@@ -22,10 +22,16 @@ into a load context of their own (Terminal.Gui 2.6 is built against System.Text.
 the one PowerShell 7.6 runs with).
 Windows PowerShell 5.1 is not supported (`CompatiblePSEditions = 'Core'`).
 
-The module is not on the PowerShell Gallery yet. Each release tag's `publish` workflow run carries
-`Strata.PowerShell-<version>.zip`; every CI run carries the `Strata.PowerShell` artifact. Unzip the
-`Strata.PowerShell` folder into a directory on `$env:PSModulePath` (or anywhere, and import the
-`.psd1` by path):
+From the PowerShell Gallery (each release tag publishes it; a prerelease needs `-Prerelease`):
+
+```powershell
+Install-PSResource Strata.PowerShell -Prerelease
+Import-Module Strata.PowerShell
+```
+
+Each release tag's `publish` workflow run also carries `Strata.PowerShell-<version>.zip`, and every
+CI run the `Strata.PowerShell` artifact. Unzip the `Strata.PowerShell` folder into a directory on
+`$env:PSModulePath` (or anywhere, and import the `.psd1` by path):
 
 ```powershell
 Expand-Archive Strata.PowerShell-0.1.0-alpha.6.zip -DestinationPath ($env:PSModulePath -split [IO.Path]::PathSeparator)[0]
@@ -36,7 +42,9 @@ From a checkout, `dotnet build src/Strata.PowerShell/Strata.PowerShell.csproj` l
 `src/Strata.PowerShell/bin/Debug/net8.0/`: the manifest, this script module, `Strata.PowerShell.dll`
 (which lets PowerShell find the module's dependencies in its folder) and every assembly the module
 needs. `ModuleVersion` comes from the git tag (MinVer): tag `v0.1.0-alpha.6` gives `0.1.0` with
-`Prerelease = 'alpha6'`.
+`Prerelease = 'alpha6'`, tag `v1.0.0-rc.1` gives `1.0.0` with `Prerelease = 'rc1'`, tag `v1.0.0`
+gives `1.0.0` with no `Prerelease`. The Gallery compares prerelease labels as text, so `alpha10`
+sorts before `alpha6`: keep a series' numbers to one digit or start a new label.
 
 A Strata build for a newer .NET than the running PowerShell's (say a net10.0 `Strata.Dsl.dll` on
 PowerShell 7.4) stops the import with a message naming both versions, instead of loading and then
@@ -44,17 +52,16 @@ failing every command with "Unable to find type".
 
 ### Publishing
 
-nuget.org is not a PowerShell module repository and the PowerShell Gallery has no trusted
-publishing, so the release workflow does not push the module. To publish a release to the Gallery,
-with a Gallery API key:
+`publish.yml` publishes the module on every `v*` tag, after nuget.org took the libraries:
 
-```powershell
-Expand-Archive Strata.PowerShell-<version>.zip -DestinationPath ./out
-Publish-PSResource -Path ./out/Strata.PowerShell -Repository PSGallery -ApiKey $env:PSGALLERY_API_KEY
-```
-
-To automate it, add the key as a repository secret and a `Publish-PSResource` step to the
-`ps-module` job in `.github/workflows/publish.yml`.
+1. `scripts/New-StrataModulePackage.ps1` packs the module folder with `Publish-PSResource` into a
+   local repository, which checks the manifest the way the Gallery does (CI does this on every run).
+2. The smoke jobs install that `.nupkg` with `Save-PSResource` and import and render with it on
+   PowerShell 7.4, 7.5 and 7.6 (`scripts/Install-StrataModulePackage.ps1`, `scripts/Test-StrataModule.ps1`).
+3. The `powershell gallery` job pushes the same `.nupkg` to the Gallery with the
+   `PSGALLERY_API_KEY` repository secret (the Gallery has no trusted publishing). Without the secret
+   it skips the push with a notice; the package stays in the run's artifacts, and can be pushed by
+   hand: `dotnet nuget push Strata.PowerShell.<version>.nupkg --source https://www.powershellgallery.com/api/v2/package --api-key <key>`.
 
 ## Command names
 

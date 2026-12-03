@@ -125,14 +125,16 @@ renders them with a stylesheet. It needs PowerShell 7.4 or later.
 
 ### Install
 
-The module is not on the PowerShell Gallery yet. Each release's `publish` workflow run carries
-`Strata.PowerShell-<version>.zip`; unzip its `Strata.PowerShell` folder into a directory on
-`$env:PSModulePath`:
+From the PowerShell Gallery (release tags publish it there; a prerelease needs `-Prerelease`):
 
 ```powershell
-Expand-Archive Strata.PowerShell-0.1.0-alpha.6.zip -DestinationPath ($env:PSModulePath -split [IO.Path]::PathSeparator)[0]
+Install-PSResource Strata.PowerShell -Prerelease
 Import-Module Strata.PowerShell
 ```
+
+Each release's `publish` workflow run also carries `Strata.PowerShell-<version>.zip`; unzip its
+`Strata.PowerShell` folder into a directory on `$env:PSModulePath`. The
+[module README](../../src/Strata.PowerShell/README.md#install) has the details.
 
 From a clone of the repository, build it instead; the build output folder is the whole module:
 
