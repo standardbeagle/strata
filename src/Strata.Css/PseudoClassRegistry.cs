@@ -2,7 +2,7 @@ namespace Strata.Css;
 
 /// <summary>
 /// Registry of <em>simple</em> (non-functional) pseudo-class predicates. Functional forms
-/// (<c>:nth-child(an+b)</c>, <c>:not(...)</c>, <c>:is(...)</c>, <c>:has(...)</c>) are
+/// (<c>:nth-child(an+b)</c> and its <c>-last-</c>/<c>-of-type</c> forms, <c>:not(...)</c>, <c>:is(...)</c>, <c>:has(...)</c>) are
 /// resolved at parse time and not handled here.
 /// </summary>
 public interface IPseudoClassRegistry
@@ -43,6 +43,11 @@ public sealed class PseudoClassRegistry : IPseudoClassRegistry
         r.RegisterBuiltIn("first-child", SelectorReach.SiblingPosition, IsFirstChild);
         r.RegisterBuiltIn("last-child", SelectorReach.SiblingPosition, IsLastChild);
         r.RegisterBuiltIn("only-child", SelectorReach.SiblingPosition, n => IsFirstChild(n) && IsLastChild(n));
+
+        // The -of-type forms count only siblings of the node's own Kind (Selectors 4 §13.4).
+        r.RegisterBuiltIn("first-of-type", SelectorReach.SiblingPosition, IsFirstOfType);
+        r.RegisterBuiltIn("last-of-type", SelectorReach.SiblingPosition, IsLastOfType);
+        r.RegisterBuiltIn("only-of-type", SelectorReach.SiblingPosition, n => IsFirstOfType(n) && IsLastOfType(n));
         return r;
     }
 
@@ -91,4 +96,10 @@ public sealed class PseudoClassRegistry : IPseudoClassRegistry
 
     private static bool IsLastChild(ITreeNode node)
         => SelectorMatcher.TryPosition(node, out var index, out var count) && index == count - 1;
+
+    private static bool IsFirstOfType(ITreeNode node)
+        => SelectorMatcher.TryTypePosition(node, out var index, out _) && index == 0;
+
+    private static bool IsLastOfType(ITreeNode node)
+        => SelectorMatcher.TryTypePosition(node, out var index, out var count) && index == count - 1;
 }

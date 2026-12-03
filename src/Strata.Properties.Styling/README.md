@@ -2,7 +2,9 @@
 
 The common styling property descriptors for [Strata](https://github.com/standardbeagle/strata):
 `color`, `background`, `font-weight`, `font-style`, `text-decoration`, `wrap`, `overflow`,
-`padding`, `margin`. Depends only on `StandardBeagle.Strata.Core`.
+`padding` and `margin` (shorthands for `padding-top`/`-right`/`-bottom`/`-left` and the `margin-*`
+sides, 1 to 4 values), `border` (shorthand for `border-style` and `border-color`); and, in
+`LayoutProperties`, the flexbox/grid/sizing/position set including `flex-wrap`. Depends only on `StandardBeagle.Strata.Core`.
 
 ```bash
 dotnet add package StandardBeagle.Strata.Properties.Styling --prerelease

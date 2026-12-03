@@ -29,6 +29,7 @@ public sealed class CascadeIndexAndUpdateTests
         ":focused", ":hovered", ":first-child", ":last-child", ":only-child", ":empty",
         ":nth-child(2n+1)", ":nth-child(2)", ":not(.p)", ":is(.q, b)", ":where(.r > *)",
         ":not(a ~ .p)", ":is(.p + *)", ":root",
+        ":first-of-type", ":nth-last-of-type(2)", ":nth-last-child(1)",
     ];
 
     private static readonly string[] HasPseudos = [":has(.p)", ":has(> b)", ":has(+ .q)", ":has(~ c .r)"];

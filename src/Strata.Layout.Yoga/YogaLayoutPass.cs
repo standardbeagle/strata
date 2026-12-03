@@ -437,6 +437,15 @@ public sealed class YogaLayoutPass
                 "column-reverse" => FlexDirection.ColumnReverse,
                 _ => FlexDirection.Row,
             };
+
+            // flex-wrap applies to flex containers only. Yoga's align-content defaults to
+            // flex-start, CSS's (normal) stretches the lines over the free cross space.
+            var wrap = Enum(node, cascade, LayoutProperties.FlexWrap);
+            if (wrap != "nowrap")
+            {
+                style.FlexWrap = wrap == "wrap-reverse" ? Wrap.WrapReverse : Wrap.Wrap;
+                style.AlignContent = Align.Stretch;
+            }
         }
 
         style.AlignItems = Enum(node, cascade, LayoutProperties.AlignItems) switch
@@ -475,9 +484,18 @@ public sealed class YogaLayoutPass
         ApplyMaxDimension(style, Dimension.Width, Length(node, cascade, LayoutProperties.MaxWidth));
         ApplyMaxDimension(style, Dimension.Height, Length(node, cascade, LayoutProperties.MaxHeight));
 
-        // box spacing
-        ApplyEdge(style, Edge.All, Length(node, cascade, StylingProperties.Padding), padding: true);
-        ApplyEdge(style, Edge.All, Length(node, cascade, StylingProperties.Margin), padding: false);
+        // box spacing, per side
+        for (var side = 0; side < BoxSides.Length; side++)
+        {
+            ApplyEdge(style, BoxSides[side], Length(node, cascade, PaddingSides[side]), padding: true);
+            ApplyEdge(style, BoxSides[side], Length(node, cascade, MarginSides[side]), padding: false);
+        }
+
+        // A drawn border takes one cell on every side.
+        if (HasBorder(node, cascade))
+        {
+            style.SetBorder(Edge.All, StyleLength.Points(1));
+        }
 
         // gaps: gap sets both axes; a declared row-gap / column-gap (even 0) overrides its axis.
         var gap = Length(node, cascade, LayoutProperties.Gap);
@@ -624,14 +642,36 @@ public sealed class YogaLayoutPass
             }
         }
 
-        if (IsNonZero(Length(node, cascade, StylingProperties.Padding)) ||
-            IsNonZero(Length(node, cascade, StylingProperties.Margin)))
+        for (var side = 0; side < BoxSides.Length; side++)
         {
-            return true;
+            if (IsNonZero(Length(node, cascade, PaddingSides[side])) ||
+                IsNonZero(Length(node, cascade, MarginSides[side])))
+            {
+                return true;
+            }
         }
 
-        return false;
+        return HasBorder(node, cascade);
     }
+
+    private static readonly Edge[] BoxSides = [Edge.Top, Edge.Right, Edge.Bottom, Edge.Left];
+
+    private static readonly string[] PaddingSides =
+    [
+        StylingProperties.PaddingTop, StylingProperties.PaddingRight, StylingProperties.PaddingBottom, StylingProperties.PaddingLeft,
+    ];
+
+    private static readonly string[] MarginSides =
+    [
+        StylingProperties.MarginTop, StylingProperties.MarginRight, StylingProperties.MarginBottom, StylingProperties.MarginLeft,
+    ];
+
+    /// <summary>
+    /// Whether the node draws a border (any <c>border-style</c> but <c>none</c>). A registry
+    /// without <c>border-style</c> draws none.
+    /// </summary>
+    internal static bool HasBorder(ITreeNode node, ICascadeResult cascade)
+        => cascade.TryGetComputed<EnumValue>(node, StylingProperties.BorderStyle, out var style) && style.Value != "none";
 
     private static readonly string[] LayoutLengthProbes =
     [

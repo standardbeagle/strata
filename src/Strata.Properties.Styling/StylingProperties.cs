@@ -11,7 +11,10 @@ namespace Strata.Properties.Styling;
 /// Inheritance follows CSS conventions where they make sense for a terminal:
 /// text-affecting properties (<c>color</c>, <c>font-weight</c>, <c>font-style</c>,
 /// <c>text-decoration</c>, <c>text-align</c>, <c>wrap</c>) inherit; box properties
-/// (<c>background</c>, <c>overflow</c>, <c>padding</c>, <c>margin</c>) do not.
+/// (<c>background</c>, <c>overflow</c>, the <c>padding-*</c>, <c>margin-*</c> and <c>border-*</c>
+/// longhands) do not. <c>padding</c>, <c>margin</c> and <c>border</c> are shorthands
+/// (<see cref="IShorthandPropertyDescriptor"/>): a stylesheet parser stores their longhands, so
+/// read <c>padding-left</c>, not <c>padding</c>.
 /// <c>text-decoration</c> is the one deliberate difference: CSS does not inherit it but draws an
 /// ancestor's decoration through its descendants' text, which a terminal can only express by
 /// inheriting it — so here a descendant can turn it off with <c>none</c>, which CSS cannot.
@@ -48,6 +51,56 @@ public static class StylingProperties
     /// <inheritdoc cref="Color"/>
     public const string Margin = "margin";
 
+    /// <summary>The <c>padding</c> longhands, one per side. <c>padding</c> is their shorthand.</summary>
+    public const string PaddingTop = "padding-top";
+
+    /// <inheritdoc cref="PaddingTop"/>
+    public const string PaddingRight = "padding-right";
+
+    /// <inheritdoc cref="PaddingTop"/>
+    public const string PaddingBottom = "padding-bottom";
+
+    /// <inheritdoc cref="PaddingTop"/>
+    public const string PaddingLeft = "padding-left";
+
+    /// <summary>The <c>margin</c> longhands, one per side. <c>margin</c> is their shorthand.</summary>
+    public const string MarginTop = "margin-top";
+
+    /// <inheritdoc cref="MarginTop"/>
+    public const string MarginRight = "margin-right";
+
+    /// <inheritdoc cref="MarginTop"/>
+    public const string MarginBottom = "margin-bottom";
+
+    /// <inheritdoc cref="MarginTop"/>
+    public const string MarginLeft = "margin-left";
+
+    /// <summary>
+    /// The box border's line: <c>none</c> (initial), <c>solid</c>, <c>double</c>, <c>dashed</c>,
+    /// <c>dotted</c>, and the terminal styles <c>rounded</c>, <c>heavy</c> and <c>ascii</c>.
+    /// <c>hidden</c> reads as <c>none</c>; <c>groove</c>, <c>ridge</c>, <c>inset</c> and
+    /// <c>outset</c> read as <c>solid</c>. Any style but <c>none</c> takes one cell on every side.
+    /// </summary>
+    public const string BorderStyle = "border-style";
+
+    /// <summary>
+    /// The border's color. The initial <c>transparent</c> draws the border in the element's own
+    /// <c>color</c>, as CSS's initial <c>currentcolor</c> does.
+    /// </summary>
+    public const string BorderColor = "border-color";
+
+    /// <summary>
+    /// Shorthand for <see cref="BorderStyle"/> and <see cref="BorderColor"/>: a style, a color and
+    /// a width, each optional, in any order. A terminal border is one cell wide, so the width
+    /// (<c>thin</c>, <c>medium</c>, <c>thick</c> or a number of cells) only matters when it is 0,
+    /// which draws no border (<c>border-style: none</c>).
+    /// </summary>
+    public const string Border = "border";
+
+    /// <summary>The longhand values <see cref="BorderStyle"/> accepts, in canonical spelling.</summary>
+    public static IReadOnlyList<string> BorderStyles { get; } =
+        ["none", "solid", "double", "dashed", "dotted", "rounded", "heavy", "ascii"];
+
     private static readonly string[] TextAlignValues = ["left", "right", "center"];
     private static readonly string[] FontWeightValues = ["normal", "bold"];
     private static readonly string[] FontStyleValues = ["normal", "italic"];
@@ -69,6 +122,12 @@ public static class StylingProperties
     private static readonly Dictionary<string, string> TextDecorationAliases = new(StringComparer.OrdinalIgnoreCase)
     {
         ["line-through"] = "strikethrough",
+    };
+
+    private static readonly Dictionary<string, string> BorderStyleAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["hidden"] = "none",
+        ["groove"] = "solid", ["ridge"] = "solid", ["inset"] = "solid", ["outset"] = "solid",
     };
 
     private static readonly string[] WrapValues = ["wrap", "nowrap"];
@@ -104,11 +163,26 @@ public static class StylingProperties
         registry.Register(new EnumPropertyDescriptor(
             Overflow, initial: "visible", inherits: false, allowedValues: OverflowValues));
 
-        registry.Register(new LengthPropertyDescriptor(
-            Padding, new LengthValue(0, LengthUnit.Cells), inherits: false, LengthSyntax.None));
+        // padding and margin are shorthands (1 to 4 values, CSS order) for their four sides.
+        var zero = new LengthValue(0, LengthUnit.Cells);
+        var padding = new[] { PaddingTop, PaddingRight, PaddingBottom, PaddingLeft }
+            .Select(n => new LengthPropertyDescriptor(n, zero, inherits: false, LengthSyntax.None)).ToArray();
+        var margin = new[] { MarginTop, MarginRight, MarginBottom, MarginLeft }
+            .Select(n => new LengthPropertyDescriptor(n, zero, inherits: false, LengthSyntax.Negative)).ToArray();
+        foreach (var side in padding.Concat(margin))
+        {
+            registry.Register(side);
+        }
 
-        registry.Register(new LengthPropertyDescriptor(
-            Margin, new LengthValue(0, LengthUnit.Cells), inherits: false, LengthSyntax.Negative));
+        registry.Register(new BoxShorthandPropertyDescriptor(Padding, padding[0], padding[1], padding[2], padding[3]));
+        registry.Register(new BoxShorthandPropertyDescriptor(Margin, margin[0], margin[1], margin[2], margin[3]));
+
+        var borderStyle = new EnumPropertyDescriptor(
+            BorderStyle, initial: "none", inherits: false, allowedValues: BorderStyles, aliases: BorderStyleAliases);
+        var borderColor = new ColorPropertyDescriptor(BorderColor, ColorValue.Transparent, inherits: false);
+        registry.Register(borderStyle);
+        registry.Register(borderColor);
+        registry.Register(new BorderShorthandPropertyDescriptor(Border, borderStyle, borderColor));
     }
 
     /// <summary>Create a fresh registry pre-populated with every styling descriptor.</summary>
