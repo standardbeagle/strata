@@ -38,6 +38,16 @@ dotnet add package StandardBeagle.Strata.Adapters.PSObject --prerelease
 
 ## Documentation
 
+User guide ([`docs/guide/`](docs/guide/README.md)):
+
+- [Quickstart](docs/guide/quickstart.md): install, style a tree, render it (C# and PowerShell)
+- [Selector reference](docs/guide/selectors.md) and [property reference](docs/guide/properties.md)
+- Tutorials: [styling PowerShell output](docs/guide/tutorial-powershell.md),
+  [JSON with Spectre and JSONPath](docs/guide/tutorial-json-spectre.md),
+  [an interactive Terminal.Gui app](docs/guide/tutorial-terminal-gui.md)
+
+Design documents:
+
 - [Requirements](docs/01-requirements.md)
 - [Specification](docs/02-spec.md)
 - [Technical design](docs/03-tech-design.md)
