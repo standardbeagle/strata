@@ -63,7 +63,8 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   a window modal only when it is run).
 - **Strata.PowerShell keeps loading on PowerShell 7.4 and 7.5.** The module stays `net8.0`; the
   full-screen host (`Strata.Dsl.TerminalGui`, Terminal.Gui and its dependencies, all `net10.0`) is
-  laid out in the module's `net10.0/` subfolder and loaded the first time `Show-StrataApp` runs, which
+  laid out in the module's `net10.0/` subfolder and loaded (with every dependency shipped beside it
+  bound up front) the first time `Show-StrataApp` runs, which
   needs PowerShell 7.6+ and on 7.4/7.5 stops with a message saying so. The manifest's
   `RequiredAssemblies` is `Strata.Dsl.dll` alone, and `ModuleAssemblyResolver` also probes
   `net10.0/` on .NET 10+.

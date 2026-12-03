@@ -37,7 +37,21 @@ function script:Import-StrataTerminalGui {
     foreach ($dir in (Join-Path $PSScriptRoot 'net10.0'), $PSScriptRoot) {
         $candidate = Join-Path $dir 'Strata.Dsl.TerminalGui.dll'
         if (Test-Path -LiteralPath $candidate) {
-            $null = [System.Reflection.Assembly]::LoadFrom($candidate)
+            $hostAssembly = [System.Reflection.Assembly]::LoadFrom($candidate)
+            # Loading the host binds none of its references (they bind when code using them first
+            # runs, possibly on Terminal.Gui's own threads). Bind every reference shipped beside it
+            # now, by name, through the default load context and ModuleAssemblyResolver, so a
+            # missing or unloadable dependency fails here with its name, not mid-app.
+            $pending = [System.Collections.Generic.Queue[System.Reflection.Assembly]]::new()
+            $pending.Enqueue($hostAssembly)
+            $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            while ($pending.Count -gt 0) {
+                foreach ($reference in $pending.Dequeue().GetReferencedAssemblies()) {
+                    if ($seen.Add($reference.Name) -and (Test-Path -LiteralPath (Join-Path $dir "$($reference.Name).dll"))) {
+                        $pending.Enqueue([System.Reflection.Assembly]::Load($reference))
+                    }
+                }
+            }
             return
         }
     }

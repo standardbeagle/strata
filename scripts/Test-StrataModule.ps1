@@ -66,12 +66,25 @@ try {
     Update-StrataStore $store -Set '$.latency' -Value 12
 
     # The full-screen host (net10.0/: Terminal.Gui 2.x is net10.0 only) loads on .NET 10 without
-    # starting the loop; on an older .NET, Show-StrataApp says it needs PowerShell 7.6.
+    # starting the loop; on an older .NET, Show-StrataApp says it needs PowerShell 7.6. Types are
+    # looked up by name on the loaded assemblies: a [type] literal only searches what is loaded.
     $loadHost = { Import-StrataTerminalGui }
     if ([System.Environment]::Version.Major -ge 10) {
         & $module $loadHost
-        $null = [Strata.Dsl.TerminalGui.StrataUiEvent]
-        $null = [Terminal.Gui.Views.Window]
+        $loaded = @{}
+        foreach ($assembly in [System.AppDomain]::CurrentDomain.GetAssemblies()) { $loaded[$assembly.GetName().Name] = $assembly }
+        $hostDir = [System.IO.Path]::GetFullPath((Join-Path $module.ModuleBase 'net10.0'))
+        foreach ($name in 'Strata.Dsl.TerminalGui', 'Strata.Render.TerminalGui', 'Terminal.Gui', 'Wcwidth') {
+            if (-not $loaded.ContainsKey($name)) { throw "$name was not loaded by Import-StrataTerminalGui." }
+            Write-Host "$name $($loaded[$name].GetName().Version) from $($loaded[$name].Location)"
+        }
+        foreach ($name in 'Terminal.Gui', 'Wcwidth') {
+            if (-not $loaded[$name].Location.StartsWith($hostDir, [System.StringComparison]::Ordinal)) {
+                throw "$name loaded from $($loaded[$name].Location), not the module's net10.0 folder."
+            }
+        }
+        if (-not $loaded['Terminal.Gui'].GetType('Terminal.Gui.Views.Window', $true)) { throw 'Terminal.Gui.Views.Window did not resolve.' }
+        if (-not $loaded['Strata.Dsl.TerminalGui'].GetType('Strata.Dsl.TerminalGui.StrataInteractiveHost', $true)) { throw 'StrataInteractiveHost did not resolve.' }
     }
     else {
         $refused = $false
