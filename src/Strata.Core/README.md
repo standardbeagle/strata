@@ -10,17 +10,28 @@ dotnet add package StandardBeagle.Strata.Core --prerelease
 
 ```csharp
 using Strata.Core;
+using Strata.Css;
+using Strata.Properties.Styling;
 
-var registry = new PropertyRegistry();          // register IPropertyDescriptors
-var cascade  = new Cascade(registry);
+IPropertyRegistry registry = StylingProperties.CreateRegistry();   // or new PropertyRegistry() + your descriptors
+IStylesheet stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry)
+    .Parse("Folder { color: blue; } Folder[Name^=\"src\"] { font-weight: bold; }").ThrowIfErrors();
+
+var cascade = new Cascade(registry);
 ICascadeResult result = cascade.Compute(root, stylesheet);
 
-// Resolve a property — walks inheritance, falls back to the descriptor's initial value.
-var value  = result.GetComputed<TColor>(node, "color");
-var origin = result.GetOrigin(node, "color");   // Declared / Inherited / Initial
+// Resolve a property: walks inheritance, falls back to the descriptor's initial value.
+ColorValue color = result.GetComputed<ColorValue>(node, "color");
+PropertyOrigin origin = result.GetOrigin(node, "color");   // Declared / Inherited / Initial
+
+// After a pseudo-state, class or attribute change, update instead of recomputing:
+ICascadeResult next = cascade.Update(result, [new TreeChange.PseudoStateChanged(node, "focused", Added: true)]);
 ```
 
-Winning declarations are chosen by importance, then specificity, then source order.
+The winning declaration for each property is chosen by `!important`, then specificity, then source
+order. `Update` re-matches only the nodes the stylesheet's selectors say a change can affect.
 Bring a selector language (`StandardBeagle.Strata.Css`) and a property set
 (`StandardBeagle.Strata.Properties.Styling`) to feed it.
-See the [docs](https://github.com/standardbeagle/strata/tree/main/docs).
+
+Documentation: the [guide](https://github.com/standardbeagle/strata/blob/main/docs/guide/README.md): [quickstart](https://github.com/standardbeagle/strata/blob/main/docs/guide/quickstart.md),
+[selectors](https://github.com/standardbeagle/strata/blob/main/docs/guide/selectors.md), [properties](https://github.com/standardbeagle/strata/blob/main/docs/guide/properties.md).

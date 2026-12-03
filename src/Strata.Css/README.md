@@ -50,5 +50,6 @@ uses one is dropped with a diagnostic.
 Sibling pseudo-classes and combinators (`:last-child`, `:nth-child`, `+`, `~`) are linear in the
 number of siblings during a cascade (`TreeQueryScope` caches each parent's child list); matching,
 `Find` and the cascade walk iteratively, so tree depth is not limited by the stack.
-Selector grammar is documented in
-[docs/02-spec.md §3.1](https://github.com/standardbeagle/strata/blob/main/docs/02-spec.md).
+Every selector, pseudo-class and attribute operator, the `[expr]` grammar, specificity and what is
+not supported: the [selector reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/selectors.md). Properties and values: the
+[property reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/properties.md).

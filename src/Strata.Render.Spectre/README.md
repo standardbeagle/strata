@@ -11,6 +11,8 @@ dotnet add package StandardBeagle.Strata.Render.Spectre --prerelease
 End-to-end: adapter → cascade → projection.
 
 ```csharp
+using Spectre.Console;
+using Spectre.Console.Rendering;
 using Strata.Core;
 using Strata.Css;
 using Strata.Properties.Styling;
@@ -58,4 +60,12 @@ overflow the stack.
 
 `root` is any `ITreeNode` — wrap your data with `StandardBeagle.Strata.Adapters.JsonNode`,
 `StandardBeagle.Strata.Adapters.PSObject`, or your own adapter.
-See the [docs](https://github.com/standardbeagle/strata/tree/main/docs).
+
+What the projection draws: leaves show `TextSelector`'s text (by default `Underlying.ToString()`),
+containers stack their children one per line. With a layout it also draws `display: grid`
+containers as grids and `position: absolute` children at their rectangles; it does not place `flex`
+children side by side, hide `display: none` nodes or draw margins. The
+[property reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/properties.md) says which properties it reads.
+
+Documentation: the [quickstart](https://github.com/standardbeagle/strata/blob/main/docs/guide/quickstart.md) and the
+[JSON + Spectre tutorial](https://github.com/standardbeagle/strata/blob/main/docs/guide/tutorial-json-spectre.md).

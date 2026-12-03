@@ -6,6 +6,7 @@ using Strata.Properties.Styling;
 using Strata.Render.TerminalGui;
 using Terminal.Gui.App;
 using Terminal.Gui.Drivers;
+using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
 using ITreeNode = Strata.ITreeNode;
@@ -64,15 +65,71 @@ var projection = new TerminalGuiProjection
     },
 };
 
-// Headless / redirected output (CI, piping): build the view tree once to prove the projection path
-// works, then exit without entering the interactive loop (which needs a real terminal driver).
+// The interaction wiring, shared by the full-screen app and the scripted headless run below.
+// A controller toggles a pseudo-state on a row and reports the change; the sink re-cascades only
+// what that change can affect, re-projects (the projection reconciles its existing views in place)
+// and re-binds the command: subscriptions.
+using var input = new TerminalGuiInputSource();
+var commands = new CommandRegistry();
+using var host = new InteractionHost(input, commands);
+var current = cascade.Compute(table, stylesheet);
+Action? afterChange = null;
+
+void OnStateChanged(TreeChange change)
+{
+    current = cascade.Update(current, [change]);
+    projection.Project(table, current);
+    host.Reconcile(table, current);
+    afterChange?.Invoke();
+}
+
+var focus = new FocusController(rows, onChange: OnStateChanged);
+var selection = new SelectionController(onChange: OnStateChanged);
+SampleCommands.RegisterNavigation(commands, focus);
+// "toggle-select" is bound in the stylesheet on Process:focused only, so ctx.Node is the focused row.
+commands.Register("toggle-select", ctx => selection.Toggle(ctx.Node));
+
+var rootView = projection.Project(table, current);
+host.Reconcile(table, current);
+
+// Headless / redirected output (CI, piping): there is no terminal to draw on. With --keys, replay
+// the keys through the same input source and print each row's state and computed colors after
+// every key; without, build the view tree once and exit.
 if (Console.IsOutputRedirected || Console.IsInputRedirected)
 {
-    var result = cascade.Compute(table, stylesheet);
-    var view = projection.Project(table, result);
-    Console.WriteLine(
-        $"Show-Processes (headless): projected {projection.LiveViewCount} views, " +
-        $"root has {view.SubViews.Count} rows. Run in a real terminal for the interactive UI.");
+    var keysArg = Array.IndexOf(args, "--keys");
+    if (keysArg < 0 || keysArg + 1 >= args.Length)
+    {
+        Console.WriteLine(
+            $"Show-Processes (headless): projected {projection.LiveViewCount} views, " +
+            $"root has {rootView.SubViews.Count} rows. Run in a real terminal for the interactive UI.");
+        projection.Dispose();
+        return;
+    }
+
+    foreach (var name in args[keysArg + 1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    {
+        var key = name switch
+        {
+            "space" => new Key(KeyCode.Space),
+            "down" => new Key(KeyCode.CursorDown),
+            "up" => new Key(KeyCode.CursorUp),
+            _ when name.Length == 1 && char.IsAsciiLetterLower(name[0]) => new Key((KeyCode)char.ToUpperInvariant(name[0])),
+            _ => throw new ArgumentException($"Unknown key '{name}'. Use a letter, space, up or down."),
+        };
+        var before = host.DispatchCount;
+        var eventName = input.HandleKey(key);
+        Console.WriteLine($"{eventName} ({(host.DispatchCount == before ? "no binding" : "dispatched")}):");
+        foreach (var row in rows)
+        {
+            row.TryGetAttribute("Name", out var rowName);
+            var color = current.GetComputed<ColorValue>(row, StylingProperties.Color);
+            var background = current.GetComputed<ColorValue>(row, StylingProperties.Background);
+            var states = string.Join(" ", row.PseudoStates.Order(StringComparer.Ordinal).Select(s => ":" + s));
+            Console.WriteLine($"  {rowName,-8} {ColorName(color)} on {ColorName(background),-12} {states}");
+        }
+    }
+
     projection.Dispose();
     return;
 }
@@ -82,46 +139,25 @@ try
 {
     using var window = new Window
     {
-        Title = "Show-Processes — Strata + Terminal.Gui (q to quit, j/k or arrows to move)",
+        Title = "Show-Processes — Strata + Terminal.Gui (q to quit, j/k or arrows to move, space to select)",
         X = 0,
         Y = 0,
         Width = Dim.Fill(),
         Height = Dim.Fill(),
     };
 
-    // Live input source: Terminal.Gui keystrokes feed the same IInputSource the interaction layer
-    // already speaks. The dispatcher routes them to the FocusController via the command: bindings.
-    using var input = new TerminalGuiInputSource();
-    var commands = new CommandRegistry();
-    using var host = new InteractionHost(input, commands);
-
-    var current = cascade.Compute(table, stylesheet);
-
-    // The re-cascade loop: a focus move toggles :focused, which re-cascades and re-projects in place.
-    // FocusController is assigned before this closure runs (it only fires on a later keystroke), so
-    // capturing it here is safe.
-    FocusController focus = null!;
-    void OnFocusChanged(TreeChange change)
+    // After each state change, move Terminal.Gui focus onto the :focused row and redraw.
+    afterChange = () =>
     {
-        // The controller has already toggled the pseudo-state: update the previous result with that
-        // one change instead of re-cascading the whole tree.
-        current = cascade.Update(current, [change]);
-        projection.Project(table, current); // reconciles the existing view tree
-        host.Reconcile(table, current);
         if (focus.Focused is { } focused && projection.TryGetView(focused, out var focusedView))
         {
             focusedView.SetFocus();
         }
 
         window.SetNeedsDraw();
-    }
+    };
 
-    focus = new FocusController(rows, onChange: OnFocusChanged);
-    SampleCommands.RegisterNavigation(commands, focus);
-
-    var rootView = projection.Project(table, current);
     window.Add(rootView);
-    host.Reconcile(table, current);
 
     window.KeyDown += (_, key) =>
     {
@@ -152,6 +188,14 @@ finally
     projection.Dispose();
     app.Dispose();
 }
+
+// The 16 ANSI color names, by palette index (ColorValue.AnsiIndex); "default" for transparent.
+static string ColorName(ColorValue color) => color.A == 0
+    ? "default"
+    : color.AnsiIndex is { } i
+        ? new[] { "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "gray", "brightred",
+            "brightgreen", "brightyellow", "brightblue", "brightmagenta", "brightcyan", "brightwhite" }[i]
+        : $"#{color.R:x2}{color.G:x2}{color.B:x2}";
 
 // A process row as a Strata tree node. Reference identity (so the projection's reconciliation map
 // and the FocusController's focus ring stay stable) plus IPseudoStateMutable (so focus can toggle

@@ -46,4 +46,6 @@ and `View` in an 80×24 area lays out as:
 Without a text selector no node is measured: a leaf with no declared size has no content size
 of its own.
 
-See the [docs](https://github.com/standardbeagle/strata/tree/main/docs).
+The pass computes rectangles; a projection decides what to draw with them. The Spectre projection
+uses them for grids and `position: absolute` children only (see the
+[property reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/properties.md)).

@@ -22,5 +22,6 @@
     <ProjectReference Include="..\..\src\Strata.Css\Strata.Css.csproj" />
     <ProjectReference Include="..\..\src\Strata.Properties.Styling\Strata.Properties.Styling.csproj" />
     <ProjectReference Include="..\..\src\Strata.Render.Spectre\Strata.Render.Spectre.csproj" />
+    <ProjectReference Include="..\..\src\Strata.Interaction\Strata.Interaction.csproj" />
   </ItemGroup>
 </Project>

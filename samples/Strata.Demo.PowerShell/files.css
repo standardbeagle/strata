@@ -1,0 +1,15 @@
+/* Stylesheet for style-files.ps1. Every row is a Text element; its class is the file
+   extension and its attributes are the file's Name and Length. */
+
+Stack.listing { border: rounded gray; }
+
+Text       { color: white; }
+Text.title { color: brightcyan; font-weight: bold; }
+
+Text.ps1   { color: green; }
+Text.psm1  { color: brightgreen; }
+Text.css   { color: magenta; }
+
+/* Attribute selectors: a prefix match on the name, a numeric comparison on the size. */
+Text[Name^="Strata"]  { text-decoration: underline; }
+Text[Length > 2000]   { font-weight: bold; }

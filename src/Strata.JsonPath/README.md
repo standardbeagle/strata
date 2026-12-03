@@ -13,13 +13,18 @@ dotnet add package StandardBeagle.Strata.JsonPath --prerelease
 using Strata.JsonPath;
 
 var language = new JsonPathSelectorLanguage();
-ISelector sel = language.Parse("$.users[?(@.role == 'admin')]");
-// hand `sel` to the cascade / use sel.Find(root); captures surface in MatchContext
+ISelector admins = language.Parse("$.users[?@.role == 'admin']");
+foreach (var match in admins.Find(root))      // root: a JsonTreeAdapter-wrapped document
+    Console.WriteLine(match.Context.Captures["location"]);   // $['users'][0]
 ```
 
-Wildcards, slices, and filters bind their matched node and path key into `MatchContext.Captures`
-for projections to read. Specificity mapping for JSONPath is documented in
-[docs/02-spec.md §3.2](https://github.com/standardbeagle/strata/blob/main/docs/02-spec.md).
+The selector evaluates against the `JsonNode` each tree node exposes as `Underlying`, so it works
+with `StandardBeagle.Strata.Adapters.JsonNode` without depending on it. Each match's
+`MatchContext.Captures` holds `location` (the normalized path) and `$0`, `$1`, … (its name and index
+segments). Use a JSONPath selector in a `Rule` to style by position in the document.
+
+Documentation: the JSONPath section of the [selector reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/selectors.md) (forms,
+captures, specificity) and the [JSON + Spectre tutorial](https://github.com/standardbeagle/strata/blob/main/docs/guide/tutorial-json-spectre.md).
 
 ## Licensing
 

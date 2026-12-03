@@ -21,6 +21,14 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   CI runs it for `1.0.0` (stable, no prerelease) and `1.0.0-rc.1` (module prerelease `rc1`).
 - `SECURITY.md` (private reporting through GitHub security advisories), `CONTRIBUTING.md`, Dependabot
   (NuGet and GitHub Actions, weekly, grouped), issue and pull request templates.
+- **User guide (`docs/guide/`)**: a quickstart (C# and PowerShell), a selector reference, a property
+  reference and three tutorials (styling PowerShell output, JSON with Spectre and JSONPath, an
+  interactive Terminal.Gui app). Each tutorial is a sample CI builds and runs:
+  `samples/Strata.Demo.Quickstart`, `samples/Strata.Demo.JsonReport`,
+  `samples/Strata.Demo.PowerShell/style-files.ps1`, and `samples/Strata.Demo.TerminalGui`, which
+  gains selection (`:selected`, space) and a scripted headless mode (`--keys`). A test checks the
+  property reference against the registered descriptors. The package READMEs link the guide and
+  their examples compile.
 
 ### Changed
 
