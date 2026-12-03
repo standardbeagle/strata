@@ -12,3 +12,5 @@ Strata.Render.Spectre.SpectreProjection.Project(Strata.ITreeNode! root, Strata.I
 Strata.Render.Spectre.SpectreProjection.SpectreProjection() -> void
 Strata.Render.Spectre.SpectreProjection.TextSelector.get -> System.Func<Strata.ITreeNode!, string!>!
 Strata.Render.Spectre.SpectreProjection.TextSelector.init -> void
+Strata.Render.Spectre.SpectreProjection.TerminalBackground.get -> Strata.Properties.Styling.ColorValue?
+Strata.Render.Spectre.SpectreProjection.TerminalBackground.init -> void

@@ -49,7 +49,7 @@ var styles = new Cascade(registry).Compute(root, sheet);
 // Render with the layout pass so the grids get their columns. The default text of a node is its
 // JSON value; containers draw only their children.
 var projection = new SpectreProjection();
-AnsiConsole.Write(projection.Project(root, styles, new Strata.Layout.Yoga.Size(60, 20)));
+AnsiConsole.Write(projection.Project(root, styles, new Strata.Layout.Yoga.Size(60, -1)));
 
 // What did each JSONPath rule match? The captures name the slice.
 Console.WriteLine();

@@ -112,32 +112,48 @@ public static class CellText
     public static (int Width, int Height) Measure(string text, int? wrapWidth)
     {
         ArgumentNullException.ThrowIfNull(text);
+        var maxWidth = 0;
+        var height = 0;
+        foreach (var line in Wrap(text, wrapWidth))
+        {
+            maxWidth = Math.Max(maxWidth, Width(line));
+            height++;
+        }
+
+        return (maxWidth, height);
+    }
+
+    /// <summary>
+    /// The lines <paramref name="text"/> is drawn as, the lines <see cref="Measure"/> counts: tabs
+    /// expanded, split at every <c>\n</c>, and each line wider than <paramref name="wrapWidth"/>
+    /// wrapped as <see cref="Measure"/> describes. Empty text is no lines.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="wrapWidth">The line width to wrap to, or <see langword="null"/> not to wrap.</param>
+    public static IReadOnlyList<string> Wrap(string text, int? wrapWidth)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var lines = new List<string>();
         if (text.Length == 0)
         {
-            return (0, 0);
+            return lines;
         }
 
         var expanded = ExpandTabs(text);
         var limit = wrapWidth is { } w ? Math.Max(1, w) : int.MaxValue;
-        var maxWidth = 0;
-        var height = 0;
         var rest = expanded.AsSpan();
         while (true)
         {
             // Only \n breaks a line; a \r is a control character drawn as its stand-in.
             var newline = rest.IndexOf('\n');
             var line = newline < 0 ? rest : rest[..newline];
-            var natural = Width(line);
-            if (natural <= limit)
+            if (Width(line) <= limit)
             {
-                maxWidth = Math.Max(maxWidth, natural);
-                height++;
+                lines.Add(line.ToString());
             }
             else
             {
-                var (lineWidth, lines) = WrapLine(line, limit);
-                maxWidth = Math.Max(maxWidth, lineWidth);
-                height += lines;
+                WrapLine(line, limit, lines);
             }
 
             if (newline < 0)
@@ -148,16 +164,16 @@ public static class CellText
             rest = rest[(newline + 1)..];
         }
 
-        return (maxWidth, height);
+        return lines;
     }
 
-    /// <summary>Greedy wrap of one line (no newlines) to <paramref name="limit"/> cells.</summary>
-    private static (int Width, int Lines) WrapLine(ReadOnlySpan<char> line, int limit)
+    /// <summary>Greedy wrap of one line (no newlines) to <paramref name="limit"/> cells, appended to <paramref name="output"/>.</summary>
+    private static void WrapLine(ReadOnlySpan<char> line, int limit, List<string> output)
     {
-        var lines = 1;
-        var maxWidth = 0;
+        var sb = new StringBuilder();
         var current = 0;          // cells on the current visual line, trailing spaces excluded
-        var pendingSpaces = 0;    // spaces seen since the last word, placed only if a word follows
+        var pendingSpaces = 0;    // cells of spaces seen since the last word, placed only if a word follows
+        var spaceStart = -1;      // where those spaces start
         var lineStart = true;     // still at the start of the source line: leading spaces are content
         var i = 0;
         while (i < line.Length)
@@ -165,6 +181,11 @@ public static class CellText
             Rune.DecodeFromUtf16(line[i..], out var rune, out var consumed);
             if (IsBreakingSpace(rune))
             {
+                if (spaceStart < 0)
+                {
+                    spaceStart = i;
+                }
+
                 pendingSpaces += Width(rune);
                 i += consumed;
                 continue;
@@ -173,15 +194,10 @@ public static class CellText
             if (lineStart)
             {
                 // Leading indentation is drawn: commit it, folding it if it alone overflows.
-                current = pendingSpaces;
-                while (current > limit)
-                {
-                    maxWidth = limit;
-                    lines++;
-                    current -= limit;
-                }
-
+                current = FoldSpaces(pendingSpaces, limit, output);
+                sb.Append(' ', current);
                 pendingSpaces = 0;
+                spaceStart = -1;
                 lineStart = false;
             }
 
@@ -202,19 +218,26 @@ public static class CellText
 
             if (current + pendingSpaces + wordWidth <= limit)
             {
+                if (spaceStart >= 0)
+                {
+                    sb.Append(line[spaceStart..start]);
+                }
+
+                sb.Append(line[start..i]);
                 current += pendingSpaces + wordWidth;
             }
             else
             {
                 if (current > 0)
                 {
-                    maxWidth = Math.Max(maxWidth, current);
-                    lines++;
+                    output.Add(sb.ToString());
+                    sb.Clear();
                     current = 0;
                 }
 
                 if (wordWidth <= limit)
                 {
+                    sb.Append(line[start..i]);
                     current = wordWidth;
                 }
                 else
@@ -225,32 +248,43 @@ public static class CellText
                         var rw = Width(r);
                         if (current > 0 && current + rw > limit)
                         {
-                            maxWidth = Math.Max(maxWidth, current);
-                            lines++;
+                            output.Add(sb.ToString());
+                            sb.Clear();
                             current = 0;
                         }
 
+                        sb.Append(r.ToString());
                         current += rw;
                     }
                 }
             }
 
             pendingSpaces = 0;
+            spaceStart = -1;
         }
 
         if (lineStart)
         {
             // A line of nothing but spaces wider than the limit: drawn as folded spaces.
-            current = pendingSpaces;
-            while (current > limit)
-            {
-                maxWidth = limit;
-                lines++;
-                current -= limit;
-            }
+            sb.Append(' ', FoldSpaces(pendingSpaces, limit, output));
         }
 
-        return (Math.Max(maxWidth, current), lines);
+        output.Add(sb.ToString());
+    }
+
+    /// <summary>
+    /// Fold <paramref name="cells"/> of leading spaces to <paramref name="limit"/>: every full line
+    /// of spaces goes to <paramref name="output"/>, and the cells left for the current line are returned.
+    /// </summary>
+    private static int FoldSpaces(int cells, int limit, List<string> output)
+    {
+        while (cells > limit)
+        {
+            output.Add(new string(' ', limit));
+            cells -= limit;
+        }
+
+        return cells;
     }
 
     /// <summary>A space a line may break at (Unicode Zs), other than the no-break spaces.</summary>

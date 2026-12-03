@@ -82,47 +82,44 @@ pwsh -NoProfile -File samples/Strata.Demo.PowerShell/style-files.ps1
 With the module installed instead, pass its folder: `-ModulePath <folder>`. `-Path` lists another
 directory.
 
-Output on Linux (PowerShell 7.6), with the color escape sequences removed; the sizes are the sample
-files' sizes in this release:
+Output on Linux (PowerShell 7.6) redirected to a file, so without color; the sizes are the sample
+files' sizes in this release. The output is laid out across the console's width (80 cells when it is
+not a terminal), and the `Stack` is a block, as wide as that, so its border spans the width:
 
 ```
-╭───────────────────────────────────╮
-│17 files in Strata.Demo.PowerShell │
-│bootstrap.ps1           1,166 bytes│
-│convert-images.ps1      2,423 bytes│
-│dashboard.css             313 bytes│
-│db-query.ps1            1,012 bytes│
-│DemoHelpers.psm1        2,221 bytes│
-│demos.css                 864 bytes│
-│dev-pipeline.ps1        2,925 bytes│
-│files.css                 562 bytes│
-│monitor.css               195 bytes│
-│monitor.ps1               534 bytes│
-│ping-monitor.ps1        1,623 bytes│
-│ping-plus.ps1           2,481 bytes│
-│port-scan.ps1           2,835 bytes│
-│query.css                 343 bytes│
-│StrataTemplates.psm1      720 bytes│
-│style-files.ps1         1,430 bytes│
-│uptime-monitor.ps1      1,622 bytes│
-╰───────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│17 files in Strata.Demo.PowerShell                                            │
+│bootstrap.ps1           1,166 bytes                                           │
+│convert-images.ps1      2,423 bytes                                           │
+│dashboard.css             313 bytes                                           │
+│db-query.ps1            1,012 bytes                                           │
+│DemoHelpers.psm1        2,221 bytes                                           │
+│demos.css                 864 bytes                                           │
+│dev-pipeline.ps1        2,925 bytes                                           │
+│files.css                 562 bytes                                           │
+│monitor.css               195 bytes                                           │
+│monitor.ps1               534 bytes                                           │
+│ping-monitor.ps1        1,623 bytes                                           │
+│ping-plus.ps1           2,481 bytes                                           │
+│port-scan.ps1           2,835 bytes                                           │
+│query.css                 343 bytes                                           │
+│StrataTemplates.psm1      720 bytes                                           │
+│style-files.ps1         1,430 bytes                                           │
+│uptime-monitor.ps1      1,622 bytes                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-The escape sequences themselves, with `ESC` for the escape character (`Show-StrataView` writes
-them even when its output is piped). `38;5;N` selects palette color N: 2 green, 5 magenta, 8 gray,
-10 bright green, 14 bright cyan; `1;` is bold and `4;` underline:
+`Show-StrataView` writes color only to a terminal. Piped into another command it sends the rendered
+lines down the pipeline as plain text, and with `NO_COLOR` set or standard output redirected it writes
+plain text; `-ForceColor` keeps the escape sequences. With `ESC` for the escape character,
+`$layout | Show-StrataView -Stylesheet files.css -ForceColor | Select-Object -First 4` gives the
+lines below. `38;5;N` selects palette color N: 2 green, 8 gray, 14 bright cyan; `1;` is bold:
 
 ```
-ESC[38;5;8m│ESC[0mESC[1;38;5;14m17 files in Strata.Demo.PowerShellESC[0m ESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[38;5;2mbootstrap.ps1           1,166 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[1;38;5;2mconvert-images.ps1      2,423 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[38;5;5mdashboard.css             313 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[38;5;2mdb-query.ps1            1,012 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[1;38;5;10mDemoHelpers.psm1        2,221 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[38;5;5mdemos.css                 864 bytesESC[0mESC[38;5;8m│ESC[0m
-...
-ESC[38;5;8m│ESC[0mESC[4;38;5;10mStrataTemplates.psm1      720 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[38;5;2mstyle-files.ps1         1,430 bytesESC[0mESC[38;5;8m│ESC[0m
+ESC[38;5;8m╭──────────────────────────────────────────────────────────────────────────────╮ESC[0m
+ESC[38;5;8m│ESC[0mESC[1;38;5;14m17 files in Strata.Demo.PowerShellESC[0m                                            ESC[38;5;8m│ESC[0m
+ESC[38;5;8m│ESC[0mESC[38;5;2mbootstrap.ps1           1,166 bytesESC[0m                                           ESC[38;5;8m│ESC[0m
+ESC[38;5;8m│ESC[0mESC[1;38;5;2mconvert-images.ps1      2,423 bytesESC[0m                                           ESC[38;5;8m│ESC[0m
 ```
 
 ## 4. When the stylesheet has a mistake
@@ -141,20 +138,19 @@ WARNING: /tmp/typo.css:1:8: Unknown property 'colr'
 hello
 ```
 
-Layout properties (`display`, `width`, `grid-template-columns`, …) are not registered by the module,
-so a stylesheet written for the C# layout pass draws a warning for each of them. With
-`/tmp/layout.css`:
+Layout properties (`display`, `width`, `padding`, `grid-template-columns`, …) are registered too, and
+the output is laid out across the console's width. With `/tmp/layout.css`:
 
 ```css
-Stack { display: flex; flex-direction: row; }
-Text { width: 20; color: green; }
+Stack { display: flex; flex-direction: row; gap: 2; }
+Text { width: 12; padding-left: 1; color: green; }
 ```
 
+`Stack { Text 'one'; Text 'two'; Text 'three' } | Show-StrataView -Stylesheet /tmp/layout.css` draws
+the texts side by side:
+
 ```
-WARNING: /tmp/layout.css:1:9: Unknown property 'display'
-WARNING: /tmp/layout.css:1:24: Unknown property 'flex-direction'
-WARNING: /tmp/layout.css:2:8: Unknown property 'width'
-hello
+ one           two           three
 ```
 
 A selector the module cannot use drops its whole rule, with a warning. A single comparison such as
@@ -171,8 +167,8 @@ hello
 - Elements: `Stack`, `Card`, `Text`, `Graph` (a sparkline), `Element -Kind <any>`, and for full-screen
   apps `Button`, `TextField`, `List`.
 - Properties: the styling set (`color`, `background`, `font-weight`, `font-style`, `text-decoration`,
-  `border`, …) and `command`. The Spectre renderer draws each element on its own line and does not
-  draw padding or margins outside dialogs. See the [property reference](properties.md).
+  `border`, …), the layout set (`display`, `width`, `padding`, `gap`, …) and `command`. See the
+  [property reference](properties.md).
 - Selectors: everything in the [selector reference](selectors.md) except typed `[expr]` predicates
   (shown above).
 
