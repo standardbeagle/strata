@@ -76,9 +76,13 @@ public static class StrataConsole
                 null => ColorSystemSupport.Detect,
             },
             Out = new AnsiConsoleOutput(writer),
+
+            // Spectre's CI enrichers (GitHub Actions, …) turn ANSI back on; an explicit choice stands.
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = color is null },
         });
-        if (color is not null)
+        if (color is { } explicitColor)
         {
+            console.Profile.Capabilities.Ansi = explicitColor;
             console.Profile.Capabilities.Unicode = true;
         }
 
