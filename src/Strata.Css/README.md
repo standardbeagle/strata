@@ -1,8 +1,11 @@
 # StandardBeagle.Strata.Css
 
 The CSS subset selector language for [Strata](https://github.com/standardbeagle/strata):
-type, id, class, attribute (5 operators), the four combinators, and pseudo-classes
-(`:not` `:is` `:where` `:has` `:nth-child` and friends). AOT- and trim-clean by default.
+type, id, class, attribute (`=` `^=` `$=` `*=` `~=` `|=`, presence and numeric comparison), the
+four combinators, and pseudo-classes (`:not` `:is` `:where` `:has`, `:nth-child`/`:nth-last-child`,
+the `-of-type` family and friends). Stylesheets accept the CSS-wide keywords (`initial`,
+`inherit`, `unset`, `revert`) for every property and expand shorthand properties into their
+longhands. AOT- and trim-clean by default.
 
 ```bash
 dotnet add package StandardBeagle.Strata.Css --prerelease

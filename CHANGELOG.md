@@ -17,6 +17,44 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   sibling or later sibling to the subject, each landing on a node with the next compound's kind, id
   and classes) and which keys its subject's ancestors must carry. `CssSelector` describes both. The
   existing four-argument constructor is unchanged and describes neither.
+- **CSS-wide keywords `initial`, `inherit`, `unset` and `revert` for every property** (CSS Cascade
+  4 §7.3). `CssStylesheetParser` stores them as a `CascadeKeywordValue` (Strata.Abstractions)
+  without calling the descriptor, and the cascade resolves them when a computed value is read:
+  `inherit` takes the parent's computed value for any property (the initial value at the root),
+  `unset` inherits an inherited property and resets any other, `initial` gives the descriptor's
+  initial value. `revert` acts as `unset`: Strata has one cascade origin, so there is no
+  user-agent or user style to roll back to. A keyword takes part in the cascade like any value
+  (specificity, `!important`, order) and incremental updates need nothing extra.
+- **Shorthand properties** (`IShorthandPropertyDescriptor`, Strata.Abstractions;
+  `ShorthandValue`, `BoxShorthandPropertyDescriptor`, `ShorthandTokens`, Strata.Core). The parser
+  stores a shorthand as one declaration per longhand, in place, so a later longhand overrides one
+  side and a later shorthand resets them all; a longhand the value omits gets its initial value.
+- **`padding` and `margin` take 1 to 4 values**, CSS order (all; top/bottom right/left; top
+  right/left bottom; top right bottom left), and have per-side longhands `padding-top`,
+  `padding-right`, `padding-bottom`, `padding-left` and the `margin-*` four. The Yoga layout pass
+  applies each side.
+- **Borders: `border-style`, `border-color` and the `border` shorthand.** `border-style` is
+  `none` (initial), `solid`, `double`, `dashed`, `dotted`, or the terminal styles `rounded`,
+  `heavy`, `ascii` (`hidden` reads as `none`; `groove`/`ridge`/`inset`/`outset` as `solid`). A
+  border takes one cell on every side in the Yoga layout pass, and the Spectre projection draws it
+  as a box around the node (dashed and dotted draw solid), in `border-color` or, when that is the
+  initial `transparent`, the node's `color` (CSS's `currentcolor`). `border: <style> <color>
+  <width>` in any order; a width is accepted and ignored except `0`, which draws no border. Not
+  supported: per-side borders, `border-width`, `border-radius`, and drawing in the Terminal.Gui
+  projection.
+- **`flex-wrap: nowrap | wrap | wrap-reverse`** for `display: flex` containers, through the Yoga
+  layout pass. A wrapping container's lines share its free cross space, as CSS's initial
+  `align-content: normal` does (Yoga's default is `flex-start`).
+- **Selectors `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-of-type()`,
+  `:nth-last-of-type()` and `:nth-last-child()`.** "Type" is the node's `Kind` (a kind-hierarchy
+  entry does not make two kinds one type); a node without a parent is first, last and only of its
+  type. Inside a cascade each parent's per-kind positions are computed once. They report
+  `SelectorReach.SiblingPosition` for incremental updates.
+- **Attribute operators `~=` (one of the value's whitespace-separated words) and `|=` (the value,
+  or the value followed by `-`)**, with Selectors 4 edge cases: an empty word, or a word with
+  whitespace, matches nothing.
+- The AngleSharp differential test generates the new pseudo-classes and operators, so AngleSharp
+  checks them on the same 10,000 random selectors.
 - **The `Strata.PowerShell` module is built and smoke-tested.** `src/Strata.PowerShell/Strata.PowerShell.csproj`
   lays the module out in its build output: the manifest with `ModuleVersion` and `Prerelease` stamped
   from the git tag by MinVer (`v0.1.0-alpha.6` → `0.1.0` + `alpha6`), the script module, and every
@@ -44,12 +82,13 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   `InteractiveSessionUpdateTests` (sheet with `Row:focused + Row`) re-matches rows 10 and 11: 11
   `Matches` calls, where it re-matched every row from 10 on (220 of a compute's 277). `.a ~ .b`
   re-matches only the later `.b` siblings (29 calls instead of 789 on 400 siblings); `A + B C` only
-  the `C` cells under the next sibling (and the changed node's own, 41 calls instead of 357). Insertions also re-cascade the next sibling; removals,
-  whose old position is not known, every remaining child a path's first sibling step admits. A sheet
+  the `C` cells under the next sibling (and the changed node's own, 41 calls instead of 357). Insertions also re-cascade the
+  next sibling; removals, whose old position is not known, every remaining child a path's first sibling step admits. A sheet
   with a rule that does not describe its paths keeps the reach-based update. Results equal a fresh
   compute.
 - **Deep trees cost O(nodes), not O(nodes × depth)** (spec §4.4), counted in ancestor steps and
-  `Matches` calls: a result memoises inherited-value lookups per (ancestor, property), thread-safely;
+  `Matches` calls: a result memoises inherited-value resolution (CSS-wide keywords included) per (node,
+  property), thread-safely;
   the cascade keeps an exact ancestor filter of kinds, ids and classes and skips a rule like
   `.absent .x` without matching; inside a cascade the CSS matcher memoises "an ancestor matches the
   rest of the selector" for descendant combinators, and "a descendant matches" for a one-compound
@@ -57,6 +96,10 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   steps instead of 500,500; a compute with `.top .x`, `.absent .x` and `.x .x .x` takes 5,001
   instead of 1,005,002 (and 1,999 `Matches` calls instead of 3,000); `N:has(.p)` enumerates 2,999
   children instead of 501,500.
+- **`padding` and `margin` are now shorthands.** The cascade stores only their longhands, so
+  `GetComputed<LengthValue>(node, "padding")` no longer gives the padding (a shorthand's
+  computed value is its `ShorthandValue` initial, and the cast fails): read `padding-top` and the
+  other sides. A `Declaration("padding", …)` built in code is no longer read by the layout pass.
 - **`Show-Styled` is now `Show-StrataView`** (Strata.PowerShell), so every verb-noun command in the
   module carries the `Strata` prefix. ps-bash ships its own `Show-Styled`/`Format-Styled`, and
   importing both modules made one shadow the other. No alias keeps the old name.

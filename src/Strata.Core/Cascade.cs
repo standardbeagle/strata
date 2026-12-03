@@ -743,21 +743,14 @@ internal sealed class CascadeResult : ICascadeResult
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(property);
 
-        // 1. Local declared value.
-        if (_byNode.TryGetValue(node, out var local)
-            && local.WinningByProperty.TryGetValue(property, out var rd))
+        // Declared, inherited (iteratively up the ancestors), or a CSS-wide keyword resolved.
+        var descriptor = _properties.TryGet(property, out var registered) ? registered : null;
+        if (TryResolve(node, property, descriptor, out var resolved))
         {
-            return (TValue)rd.Value;
+            return (TValue)resolved;
         }
 
-        // 2. Inherited from the nearest ancestor that declares it (if descriptor inherits).
-        if (_properties.TryGet(property, out var descriptor) && descriptor.Inherits
-            && NearestDeclaring(node, property) is { Declaration: { } inherited })
-        {
-            return (TValue)inherited.Value;
-        }
-
-        // 3. Initial value.
+        // Initial value.
         if (descriptor is not null)
         {
             return (TValue)descriptor.Initial;
@@ -765,6 +758,115 @@ internal sealed class CascadeResult : ICascadeResult
 
         throw new InvalidOperationException(
             $"Property '{property}' is not registered and has no declared value on this node.");
+    }
+
+    /// <summary>
+    /// The value <paramref name="node"/> takes from the cascade: its own declared value, else an
+    /// ancestor's for an inherited property. A CSS-wide keyword (<see cref="CascadeKeywordValue"/>)
+    /// takes the parent's value (<c>inherit</c>, and <c>unset</c>/<c>revert</c> on an inherited
+    /// property) or the initial value (<c>initial</c>, and <c>unset</c>/<c>revert</c> otherwise).
+    /// <see langword="false"/> means the initial value. Iterative, so depth is not stack depth.
+    /// </summary>
+    private bool TryResolve(ITreeNode node, string property, IPropertyDescriptor? descriptor, out IPropertyValue value)
+    {
+        var inherits = descriptor?.Inherits == true;
+        if (inherits)
+        {
+            value = ResolveInherited(node, property)!;
+            return value is not null;
+        }
+
+        for (var cursor = node; cursor is not null; cursor = cursor.Parent)
+        {
+            if (_byNode.TryGetValue(cursor, out var result)
+                && result.WinningByProperty.TryGetValue(property, out var declared))
+            {
+                if (declared.Value is not CascadeKeywordValue keyword)
+                {
+                    value = declared.Value;
+                    return true;
+                }
+
+                if (!keyword.TakesParentValue(inherits))
+                {
+                    break;
+                }
+            }
+            else if (!inherits)
+            {
+                break;
+            }
+        }
+
+        value = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// <see cref="TryResolve"/> for an inherited property, memoised per (node, property) for the
+    /// life of this result: the value a node resolves to, or <see langword="null"/> for the
+    /// initial value. The walk up stops at the first node that settles the value (a declared
+    /// value, a keyword that does not take the parent's value) or whose answer is known, and
+    /// records the answer for every node it passed, so reading a property on every node of a tree
+    /// of depth d costs O(nodes) ancestor steps, not O(nodes × d). The result may be read from
+    /// several threads: the memo is a concurrent dictionary, and a race computes an equal entry.
+    /// </summary>
+    private IPropertyValue? ResolveInherited(ITreeNode node, string property)
+    {
+        var memo = _resolved;
+        if (memo is null)
+        {
+            Interlocked.CompareExchange(ref _resolved, new ConcurrentDictionary<(ITreeNode, string), Resolution>(), null);
+            memo = _resolved;
+        }
+
+        List<ITreeNode>? passed = null;
+        IPropertyValue? found = null;
+        for (var cursor = node; cursor is not null; cursor = cursor.Parent)
+        {
+            if (memo.TryGetValue((cursor, property), out var known))
+            {
+                found = known.Value;
+                break;
+            }
+
+            (passed ??= new List<ITreeNode>()).Add(cursor);
+            if (_byNode.TryGetValue(cursor, out var result)
+                && result.WinningByProperty.TryGetValue(property, out var declared))
+            {
+                if (declared.Value is not CascadeKeywordValue keyword)
+                {
+                    found = declared.Value;
+                    break;
+                }
+
+                if (!keyword.TakesParentValue(inherit: true))
+                {
+                    break; // initial
+                }
+            }
+        }
+
+        if (passed is not null)
+        {
+            var resolution = found is null ? Resolution.Initial : new Resolution(found);
+            foreach (var n in passed)
+            {
+                memo.TryAdd((n, property), resolution);
+            }
+        }
+
+        return found;
+    }
+
+    private ConcurrentDictionary<(ITreeNode, string), Resolution>? _resolved;
+
+    /// <summary>A memoised resolved value; <see langword="null"/> means the initial value.</summary>
+    private sealed class Resolution(IPropertyValue? value)
+    {
+        public static readonly Resolution Initial = new(null);
+
+        public IPropertyValue? Value { get; } = value;
     }
 
     public bool TryGetComputed<TValue>(ITreeNode node, string property, out TValue value)

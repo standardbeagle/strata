@@ -120,8 +120,10 @@ public enum SelectorReach
     /// <summary>The candidate's earlier siblings (adjacent and general sibling combinators).</summary>
     PrecedingSiblings = 2,
 
-    /// <summary>The candidate's position among its siblings (<c>:nth-child</c>, <c>:first-child</c>,
-    /// <c>:last-child</c>, <c>:only-child</c>).</summary>
+    /// <summary>The candidate's position among its siblings, or among its siblings of its kind
+    /// (<c>:nth-child</c>, <c>:nth-last-child</c>, <c>:first-child</c>, <c>:last-child</c>,
+    /// <c>:only-child</c>, and the <c>-of-type</c> forms). A sibling's kind never changes, so an
+    /// insertion or removal is the only change that can move it.</summary>
     SiblingPosition = 4,
 
     /// <summary>Whether the candidate has children (<c>:empty</c>), not their state.</summary>

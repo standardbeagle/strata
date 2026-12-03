@@ -125,7 +125,53 @@ public sealed class SpectreProjection : IProjection<IRenderable>
 
         // A Dialog/Modal/Popup node floats its content inside a bordered, titled box — the static
         // equivalent of the Terminal.Gui Window the interactive projection raises for the same kind.
-        return IsDialog(node) ? WrapDialog(node, content) : content;
+        if (IsDialog(node))
+        {
+            return WrapDialog(node, content);
+        }
+
+        return BorderOf(node, cascade) is { } border ? WrapBorder(node, cascade, content, border) : content;
+    }
+
+    /// <summary>
+    /// The box border a <c>border-style</c> other than <c>none</c> draws, or <see langword="null"/>.
+    /// Spectre has no dashed or dotted box, so those draw solid.
+    /// </summary>
+    private static BoxBorder? BorderOf(ITreeNode node, ICascadeResult cascade)
+    {
+        if (!cascade.TryGetComputed<EnumValue>(node, StylingProperties.BorderStyle, out var style))
+        {
+            return null;
+        }
+
+        return style.Value switch
+        {
+            "none" => null,
+            "double" => BoxBorder.Double,
+            "rounded" => BoxBorder.Rounded,
+            "heavy" => BoxBorder.Heavy,
+            "ascii" => BoxBorder.Ascii,
+            _ => BoxBorder.Square,
+        };
+    }
+
+    /// <summary>
+    /// Draw a CSS border around <paramref name="content"/>: one cell on each side, as the layout
+    /// pass reserves, with no padding of its own. An unset (<c>transparent</c>) <c>border-color</c>
+    /// draws in the node's <c>color</c>, CSS's <c>currentcolor</c>.
+    /// </summary>
+    private Panel WrapBorder(ITreeNode node, ICascadeResult cascade, IRenderable content, BoxBorder border)
+    {
+        var color = cascade.TryGetComputed<ColorValue>(node, StylingProperties.BorderColor, out var borderColor)
+            ? SpectreColorMap.ToSpectre(borderColor, ColorSystem)
+            : null;
+        color ??= SpectreColorMap.ToSpectre(cascade.GetComputed<ColorValue>(node, StylingProperties.Color), ColorSystem);
+        return new Panel(content)
+        {
+            Border = border,
+            BorderStyle = new Style(foreground: color),
+            Padding = new Padding(0, 0, 0, 0),
+        };
     }
 
     private IRenderable RenderContent(ITreeNode node, ICascadeResult cascade, LayoutResult? layout)
@@ -197,7 +243,7 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     private static bool IsPlainContainer(ITreeNode node, ICascadeResult cascade, LayoutResult? layout, out List<ITreeNode> children)
     {
         children = node.Children.ToList();
-        if (children.Count == 0 || IsDialog(node))
+        if (children.Count == 0 || IsDialog(node) || BorderOf(node, cascade) is not null)
         {
             return false;
         }

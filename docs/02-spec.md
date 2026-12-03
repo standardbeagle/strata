@@ -259,6 +259,8 @@ The CSS selector grammar is a subset of [Selectors Level 4](https://drafts.csswg
 | Attribute starts | `[Name^="chr"]` | |
 | Attribute ends | `[Name$="me"]` | |
 | Attribute contains | `[Name*="rom"]` | |
+| Attribute word | `[Tags~="hot"]` | One of the value's words, split at CSS whitespace (space, tab, LF, CR, FF). An empty word, or one containing whitespace, matches nothing. |
+| Attribute dash-prefix | `[Lang\|="en"]` | Exactly the value, or the value followed by `-` (`en`, `en-US`). `[a\|=""]` matches `""` and values starting with `-`. |
 | Attribute exists | `[CPU]` | Attribute is present (any value). |
 | Attribute compare | `[CPU > 50]`, `[CPU <= 0.5]` | `>` `>=` `<` `<=` against a number, read through `TryGetAttribute` (CLR numerics, or text that parses in the invariant culture). No reflection, so it needs no opt-in. An attribute that is missing or not a number does not match. With `CssPredicates.Enable()`, a node with no such attribute is tested against `Underlying` instead. `[CPU = 50]` compares numerically too. |
 | **Typed predicate** | `[CPU > 50 and Name.StartsWith("chr")]` | See below. |
@@ -271,7 +273,7 @@ The CSS selector grammar is a subset of [Selectors Level 4](https://drafts.csswg
 
 #### Typed predicate extension
 
-The `[expr]` form is overloaded. A single `IDENT op NUMBER` comparison is the native attribute compare above. If the expression contains an operator other than the string operators above (`=`, `^=`, `$=`, `*=`), or contains identifiers other than the attribute name on the left, it is parsed as a **predicate expression** and compiled via `System.Linq.Dynamic.Core` against the underlying object's type at adapter registration time.
+The `[expr]` form is overloaded. A single `IDENT op NUMBER` comparison is the native attribute compare above. If the expression contains an operator other than the string operators above (`=`, `^=`, `$=`, `*=`, `~=`, `|=`), or contains identifiers other than the attribute name on the left, it is parsed as a **predicate expression** and compiled via `System.Linq.Dynamic.Core` against the underlying object's type at adapter registration time.
 
 ```css
 Process[CPU > 50]
@@ -294,7 +296,10 @@ Built-in:
 - `:root` — `Parent == null`
 - `:empty` — `!Children.Any()`
 - `:first-child`, `:last-child`, `:only-child`
-- `:nth-child(an+b)`
+- `:nth-child(an+b)`, `:nth-last-child(an+b)` (counted from the last sibling)
+- `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-of-type(an+b)`,
+  `:nth-last-of-type(an+b)` — counted among the siblings with the same `Kind` (the node's own
+  kind: a kind-hierarchy entry does not make two kinds one type)
 - `:not(s1, s2, ...)` — negation
 - `:has(rs1, rs2, ...)` — a relative selector list, anchored at the element tested (Selectors 4
   §4.5): `:has(> a)` (child), `:has(+ a)`, `:has(~ a)`, `:has(a b)` (an `a` inside the element with
@@ -317,8 +322,8 @@ public interface IPseudoClassRegistry
 A functional pseudo-class takes an argument string: `:has-cpu-over("50")`.
 
 The tree-structural pseudo-classes count a node's *inclusive* siblings (Selectors 4 §13.3), so a
-node without a parent is first, last and only: the root matches `:first-child`, `:only-child` and
-`:nth-child(1)`, as a browser's document element does. Combinators backtrack as in a browser: in
+node without a parent is first, last and only: the root matches `:first-child`, `:only-child`,
+`:nth-child(1)` and the `-of-type` forms, as a browser's document element does. Combinators backtrack as in a browser: in
 `A > B D`, any `B` ancestor of `D` whose parent is an `A` will do, not only the nearest `B`.
 `[attr^=""]`, `[attr$=""]` and `[attr*=""]` match nothing (Selectors 4 §6.2).
 
@@ -338,9 +343,7 @@ registered before the sheet that uses it is parsed.
 - Logical combinators in attribute selectors (`[a=b], [c=d]` inside `[]`)
 - Namespace prefixes
 - Case-insensitive attribute matching `[attr=value i]` and the `s` flag (deferred)
-- The `~=` (word) and `|=` (dash-prefix) attribute operators
-- `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`, `:first-of-type`,
-  `:last-of-type`, `:only-of-type`, and `:nth-child(an+b of S)`
+- `:nth-child(an+b of S)` and `:nth-last-child(an+b of S)`
 - Forgiving selector lists: an invalid item inside `:is()`/`:where()` makes the whole selector
   invalid (CSS drops just the item)
 - Escapes in identifiers (`.a\:b`, `#\31 23`); escapes work in quoted attribute values
@@ -482,7 +485,7 @@ is equivalent to two separate rules.
 
 ### 5.3 Property values
 
-Values are parsed per `IPropertyDescriptor.Parse`. Common forms (defined in `Strata.Properties.Styling`):
+Values are parsed per `IPropertyDescriptor.Parse`, except the CSS-wide keywords (below). Common forms (defined in `Strata.Properties.Styling`):
 
 | Type | Examples |
 |---|---|
@@ -513,6 +516,49 @@ the other colour functions are not supported: the declaration is dropped with a 
 Lengths follow CSS ranges: sizes (`width`, `min-*`, `max-*`, `flex-basis`), `padding`, gaps and grid
 tracks cannot be negative; `margin` and the insets can. `max-width`/`max-height` accept `none`. A
 value out of range, `fr` outside a track list, or a non-finite number is an invalid value.
+
+**CSS-wide keywords** (CSS Cascade 4 §7.3). `initial`, `inherit`, `unset` and `revert` (ASCII
+case-insensitive) are valid for every property and never reach its descriptor: the declaration
+stores a `CascadeKeywordValue`, which takes part in the cascade like any value (specificity,
+`!important`, order) and is resolved when the computed value is read:
+
+| Keyword | Computed value |
+|---|---|
+| `initial` | The descriptor's `Initial`. |
+| `inherit` | The parent's computed value, for any property (inherited or not); the initial value at the root. |
+| `unset` | `inherit` for an inherited property, `initial` for any other. |
+| `revert` | Same as `unset`: Strata has one cascade origin, so there is no user-agent or user style to roll back to (as a browser's author-origin `revert` behaves when neither sets the property). |
+
+`revert-layer` is not a keyword (there are no layers) and goes to the descriptor like any text.
+`GetOrigin` reports a keyword as `Declared` by the rule that declared it. The additive `command:`
+property (Interaction) ignores a keyword.
+
+**Shorthands.** A descriptor that implements `IShorthandPropertyDescriptor` names its longhands and
+expands a value into one value per longhand; the stylesheet parser stores those longhand
+declarations in place (same `!important`), so a later longhand overrides one side of an earlier
+shorthand and a later shorthand resets every side, as in CSS. A longhand the value omits gets its
+initial value. A CSS-wide keyword on a shorthand applies to every longhand. The cascade stores only
+longhands: read `padding-left`, not `padding`. Built-in shorthands:
+
+| Shorthand | Longhands | Value |
+|---|---|---|
+| `padding` | `padding-top`, `-right`, `-bottom`, `-left` | 1 to 4 lengths: all sides; top/bottom right/left; top right/left bottom; top right bottom left. Not negative. |
+| `margin` | `margin-top`, `-right`, `-bottom`, `-left` | As `padding`; negative and `auto` allowed. |
+| `border` | `border-style`, `border-color` | A style, a color and a width, each optional, any order. A width (`thin`, `medium`, `thick`, a number of cells) changes nothing (a terminal border is one cell) unless it is `0`, which sets `border-style: none`, as a zero-width border draws nothing in CSS. |
+
+**Borders.** `border-style` is `none` (initial), `solid`, `double`, `dashed`, `dotted`, or one of the
+terminal styles `rounded`, `heavy`, `ascii`; `hidden` reads as `none` and `groove`, `ridge`, `inset`,
+`outset` read as `solid`. Any style but `none` takes one cell on every side in the layout pass. The
+Spectre projection draws it as a box around the node (`dashed`/`dotted` draw solid: Spectre has no
+dashed box) in `border-color`, whose initial `transparent` means the node's `color` (CSS's initial
+`currentcolor`). A `Dialog`/`Modal`/`Popup` keeps its own rounded frame. Not supported: per-side
+borders (`border-top`, …), `border-width`, `border-radius`; the Terminal.Gui projection does not
+draw `border` yet.
+
+**`flex-wrap`** (`nowrap` initial, `wrap`, `wrap-reverse`) applies to `display: flex` containers. A
+wrapping container's lines share its free cross space equally — CSS's initial
+`align-content: normal`, which Strata does not otherwise expose (Yoga's own default is
+`flex-start`). `flex-flow` is not supported.
 
 ### 5.4 At-rules
 

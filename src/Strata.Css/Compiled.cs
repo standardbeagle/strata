@@ -15,6 +15,12 @@ internal enum AttrOp
     StartsWith,
     EndsWith,
     Contains,
+
+    /// <summary><c>~=</c>: one of the value's whitespace-separated words.</summary>
+    Includes,
+
+    /// <summary><c>|=</c>: the value, or the value followed by <c>-</c> at the start.</summary>
+    DashMatch,
     GreaterThan,
     GreaterOrEqual,
     LessThan,
@@ -132,11 +138,20 @@ internal sealed class HasPseudo(ComplexSelector[] inner) : PseudoEntry
     public override Specificity Specificity => NotPseudo.MaxOf(Inner);
 }
 
-internal sealed class NthChildPseudo(int a, int b) : PseudoEntry
+/// <summary>
+/// <c>:nth-child(an+b)</c> and its kin: <see cref="FromEnd"/> counts from the last sibling
+/// (<c>:nth-last-*</c>), <see cref="OfType"/> counts only siblings of the node's own
+/// <see cref="ITreeNode.Kind"/> (<c>:nth-*-of-type</c>).
+/// </summary>
+internal sealed class NthPseudo(int a, int b, bool fromEnd, bool ofType) : PseudoEntry
 {
     public int A { get; } = a;
 
     public int B { get; } = b;
+
+    public bool FromEnd { get; } = fromEnd;
+
+    public bool OfType { get; } = ofType;
 
     public override Specificity Specificity => new(0, 1, 0);
 }

@@ -32,6 +32,10 @@ namespace Strata.Css;
 /// comment-free and trimmed, to the <see cref="IPropertyDescriptor.Parse"/> of the
 /// descriptor registered in the <see cref="IPropertyRegistry"/>. Within one rule a later
 /// declaration of the same property overrides an earlier one, as in CSS.</para>
+/// <para>The CSS-wide keywords <c>initial</c>, <c>inherit</c>, <c>unset</c> and <c>revert</c> are
+/// accepted for every property without reaching its descriptor (a <see cref="CascadeKeywordValue"/>
+/// the cascade resolves). A shorthand (<see cref="IShorthandPropertyDescriptor"/>, such as
+/// <c>padding</c>) is stored as one declaration per longhand, in place.</para>
 /// <para>With <see cref="CssParseOptions.Strict"/> the first problem throws a
 /// <see cref="CssParseException"/> instead. A declaration of a property in
 /// <see cref="CssParseOptions.IgnoredProperties"/> is dropped without a diagnostic.</para>
@@ -322,10 +326,38 @@ public sealed class CssStylesheetParser
                     continue;
                 }
 
+                // A CSS-wide keyword is valid for every property (CSS Cascade 4 §7.3); the cascade
+                // resolves it when the value is read. On a shorthand it applies to each longhand.
+                if (CascadeKeywordValue.TryParse(rawValue, out var keyword))
+                {
+                    if (descriptor is IShorthandPropertyDescriptor keywordShorthand)
+                    {
+                        foreach (var longhand in keywordShorthand.Longhands)
+                        {
+                            declarations.Add(new Declaration(longhand, keyword, important));
+                        }
+                    }
+                    else
+                    {
+                        declarations.Add(new Declaration(descriptor.Name, keyword, important));
+                    }
+
+                    continue;
+                }
+
                 IPropertyValue value;
+                IReadOnlyList<KeyValuePair<string, IPropertyValue>>? expanded = null;
                 try
                 {
-                    value = descriptor.Parse(rawValue.AsSpan());
+                    if (descriptor is IShorthandPropertyDescriptor shorthand)
+                    {
+                        expanded = shorthand.Expand(rawValue.AsSpan());
+                        value = null!;
+                    }
+                    else
+                    {
+                        value = descriptor.Parse(rawValue.AsSpan());
+                    }
                 }
                 catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
                 {
@@ -341,6 +373,18 @@ public sealed class CssStylesheetParser
                         valueStop - valueAt,
                         $"Invalid value for '{CssExcerpt.Of(propertyName)}': {CssExcerpt.ShortenQuoted(ex.Message.TrimEnd('.'))}",
                         "the declaration was ignored");
+                    continue;
+                }
+
+                if (expanded is not null)
+                {
+                    // A shorthand is its longhands, declared in place: a later longhand in the
+                    // same block overrides one of them, as in CSS.
+                    foreach (var (longhand, longhandValue) in expanded)
+                    {
+                        declarations.Add(new Declaration(longhand, longhandValue, important));
+                    }
+
                     continue;
                 }
 
