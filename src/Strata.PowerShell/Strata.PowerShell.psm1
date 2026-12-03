@@ -138,16 +138,42 @@ function Graph {
     Element -Kind 'Graph' -Class $Class -Id $Id -Attr $merged
 }
 
+# Whether Show-StrataView writes color: $true (forced), $false, or $null (let Spectre detect what the
+# terminal supports). -ForceColor wins; otherwise NO_COLOR (https://no-color.org: any non-empty
+# value), output sent down a pipeline, or a redirected standard output turn color off.
+function script:Resolve-StrataColor([bool]$Force, [bool]$Piped, [string]$NoColor = $env:NO_COLOR,
+    [bool]$Redirected = [Console]::IsOutputRedirected) {
+    if ($Force) { return $true }
+    if ($NoColor) { return $false }
+    if ($Piped -or $Redirected) { return $false }
+    return $null
+}
+
 function Show-StrataView {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory, ValueFromPipeline)]$Layout,
-        [Parameter(Mandatory)][string]$Stylesheet
+        [Parameter(Mandatory)][string]$Stylesheet,
+        # Write color and style escape sequences even when the output is piped or redirected or
+        # NO_COLOR is set.
+        [switch]$ForceColor
     )
     process {
         $path = (Resolve-Path -LiteralPath $Stylesheet).ProviderPath
         Write-StylesheetWarnings $path
-        [Strata.Dsl.StrataConsole]::Render($Layout, $path)
+        # Piped into another command: send the rendered lines down the pipeline, as text.
+        $piped = $MyInvocation.PipelinePosition -lt $MyInvocation.PipelineLength
+        $color = Resolve-StrataColor -Force $ForceColor.IsPresent -Piped $piped
+        if ($piped) {
+            $width = 80
+            if (-not [Console]::IsOutputRedirected) {
+                try { if ([Console]::WindowWidth -gt 0) { $width = [Console]::WindowWidth } } catch { }
+            }
+            [Strata.Dsl.StrataConsole]::RenderLines($Layout, $path, $width, [bool]$color)
+        }
+        else {
+            [Strata.Dsl.StrataConsole]::RenderToConsole($Layout, $path, $color)
+        }
     }
 }
 

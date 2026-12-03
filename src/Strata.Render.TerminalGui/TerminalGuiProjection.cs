@@ -204,6 +204,7 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
         view.X = 0;
         view.Y = 0;
         view.SetScheme(BuildScheme(node, cascade));
+        ApplyBorder(view, node, cascade);
 
         // Interactive controls take focus; plain containers route it to their children. Static
         // text takes it only when the host's Focusable predicate says so.
@@ -250,6 +251,60 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
         }
 
         view.SetScheme(BuildScheme(node, cascade));
+        ApplyBorder(view, node, cascade);
+    }
+
+    /// <summary>
+    /// Draw a CSS <c>border</c> as the view's Border adornment: one cell on every side in the
+    /// <c>border-style</c>'s line style, in <c>border-color</c> (the node's <c>color</c> when unset).
+    /// A dialog keeps its window frame. Terminal.Gui has no ASCII line style, so <c>ascii</c> draws
+    /// single lines.
+    /// </summary>
+    private static void ApplyBorder(View view, ITreeNode node, ICascadeResult cascade)
+    {
+        if (IsDialog(node))
+        {
+            return;
+        }
+
+        var style = BorderLineStyle(node, cascade);
+        if (view.BorderStyle != style)
+        {
+            view.BorderStyle = style;
+        }
+
+        if (style == LineStyle.None || view.Border?.View is not View borderView)
+        {
+            return;
+        }
+
+        var color = cascade.TryGetComputed<ColorValue>(node, StylingProperties.BorderColor, out var c) && c.A != 0
+            ? c
+            : cascade.GetComputed<ColorValue>(node, StylingProperties.Color);
+        var back = ResolvedBackground(node, cascade);
+        var foreground = TerminalGuiColorMap.ToTerminalGui(color, back, new TgColor(ColorName16.Gray));
+        var normal = new TgAttribute(foreground, TerminalGuiColorMap.ToTerminalGui(back));
+        borderView.SetScheme(new Scheme(normal) { Focus = normal, HotNormal = normal, HotFocus = normal, Disabled = normal });
+    }
+
+    /// <summary>The line style a node's <c>border-style</c> draws, <see cref="LineStyle.None"/> for none.</summary>
+    internal static LineStyle BorderLineStyle(ITreeNode node, ICascadeResult cascade)
+    {
+        if (!cascade.TryGetComputed<EnumValue>(node, StylingProperties.BorderStyle, out var style))
+        {
+            return LineStyle.None;
+        }
+
+        return style.Value switch
+        {
+            "none" => LineStyle.None,
+            "double" => LineStyle.Double,
+            "dashed" => LineStyle.Dashed,
+            "dotted" => LineStyle.Dotted,
+            "rounded" => LineStyle.Rounded,
+            "heavy" => LineStyle.Heavy,
+            _ => LineStyle.Single,
+        };
     }
 
     private void ReconcileChildren(View view, ITreeNode node, ICascadeResult cascade, HashSet<ITreeNode> live)
@@ -371,12 +426,13 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
     private static Scheme BuildScheme(ITreeNode node, ICascadeResult cascade)
     {
         var color = cascade.GetComputed<ColorValue>(node, StylingProperties.Color);
-        var background = cascade.GetComputed<ColorValue>(node, StylingProperties.Background);
+        var resolved = ResolvedBackground(node, cascade);
 
-        var foreground = TerminalGuiColorMap.ToTerminalGui(color, new TgColor(ColorName16.Gray));
-        var back = TerminalGuiColorMap.ToTerminalGui(background, new TgColor(ColorName16.Black));
+        var foreground = TerminalGuiColorMap.ToTerminalGui(color, resolved, new TgColor(ColorName16.Gray));
+        var back = TerminalGuiColorMap.ToTerminalGui(resolved);
 
-        var normal = new TgAttribute(foreground, back);
+        var textStyle = TextStyleOf(node, cascade);
+        var normal = new TgAttribute(foreground, back, textStyle);
 
         // A view Terminal.Gui focuses draws its text in the Focus attribute but clears the rest of
         // its row in Normal. When the node itself is :focused the cascade already styled it for
@@ -384,9 +440,68 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
         // focus the stylesheet does not know about, e.g. after Tab) Focus inverts Normal.
         var focus = node.PseudoStates.Contains(FocusController.FocusedState)
             ? normal
-            : new TgAttribute(back, foreground);
+            : new TgAttribute(back, foreground, textStyle);
         return new Scheme(normal) { Focus = focus, HotNormal = normal, HotFocus = focus, Disabled = normal };
     }
+
+    /// <summary>
+    /// The background a node is drawn on: its own <c>background</c> over its ancestors', a
+    /// partially transparent one blended with what is behind it, down to Terminal.Gui's default
+    /// black when no ancestor sets one. A transparent background shows the ancestor's.
+    /// </summary>
+    internal static ColorValue ResolvedBackground(ITreeNode node, ICascadeResult cascade)
+    {
+        var chain = new Stack<ColorValue>();
+        for (var n = node; n is not null; n = n.Parent)
+        {
+            var background = cascade.GetComputed<ColorValue>(n, StylingProperties.Background);
+            if (background.A == 255)
+            {
+                chain.Push(background);
+                break;
+            }
+
+            if (background.A != 0)
+            {
+                chain.Push(background);
+            }
+        }
+
+        var resolved = TerminalGuiColorMap.DefaultBackground;
+        while (chain.Count > 0)
+        {
+            resolved = TerminalGuiColorMap.Over(chain.Pop(), resolved);
+        }
+
+        return resolved;
+    }
+
+    /// <summary><c>font-weight</c>, <c>font-style</c> and <c>text-decoration</c> as a Terminal.Gui text style.</summary>
+    internal static TextStyle TextStyleOf(ITreeNode node, ICascadeResult cascade)
+    {
+        var style = TextStyle.None;
+        if (Keyword(node, cascade, StylingProperties.FontWeight) == "bold")
+        {
+            style |= TextStyle.Bold;
+        }
+
+        if (Keyword(node, cascade, StylingProperties.FontStyle) == "italic")
+        {
+            style |= TextStyle.Italic;
+        }
+
+        style |= Keyword(node, cascade, StylingProperties.TextDecoration) switch
+        {
+            "underline" => TextStyle.Underline,
+            "strikethrough" => TextStyle.Strikethrough,
+            _ => TextStyle.None,
+        };
+
+        return style;
+    }
+
+    private static string Keyword(ITreeNode node, ICascadeResult cascade, string property)
+        => cascade.TryGetComputed<EnumValue>(node, property, out var value) ? value.Value : string.Empty;
 
     private static ViewShape ShapeOf(ITreeNode node)
         => IsButton(node) ? ViewShape.Button

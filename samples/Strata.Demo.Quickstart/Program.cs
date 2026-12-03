@@ -32,8 +32,8 @@ LayoutProperties.RegisterAll(registry);
 var sheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css).ThrowIfErrors();
 var styles = new Cascade(registry).Compute(root, sheet);
 
-// 4. Render in an 80 x 24 cell area. Each leaf (a JSON value) shows its value.
-AnsiConsole.Write(new SpectreProjection().Project(root, styles, new Strata.Layout.Yoga.Size(80, 24)));
+// 4. Render 80 cells wide and as tall as it needs (-1). Each leaf (a JSON value) shows its value.
+AnsiConsole.Write(new SpectreProjection().Project(root, styles, new Strata.Layout.Yoga.Size(80, -1)));
 
 // 5. Ask the cascade why a node looks the way it does.
 var cache = root.Children.Last();

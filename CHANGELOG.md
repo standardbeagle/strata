@@ -30,11 +30,39 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   property reference against the registered descriptors. The package READMEs link the guide and
   their examples compile.
 
+- `SpectreProjection.TerminalBackground`: the terminal's background color, when known, for blending
+  partially transparent colors with nothing opaque behind them. `CellText.Wrap` returns the lines a
+  text is drawn as (the lines `CellText.Measure` counts). `Show-StrataView -ForceColor`, and
+  `StrataConsole.RenderToConsole`/`RenderLines` behind it.
+
 ### Changed
 
 - CI builds and tests on macOS as well as Linux and Windows, and smoke-tests the module on Windows
   PowerShell 7.6 too. The module smoke jobs now install the Gallery package instead of importing the
   build output.
+
+### Fixed
+
+- **The Spectre projection draws the layout it is given.** With a size or a `LayoutResult`, every
+  node is drawn at its computed rectangle: `display: flex` rows side by side (they were one item per
+  line), padding, margins, `width`/`height`, alignment and gaps (they were ignored outside dialogs
+  and containers of absolute children), and `display: none` nodes are left out (they were drawn, with
+  or without a layout). A `background` fills its whole box and `text-align` aligns every text leaf.
+- **`overflow` is drawn** (it was parsed but never read): with a layout, `hidden` clips a node's text
+  and its descendants to its padding box, and `ellipsis` also ends each cut line of its own text
+  with `…`. Without a layout it has no effect.
+- **Partially transparent colors blend** instead of drawing opaque (`rgba(255, 0, 0, 0.5)` was solid
+  red), in both renderers: with the background behind them where it is known; with
+  `TerminalBackground` (Spectre) or black (Terminal.Gui) otherwise; and in Spectre with neither, at
+  least half opaque draws opaque and less draws nothing.
+- **Terminal.Gui draws `font-weight`, `font-style`, `text-decoration` and `border`** (text styles on
+  the view's attributes; the Border adornment in the `border-style`'s line style and `border-color`).
+  A node without a background now shows its ancestor's instead of black.
+- **`Show-StrataView` writes color only to a terminal**: piped into another command it sends plain
+  text lines down the pipeline, and with `NO_COLOR` set or standard output redirected it writes plain
+  text; `-ForceColor` keeps the escape sequences. The module registers the layout properties (each
+  drew "Unknown property") and lays its output out across the console's width, as `Start-StrataApp`
+  does; `Show-StrataApp` registers them too.
 
 ## [0.1.0-alpha.6] — 2026-12-02
 

@@ -164,6 +164,7 @@ public sealed class StrataInteractiveHost
         var host = new StrataInteractiveHost(root, store, invokeHandler, commandNames);
 
         var registry = StylingProperties.CreateRegistry();
+        LayoutProperties.RegisterAll(registry);
         InteractionProperties.RegisterAll(registry);
         var css = File.ReadAllText(cssPath);
         var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css, cssPath).Stylesheet;

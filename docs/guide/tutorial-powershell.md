@@ -108,8 +108,10 @@ files' sizes in this release:
 ╰───────────────────────────────────╯
 ```
 
-The escape sequences themselves, with `ESC` for the escape character (`Show-StrataView` writes
-them even when its output is piped). `38;5;N` selects palette color N: 2 green, 5 magenta, 8 gray,
+`Show-StrataView` writes color only to a terminal. Piped into another command it sends the rendered
+lines down the pipeline as plain text, and with `NO_COLOR` set or standard output redirected it writes
+plain text; `-ForceColor` keeps the escape sequences. With `ESC` for the escape character,
+`$layout | Show-StrataView -Stylesheet files.css -ForceColor | Select-Object -First 4` gives the lines below. `38;5;N` selects palette color N: 2 green, 5 magenta, 8 gray,
 10 bright green, 14 bright cyan; `1;` is bold and `4;` underline:
 
 ```
@@ -141,20 +143,19 @@ WARNING: /tmp/typo.css:1:8: Unknown property 'colr'
 hello
 ```
 
-Layout properties (`display`, `width`, `grid-template-columns`, …) are not registered by the module,
-so a stylesheet written for the C# layout pass draws a warning for each of them. With
-`/tmp/layout.css`:
+Layout properties (`display`, `width`, `padding`, `grid-template-columns`, …) are registered too, and
+the output is laid out across the console's width. With `/tmp/layout.css`:
 
 ```css
-Stack { display: flex; flex-direction: row; }
-Text { width: 20; color: green; }
+Stack { display: flex; flex-direction: row; gap: 2; }
+Text { width: 12; padding-left: 1; color: green; }
 ```
 
+`Stack { Text 'one'; Text 'two'; Text 'three' } | Show-StrataView -Stylesheet /tmp/layout.css` draws
+the texts side by side:
+
 ```
-WARNING: /tmp/layout.css:1:9: Unknown property 'display'
-WARNING: /tmp/layout.css:1:24: Unknown property 'flex-direction'
-WARNING: /tmp/layout.css:2:8: Unknown property 'width'
-hello
+@@LAYOUT@@
 ```
 
 A selector the module cannot use drops its whole rule, with a warning. A single comparison such as
@@ -171,8 +172,8 @@ hello
 - Elements: `Stack`, `Card`, `Text`, `Graph` (a sparkline), `Element -Kind <any>`, and for full-screen
   apps `Button`, `TextField`, `List`.
 - Properties: the styling set (`color`, `background`, `font-weight`, `font-style`, `text-decoration`,
-  `border`, …) and `command`. The Spectre renderer draws each element on its own line and does not
-  draw padding or margins outside dialogs. See the [property reference](properties.md).
+  `border`, …), the layout set (`display`, `width`, `padding`, `gap`, …) and `command`. See the
+  [property reference](properties.md).
 - Selectors: everything in the [selector reference](selectors.md) except typed `[expr]` predicates
   (shown above).
 

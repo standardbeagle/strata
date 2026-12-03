@@ -8,16 +8,39 @@ namespace Strata.Render.TerminalGui;
 /// </summary>
 /// <remarks>
 /// Terminal.Gui owns terminal capability detection and color downgrade — we hand it a 24-bit
-/// color and let its driver degrade as the terminal requires. Alpha is not represented in the
-/// terminal: a non-opaque color is treated as "use the fallback" so the cell keeps a sensible
-/// default rather than rendering an alpha-blended value the driver cannot express.
+/// color and let its driver degrade as the terminal requires. A cell holds one opaque color, so a
+/// partially transparent color is blended (source-over) with the color behind it: a background
+/// with the resolved background of the node's ancestors, a text or border color with the node's
+/// resolved background. Behind everything is Terminal.Gui's default background, black
+/// (<see cref="DefaultBackground"/>). A fully transparent color is "no color": the fallback.
 /// </remarks>
 internal static class TerminalGuiColorMap
 {
+    /// <summary>The background the projection draws when no node sets one.</summary>
+    public static ColorValue DefaultBackground { get; } = new(0, 0, 0);
+
+    /// <summary>An opaque color as a Terminal.Gui color.</summary>
+    public static TgColor ToTerminalGui(ColorValue value) => new(value.R, value.G, value.B);
+
     /// <summary>
-    /// Convert a Strata color to a Terminal.Gui color, substituting <paramref name="fallback"/>
-    /// when the source is not opaque (alpha is meaningless on a terminal cell).
+    /// <paramref name="value"/> drawn over the opaque <paramref name="backdrop"/>, or
+    /// <paramref name="fallback"/> when it is fully transparent.
     /// </summary>
-    public static TgColor ToTerminalGui(ColorValue value, TgColor fallback)
-        => value.A == 0 ? fallback : new TgColor(value.R, value.G, value.B);
+    public static TgColor ToTerminalGui(ColorValue value, ColorValue backdrop, TgColor fallback)
+        => value.A == 0 ? fallback : ToTerminalGui(Over(value, backdrop));
+
+    /// <summary>Source-over: <paramref name="value"/> mixed with the opaque <paramref name="backdrop"/> by its alpha.</summary>
+    public static ColorValue Over(ColorValue value, ColorValue backdrop)
+    {
+        if (value.A == 255)
+        {
+            return value;
+        }
+
+        var a = value.A / 255d;
+        return new ColorValue(Mix(value.R, backdrop.R, a), Mix(value.G, backdrop.G, a), Mix(value.B, backdrop.B, a));
+    }
+
+    private static byte Mix(byte front, byte back, double alpha)
+        => (byte)Math.Clamp(Math.Round((front * alpha) + (back * (1 - alpha)), MidpointRounding.AwayFromZero), 0, 255);
 }

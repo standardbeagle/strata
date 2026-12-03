@@ -552,8 +552,8 @@ terminal styles `rounded`, `heavy`, `ascii`; `hidden` reads as `none` and `groov
 Spectre projection draws it as a box around the node (`dashed`/`dotted` draw solid: Spectre has no
 dashed box) in `border-color`, whose initial `transparent` means the node's `color` (CSS's initial
 `currentcolor`). A `Dialog`/`Modal`/`Popup` keeps its own rounded frame. Not supported: per-side
-borders (`border-top`, …), `border-width`, `border-radius`; the Terminal.Gui projection does not
-draw `border` yet.
+borders (`border-top`, …), `border-width`, `border-radius`. The Terminal.Gui projection draws it as the view's
+Border adornment in the matching line style (`ascii` as single lines).
 
 **`flex-wrap`** (`nowrap` initial, `wrap`, `wrap-reverse`) applies to `display: flex` containers. A
 wrapping container's lines share its free cross space equally — CSS's initial
