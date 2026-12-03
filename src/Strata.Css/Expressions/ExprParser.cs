@@ -278,7 +278,9 @@ internal static class ExprParser
     {
         if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var l))
         {
-            return l <= int.MaxValue && l >= int.MinValue ? (int)l : l;
+            // (object) on both arms: "c ? (int)l : l" is a long either way, so an int-taking
+            // method such as Substring(0, 3) never bound.
+            return l <= int.MaxValue && l >= int.MinValue ? (object)(int)l : (object)l;
         }
 
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))

@@ -30,6 +30,10 @@ namespace Strata.JsonPath;
 /// against every node and re-cascades the whole tree on any change. It is immutable and may be
 /// used from several threads at once.
 /// </para>
+/// <para>
+/// Evaluation never throws because of the document: a document deeper than 256 levels, or one the
+/// path cannot be evaluated against, matches nothing.
+/// </para>
 /// </remarks>
 public sealed class JsonPathSelector : ISelector
 {
@@ -76,7 +80,7 @@ public sealed class JsonPathSelector : ISelector
         var scope = TreeQueryScope.Current;
         if (scope is not null)
         {
-            var byValue = scope.GetOrAdd(this, root, () => IndexResults(_path.Evaluate(rootJson)));
+            var byValue = scope.GetOrAdd(this, root, () => IndexResults(JsonPathGuard.Evaluate(_path, rootJson)));
             if (byValue.TryGetValue(target, out var hit))
             {
                 context = BuildContext(hit);
@@ -86,7 +90,12 @@ public sealed class JsonPathSelector : ISelector
             return false;
         }
 
-        var result = _path.Evaluate(rootJson);
+        var result = JsonPathGuard.Evaluate(_path, rootJson);
+        if (result is null)
+        {
+            return false;
+        }
+
         foreach (var resultNode in result.Matches)
         {
             if (ReferenceEquals(resultNode.Value, target))
@@ -100,9 +109,14 @@ public sealed class JsonPathSelector : ISelector
     }
 
     /// <summary>The first result node for each matched value, by reference.</summary>
-    private static Dictionary<JsonNode, Node> IndexResults(PathResult result)
+    private static Dictionary<JsonNode, Node> IndexResults(PathResult? result)
     {
         var byValue = new Dictionary<JsonNode, Node>(ReferenceEqualityComparer.Instance);
+        if (result is null)
+        {
+            return byValue;
+        }
+
         foreach (var resultNode in result.Matches)
         {
             if (resultNode.Value is JsonNode value)
@@ -129,7 +143,12 @@ public sealed class JsonPathSelector : ISelector
             yield break;
         }
 
-        var result = _path.Evaluate(rootJson);
+        var result = JsonPathGuard.Evaluate(_path, rootJson);
+        if (result is null)
+        {
+            yield break;
+        }
+
         Dictionary<JsonNode, ITreeNode>? byUnderlying = null;
         foreach (var resultNode in result.Matches)
         {

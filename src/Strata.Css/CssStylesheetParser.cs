@@ -36,6 +36,14 @@ namespace Strata.Css;
 /// accepted for every property without reaching its descriptor (a <see cref="CascadeKeywordValue"/>
 /// the cascade resolves). A shorthand (<see cref="IShorthandPropertyDescriptor"/>, such as
 /// <c>padding</c>) is stored as one declaration per longhand, in place.</para>
+/// <para><b>Untrusted input.</b> Any text parses without throwing (outside
+/// <see cref="CssParseOptions.Strict"/>): every problem is a diagnostic, at most
+/// <see cref="MaxDiagnostics"/> (plus one saying the rest were not reported) per source. The work
+/// is linear in the text, apart from the per-selector limits in <see cref="CssSelectorLanguage"/>.
+/// A property descriptor's <see cref="IPropertyDescriptor.Parse"/> may throw
+/// <see cref="FormatException"/>, <see cref="ArgumentException"/> or
+/// <see cref="OverflowException"/> for a bad value; that is reported, and anything else it throws
+/// is a bug in the descriptor and propagates.</para>
 /// <para>With <see cref="CssParseOptions.Strict"/> the first problem throws a
 /// <see cref="CssParseException"/> instead. A declaration of a property in
 /// <see cref="CssParseOptions.IgnoredProperties"/> is dropped without a diagnostic.</para>
@@ -46,6 +54,12 @@ public sealed class CssStylesheetParser
     private readonly IPropertyRegistry _properties;
     private readonly CssParseOptions _options;
     private readonly HashSet<string>? _ignored;
+
+    /// <summary>
+    /// The most diagnostics reported for one source; past it, one final diagnostic says the rest
+    /// were not reported. Parsing (and recovery) continues to the end either way.
+    /// </summary>
+    public const int MaxDiagnostics = 1000;
 
     /// <summary>Create a stylesheet parser.</summary>
     /// <param name="selectors">The selector language each rule's selector is parsed with.</param>
@@ -725,6 +739,20 @@ public sealed class CssStylesheetParser
                 // Nothing was recovered from: the parse stops here.
                 throw new CssParseException(
                     new CssDiagnostic(_name, line, column, offset, length, CssDiagnosticSeverity.Error, message, Recovery: null));
+            }
+
+            if (_diagnostics.Count >= MaxDiagnostics)
+            {
+                // A hostile sheet (a megabyte of ';') would otherwise cost a diagnostic per
+                // character. Parsing goes on; only the reporting stops.
+                if (_diagnostics.Count == MaxDiagnostics)
+                {
+                    _diagnostics.Add(new CssDiagnostic(
+                        _name, line, column, offset, length, CssDiagnosticSeverity.Error,
+                        $"More than {MaxDiagnostics} problems", "the rest of this source's problems were not reported"));
+                }
+
+                return;
             }
 
             _diagnostics.Add(new CssDiagnostic(_name, line, column, offset, length, CssDiagnosticSeverity.Error, message, recovery));

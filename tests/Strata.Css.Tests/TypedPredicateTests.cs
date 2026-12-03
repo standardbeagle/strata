@@ -92,10 +92,127 @@ public sealed class TypedPredicateTests
     }
 
     [Fact]
-    public void Typed_predicate_against_missing_property_throws_meaningfully()
+    public void Typed_predicate_against_missing_property_does_not_match()
     {
+        // Before: MissingMemberException out of Matches, and so out of a cascade, for any node
+        // whose underlying type lacks the member (one selector meets many types).
         var p = new Process(1, "x", 0, 0);
-        Action act = () => Match("Process[NoSuchProp > 0]", p);
-        act.Should().Throw<Exception>(); // Dynamic.Core surfaces ParseException
+        Match("Process[NoSuchProp > 0]", p).Should().BeFalse();
+        Match("Process[not (NoSuchProp > 0)]", p).Should().BeFalse();
+    }
+
+    private sealed class Handle
+    {
+        public static int Killed;
+
+        public bool Kill()
+        {
+            Interlocked.Increment(ref Killed);
+            return true;
+        }
+    }
+
+    private sealed record Owned(string Name, Handle Handle, object Text, double Cpu);
+
+    [Theory]
+    [InlineData("Process[Handle.Kill()]")]
+    [InlineData("Process[Handle.Kill() == true]")]
+    [InlineData("Process[not Handle.Kill()]")]
+    [InlineData("Process[Name.GetType().Name == \"String\"]")]
+    [InlineData("Process[Name.GetType().Assembly.GetType(\"System.Environment\") != null]")]
+    [InlineData("Process[Name.PadLeft(2000000000).Length > 0]")]
+    [InlineData("Process[Name.Replace(\"c\", Name).Replace(\"c\", Name).Length > 0]")]
+    [InlineData("Process[Cpu.ToString(\"D999999999\") != null]")]
+    public void An_untrusted_predicate_cannot_call_methods_that_act_on_the_host(string selector)
+    {
+        // Before: any public instance method of the underlying object (and of whatever its
+        // members return) could be called from a stylesheet: Process.Kill(), GetType() into
+        // reflection, or a 4 GB PadLeft.
+        var before = Handle.Killed;
+        var p = new Owned("chrome", new Handle(), "t", 64);
+
+        Match(selector, p).Should().BeFalse();
+        Handle.Killed.Should().Be(before);
+    }
+
+    [Theory]
+    [InlineData("Process[Name.ToUpper() == \"CHROME\"]")]
+    [InlineData("Process[Name.Substring(0, 3) == \"chr\"]")]
+    [InlineData("Process[Name.Trim().EndsWith(\"me\")]")]
+    [InlineData("Process[Name.IndexOf(\"r\") == 2]")]
+    [InlineData("Process[Cpu.ToString() == \"64\"]")]
+    [InlineData("Process[Cpu.CompareTo(10.5) > 0]")]
+    [InlineData("Process[Handle.Equals(Handle)]")]
+    public void Pure_methods_stay_callable(string selector)
+        => Match(selector, new Owned("chrome", new Handle(), "t", 64)).Should().BeTrue();
+
+    [Theory]
+    [InlineData("Process[Text > 5]")]
+    [InlineData("Process[Name > 5]")]
+    [InlineData("Process[Name.Substring(99) == \"x\"]")]
+    [InlineData("Process[Missing.Deeper.Still == 1]")]
+    public void Data_that_cannot_be_evaluated_does_not_match_instead_of_throwing(string selector)
+        => Match(selector, new Owned("chrome", new Handle(), "not a number", 64)).Should().BeFalse();
+
+    private static readonly string[] PredicateCorpus =
+    [
+        "Process[Cpu > 50]", "Process[Cpu > 50 and Threads > 10]", "Process[Name.StartsWith(\"chr\")]",
+        "Process[not (Cpu <= 1.5) or Name == 'x']", "Process[Name.Substring(1, 2).ToLower() != null]",
+        "Process[((Cpu > 1)) and not not true]", "Process[Id == -2147483648 or Id == 99999999999]",
+        "Process[Name.Contains(\"a\\\"b\")]",
+    ];
+
+    [Theory]
+    [InlineData(21)]
+    [InlineData(22)]
+    public void Mutated_predicates_parse_or_throw_CssParseException_and_evaluate_without_throwing(int seed)
+    {
+        var p = new Process(1, "chrome", 64.0, 32);
+        foreach (var input in Fuzz.Mutants(seed, PredicateCorpus, 2_500))
+        {
+            ISelector selector;
+            try
+            {
+                selector = Css.Parse(input);
+            }
+            catch (CssParseException)
+            {
+                continue;
+            }
+            catch (Exception ex)
+            {
+                throw new Xunit.Sdk.XunitException($"Parse({Fuzz.Show(input)}) threw {ex}");
+            }
+
+            try
+            {
+                selector.Matches(new ProcessNode("Process", p), out _);
+            }
+            catch (Exception ex)
+            {
+                throw new Xunit.Sdk.XunitException($"Matching {Fuzz.Show(input)} threw {ex}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("(", ")")]
+    [InlineData("not ", "")]
+    [InlineData("not (", ")")]
+    [InlineData("Name.Substring(0, ", ")")]
+    [InlineData("Cpu > 1 and ", "")]
+    [InlineData("Name.Trim().", "")]
+    public void Deep_predicates_are_rejected_at_parse_time_not_overflowed(string open, string close)
+    {
+        Fuzz.OnSmallStack(() =>
+        {
+            var p = new Process(1, "chrome", 64.0, 32);
+            Css.Parse("Process[" + Fuzz.Nest(open, "Cpu > 1", close, 100) + "]").Matches(new ProcessNode("Process", p), out _);
+            foreach (var depth in new[] { 300, 100_000 })
+            {
+                Action act = () => Css.Parse("Process[" + Fuzz.Nest(open, "Cpu > 1", close, depth) + "]");
+                act.Should().Throw<CssParseException>();
+            }
+        });
     }
 }

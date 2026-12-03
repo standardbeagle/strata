@@ -91,3 +91,4 @@ static Strata.Css.CssPredicates.IsEnabled.get -> bool
 static Strata.Css.CssSource.operator !=(Strata.Css.CssSource? left, Strata.Css.CssSource? right) -> bool
 static Strata.Css.CssSource.operator ==(Strata.Css.CssSource? left, Strata.Css.CssSource? right) -> bool
 static Strata.Css.PseudoClassRegistry.CreateDefault() -> Strata.Css.PseudoClassRegistry!
+const Strata.Css.CssStylesheetParser.MaxDiagnostics = 1000 -> int

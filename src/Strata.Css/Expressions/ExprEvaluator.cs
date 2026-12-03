@@ -16,9 +16,17 @@ namespace Strata.Css.Expressions;
 ///
 /// <para>Trim story: identifiers resolve against the runtime type of the supplied target
 /// object. Stylesheets that use <c>[expr]</c> against types whose properties have been
-/// trimmed will fail at match time with <see cref="MissingMemberException"/>. To preserve
+/// trimmed do not match (the member is missing at match time). To preserve
 /// members under trimming, annotate the source type with
 /// <see cref="DynamicallyAccessedMembersAttribute"/> on the adapter registration site.</para>
+///
+/// <para><b>Untrusted stylesheets.</b> Evaluation is total: it returns <see langword="false"/>
+/// (the node does not match) when the expression cannot be evaluated against the target — a
+/// missing member, a getter that throws, a value that is not a number. A stylesheet may come from
+/// a user's config file, so a method call is allowed only where it cannot act on the host:
+/// <see cref="AllowedStringMethods"/> on a <see cref="string"/> receiver, and <c>ToString()</c>,
+/// <c>Equals(x)</c> and <c>CompareTo(x)</c> on any receiver. Anything else
+/// (<c>Kill()</c>, <c>GetType()</c>, <c>PadLeft(2000000000)</c>) does not match.</para>
 /// </remarks>
 internal sealed class ExprEvaluator
 {
@@ -34,7 +42,45 @@ internal sealed class ExprEvaluator
     [RequiresUnreferencedCode(
         "Strata.Css [expr] DSL uses reflection-based property/method lookup. " +
         "Trim-aware callers should preserve referenced members on the source type.")]
-    public bool EvaluateBool(object target) => Truthy(Evaluate(_root, target));
+    public bool EvaluateBool(object target)
+    {
+        try
+        {
+            return Truthy(Evaluate(_root, target));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A predicate that cannot be evaluated against this node does not match it: a node
+            // of another type lacks the member, a getter threw, a value was not a number. The
+            // data may be hostile, and a cascade must not fail because of it.
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The <see cref="string"/> methods an expression may call: pure, and none returns a string
+    /// longer than its receiver (so nested calls cannot grow a value without bound).
+    /// </summary>
+    internal static readonly IReadOnlySet<string> AllowedStringMethods = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "StartsWith", "EndsWith", "Contains", "IndexOf", "LastIndexOf", "Equals", "CompareTo",
+        "ToLower", "ToUpper", "ToLowerInvariant", "ToUpperInvariant", "Trim", "TrimStart",
+        "TrimEnd", "Substring", "ToString",
+    };
+
+    /// <summary>May an expression call <paramref name="method"/> with <paramref name="arity"/>
+    /// arguments on <paramref name="receiver"/>?</summary>
+    internal static bool IsAllowedCall(object receiver, string method, int arity)
+    {
+        if (receiver is string)
+        {
+            return AllowedStringMethods.Contains(method);
+        }
+
+        return (arity == 0 && string.Equals(method, "ToString", StringComparison.OrdinalIgnoreCase))
+            || (arity == 1 && string.Equals(method, "Equals", StringComparison.OrdinalIgnoreCase))
+            || (arity == 1 && receiver is IComparable && string.Equals(method, "CompareTo", StringComparison.OrdinalIgnoreCase));
+    }
 
     [RequiresUnreferencedCode("Reflection-based member access; preserve members via DynamicallyAccessedMembersAttribute on the source type.")]
     private object? Evaluate(ExprNode node, object target) => node switch
@@ -84,6 +130,11 @@ internal sealed class ExprEvaluator
         if (receiver is null)
         {
             return null;
+        }
+
+        if (!IsAllowedCall(receiver, call.Method, call.Arguments.Length))
+        {
+            throw new MissingMethodException(receiver.GetType().FullName, call.Method);
         }
 
         var args = new object?[call.Arguments.Length];

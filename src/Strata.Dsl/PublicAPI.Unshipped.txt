@@ -48,3 +48,4 @@ static Strata.Dsl.StrataLiveHost.Attach(Strata.Dsl.StrataElement! root, string! 
 static Strata.Dsl.StrataNode.Create(string! kind, string? id = null, string![]? classes = null, System.Collections.Generic.IDictionary<string!, object?>? attributes = null) -> Strata.Dsl.StrataElement!
 static Strata.Dsl.StrataStore.FromJson(string! json) -> Strata.Dsl.StrataStore!
 static Strata.Dsl.StrataText.ForNode(Strata.ITreeNode! node) -> string!
+const Strata.Dsl.StrataStore.MaxValueDepth = 64 -> int
