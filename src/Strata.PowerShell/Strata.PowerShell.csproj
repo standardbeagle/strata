@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Builds the Strata.PowerShell module folder: this project's build output IS the module
+       (Strata.PowerShell.psd1 + .psm1 + every assembly it needs), ready for Import-Module, a zip,
+       or Publish-PSResource. Not a NuGet package (IsPackable=false); see README.md §Install.
+
+       net8.0 only: a net8.0 assembly loads on PowerShell 7.4 (.NET 8), 7.5 (.NET 9) and 7.6+
+       (.NET 10), and every Strata library the module uses multi-targets net8.0. A net10.0 build
+       would not load on 7.4/7.5. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- Copy every runtime dependency into the output so the folder is self-contained. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Loads assemblies by path at run time (the dependency resolver): not AOT/trim material, and
+         Terminal.Gui (via Strata.Dsl.TerminalGui) is not AOT/trim clean either. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Strata.Dsl\Strata.Dsl.csproj" />
+    <ProjectReference Include="..\Strata.Dsl.TerminalGui\Strata.Dsl.TerminalGui.csproj" />
+    <!-- Compile-only: the hosting PowerShell supplies System.Management.Automation. ExcludeAssets=runtime
+         keeps the 5.1 reference assembly out of the module folder (CopyLocalLockFileAssemblies would
+         otherwise copy it). -->
+    <PackageReference Include="PowerShellStandard.Library" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <!-- Writes the manifest into the output with the MinVer version: ModuleVersion is the
+       major.minor.patch, PSData.Prerelease the pre-release label with its dots removed (PowerShellGet
+       allows only letters and digits there): tag v0.1.0-alpha.6 gives 0.1.0 + 'alpha6'. -->
+  <UsingTask TaskName="StampModuleManifest" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+      <Version ParameterType="System.String" Required="true" />
+      <Prerelease ParameterType="System.String" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        const string VersionToken = "ModuleVersion        = '0.0.0'";
+        const string PrereleaseToken = "# Prerelease = ''";
+        var text = File.ReadAllText(Source);
+        if (!text.Contains(VersionToken) || !text.Contains(PrereleaseToken))
+        {
+            Log.LogError("{0}: expected the lines \"{1}\" and \"{2}\" to stamp.", Source, VersionToken, PrereleaseToken);
+            return false;
+        }
+
+        var label = System.Text.RegularExpressions.Regex.Replace(Prerelease ?? string.Empty, "[^A-Za-z0-9]", string.Empty);
+        text = text.Replace(VersionToken, "ModuleVersion        = '" + Version + "'");
+        if (label.Length > 0)
+        {
+            text = text.Replace(PrereleaseToken, "Prerelease = '" + label + "'");
+        }
+
+        File.WriteAllText(Destination, text);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="LayOutModule" AfterTargets="Build" DependsOnTargets="MinVer">
+    <StampModuleManifest Source="$(MSBuildProjectDirectory)/Strata.PowerShell.psd1" Destination="$(OutDir)Strata.PowerShell.psd1" Version="$(MinVerMajor).$(MinVerMinor).$(MinVerPatch)" Prerelease="$(MinVerPreRelease)" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)/Strata.PowerShell.psm1;$(MSBuildProjectDirectory)/README.md;$(MSBuildThisFileDirectory)../../LICENSE" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
