@@ -51,19 +51,46 @@ public sealed class DslModuleTests
     }
 
     [Fact]
-    public void ShowStyled_renders_layout_without_error()
+    public void ShowStrataView_renders_layout_without_error()
     {
         var cssPath = Path.Combine(Path.GetTempPath(), "strata-show-" + Guid.NewGuid().ToString("N") + ".css");
         File.WriteAllText(cssPath, "Text { color: white; }");
         try
         {
             var escaped = cssPath.Replace("\\", "\\\\");
-            var act = () => Run($"Stack {{ Text 'Ping Monitor' }} | Show-Styled -Stylesheet '{escaped}'");
+            var act = () => Run($"Stack {{ Text 'Ping Monitor' }} | Show-StrataView -Stylesheet '{escaped}'");
             act.Should().NotThrow();
         }
         finally
         {
             File.Delete(cssPath);
         }
+    }
+
+    [Fact]
+    public void Module_exports_strata_prefixed_commands_and_not_show_styled()
+    {
+        // ps-bash ships its own Show-Styled/Format-Styled; the module's render command is
+        // Show-StrataView so importing both never shadows one with the other.
+        var names = Run("(Get-Module Strata.PowerShell).ExportedFunctions.Keys | Sort-Object")
+            .Select(o => (string)o.BaseObject).ToList();
+
+        names.Should().BeEquivalentTo(
+            "Button", "Card", "Element", "Graph", "List", "New-StrataStore", "Register-StrataCommand",
+            "Show-StrataApp", "Show-StrataView", "Stack", "Start-StrataApp", "Text", "TextField",
+            "Update-StrataStore");
+        names.Where(n => n.Contains('-', StringComparison.Ordinal))
+            .Should().OnlyContain(n => n.Split('-', 2)[1].StartsWith("Strata", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Module_manifest_requires_pwsh_7_4_core()
+    {
+        var manifest = Run("Import-PowerShellDataFile (Join-Path (Get-Module Strata.PowerShell).ModuleBase 'Strata.PowerShell.psd1')")
+            .Should().ContainSingle().Subject.BaseObject.Should().BeAssignableTo<System.Collections.Hashtable>().Subject;
+
+        manifest["PowerShellVersion"].Should().Be("7.4");
+        ((object[])manifest["CompatiblePSEditions"]!).Should().Equal("Core");
+        ((object[])manifest["NestedModules"]!).Should().Equal("Strata.PowerShell.dll");
     }
 }
