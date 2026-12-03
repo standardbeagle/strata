@@ -24,6 +24,13 @@ public static class LayoutProperties
     /// <summary>Flex main axis: <c>row</c>, <c>row-reverse</c>, <c>column</c>, <c>column-reverse</c>.</summary>
     public const string FlexDirection = "flex-direction";
 
+    /// <summary>
+    /// Whether a flex container breaks its items into lines: <c>nowrap</c> (initial), <c>wrap</c>,
+    /// <c>wrap-reverse</c> (lines stack from the cross end). A wrapping container's lines share its
+    /// free cross space equally, as CSS's initial <c>align-content: normal</c> does.
+    /// </summary>
+    public const string FlexWrap = "flex-wrap";
+
     /// <inheritdoc cref="Display"/>
     public const string FlexGrow = "flex-grow";
 
@@ -96,6 +103,7 @@ public static class LayoutProperties
 
     private static readonly string[] DisplayValues = ["block", "flex", "grid", "none"];
     private static readonly string[] FlexDirectionValues = ["row", "row-reverse", "column", "column-reverse"];
+    private static readonly string[] FlexWrapValues = ["nowrap", "wrap", "wrap-reverse"];
     private static readonly string[] AlignItemsValues = ["stretch", "flex-start", "center", "flex-end", "baseline"];
     private static readonly string[] JustifyContentValues =
         ["flex-start", "center", "flex-end", "space-between", "space-around", "space-evenly"];
@@ -110,6 +118,7 @@ public static class LayoutProperties
 
         registry.Register(new EnumPropertyDescriptor(Display, "block", inherits: false, DisplayValues));
         registry.Register(new EnumPropertyDescriptor(FlexDirection, "row", inherits: false, FlexDirectionValues));
+        registry.Register(new EnumPropertyDescriptor(FlexWrap, "nowrap", inherits: false, FlexWrapValues));
         registry.Register(new EnumPropertyDescriptor(AlignItems, "stretch", inherits: false, AlignItemsValues));
         registry.Register(new EnumPropertyDescriptor(JustifyContent, "flex-start", inherits: false, JustifyContentValues));
         registry.Register(new EnumPropertyDescriptor(Position, "static", inherits: false, PositionValues));

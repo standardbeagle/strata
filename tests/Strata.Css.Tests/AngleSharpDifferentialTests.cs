@@ -25,8 +25,10 @@ using AngleSelector = AngleSharp.Css.Dom.ISelector;
 /// </para>
 /// <para>
 /// The generator is the one used for the 2026-12 Chromium differential, less what Strata does
-/// not support (<c>:root</c>, <c>:empty</c>, <c>~=</c>, <c>|=</c>, attribute flags, of-type and
-/// nth-last). Nothing here measures time. The size is what it takes to be sensitive: at 10,000
+/// not support (<c>:root</c>, <c>:empty</c>, attribute flags), plus the word and dash-prefix
+/// attribute operators (<c>~=</c>, <c>|=</c>) and the of-type and nth-last pseudo-classes. "Type" is
+/// the element name in both engines, so the of-type forms count siblings of the node's own kind.
+/// Nothing here measures time. The size is what it takes to be sensitive: at 10,000
 /// selectors, taking backtracking out of the descendant combinator (after a failed <c>&gt;</c>/<c>+</c>
 /// step, or after a failed <c>~</c> step) fails this test; at 3,200 the second went unnoticed.
 /// </para>
@@ -223,7 +225,33 @@ public sealed class AngleSharpDifferentialTests
             "(0, 0, 1)",
             () => Css.Parse(":has(> a)").Specificity is var s ? $"({s.A}, {s.B}, {s.C})" : string.Empty,
             () => new CssSelectorParser().ParseSelector(":has(> a)")!.Specificity is var p ? $"({p.Ids}, {p.Classes}, {p.Tags})" : string.Empty),
+        new(
+            "dash-match-empty",
+            "Selectors 4 §6.1 ([att|=val] matches a value that is exactly val or begins with val immediately "
+            + "followed by '-'; unlike ^=, $= and *=, an empty val is not excluded). Blink's attribute matcher agrees",
+            "AngleSharp's [att|=\"\"] matches nothing. Workaround: the generator never writes |= with an empty value.",
+            "[2,3]",
+            () => StrataMatches("[t|=\"\"]", WithT(null, string.Empty, "-x", "x")),
+            () => AngleMatches("[t|=\"\"]", WithT(null, string.Empty, "-x", "x"))),
     ];
+
+    /// <summary>A root "r" whose children are "a" elements with the given <c>t</c> values (null: none).</summary>
+    private static GenNode WithT(params string?[] values)
+    {
+        var root = new GenNode(0, "r");
+        for (var i = 0; i < values.Length; i++)
+        {
+            var child = new GenNode(i + 1, "a");
+            if (values[i] is { } v)
+            {
+                child.Attributes["t"] = v;
+            }
+
+            root.Children.Add(child);
+        }
+
+        return root;
+    }
 
     /// <summary>A tree from (kind, depth) rows in pre-order: depth 0 is the root.</summary>
     private static GenNode Tree(params (string Kind, int Depth)[] rows)
@@ -553,6 +581,11 @@ public sealed class AngleSharpDifferentialTests
     private static readonly string[] NthArgs =
         ["1", "2", "3", "odd", "even", "n", "2n", "2n+1", "-n+2", "3n-1", "n+3", "0n+1", "-2n+3", "+n", "2N+1", " 2n + 1 "];
 
+    private static readonly string[] SimpleStructural =
+        [":first-child", ":last-child", ":only-child", ":first-of-type", ":last-of-type", ":only-of-type"];
+
+    private static readonly string[] NthNames = ["nth-child", "nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type"];
+
     private static Complex GenComplex(Random rnd, int depth, Context ctx)
     {
         var count = depth == 0 ? Pick(rnd, [1, 1, 2, 2, 3, 4]) : Pick(rnd, [1, 1, 2]);
@@ -621,13 +654,18 @@ public sealed class AngleSharpDifferentialTests
     private static string GenAttribute(Random rnd)
     {
         var name = Pick(rnd, AttrNames);
-        var op = Pick(rnd, [string.Empty, "=", "^=", "$=", "*="]);
+        var op = Pick(rnd, [string.Empty, "=", "^=", "$=", "*=", "~=", "|="]);
         if (op.Length == 0)
         {
             return $"[{name}]";
         }
 
-        var value = Pick(rnd, [.. Values, "f", "bar", "US"]);
+        var value = Pick(rnd, [.. Values, "f", "bar", "US", "x", "y", "foo bar", "-", "en-"]);
+        if (op == "|=" && value.Length == 0)
+        {
+            value = "-"; // Divergence dash-match-empty
+        }
+
         var ident = value.Length > 0 && value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')
             && !char.IsAsciiDigit(value[0]) && value[0] != '-';
         return ident && rnd.NextDouble() < 0.5 ? $"[{name}{op}{value}]" : $"[{name}{op}\"{value}\"]";
@@ -638,14 +676,14 @@ public sealed class AngleSharpDifferentialTests
         if (depth >= 2 || rnd.NextDouble() < 0.5)
         {
             return rnd.NextDouble() < 0.6
-                ? new Text(Pick(rnd, [":first-child", ":last-child", ":only-child"]))
-                : new Text($":nth-child({Pick(rnd, NthArgs)})");
+                ? new Text(Pick(rnd, SimpleStructural))
+                : new Text($":{Pick(rnd, NthNames)}({Pick(rnd, NthArgs)})");
         }
 
         switch (Pick(rnd, ["nth", "not", "is", "where", "has"]))
         {
             case "nth":
-                return new Text($":nth-child({Pick(rnd, NthArgs)})");
+                return new Text($":{Pick(rnd, NthNames)}({Pick(rnd, NthArgs)})");
             case "not" when !ctx.InNot:
                 return new Logical("not", GenList(rnd, depth + 1, ctx with { InNot = true }));
             case "has" when !ctx.InHas:

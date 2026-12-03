@@ -4,10 +4,10 @@ namespace Strata.Css;
 /// Hand-written parser for the Strata CSS selector subset.
 /// </summary>
 /// <remarks>
-/// Supports: type, universal, id, class, attribute (5 ops), combinators (descendant /
+/// Supports: type, universal, id, class, attribute (7 ops), combinators (descendant /
 /// child / adj-sibling / gen-sibling), simple pseudo-classes (<c>:name</c>), and the
 /// functional pseudo-classes <c>:not</c>, <c>:is</c>, <c>:where</c>, <c>:has</c>,
-/// <c>:nth-child(an+b)</c>.
+/// <c>:nth-child(an+b)</c>, <c>:nth-last-child</c>, <c>:nth-of-type</c>, <c>:nth-last-of-type</c>.
 /// <para>Pseudo-elements (<c>::</c>) are an explicit failure. Every error is a
 /// <see cref="SelectorSyntaxException"/> carrying the offset into the source.</para>
 /// </remarks>
@@ -393,7 +393,7 @@ internal static class SelectorParser
             return true;
         }
 
-        // Otherwise the operator must be exactly one of the five simple forms.
+        // Otherwise the operator must be exactly one of the simple forms: = ^= $= *= ~= |=.
         AttrOp op;
         if (i + 1 < src.Length && src[i + 1] == '=' && src[i] != '=')
         {
@@ -402,6 +402,8 @@ internal static class SelectorParser
                 '^' => AttrOp.StartsWith,
                 '$' => AttrOp.EndsWith,
                 '*' => AttrOp.Contains,
+                '~' => AttrOp.Includes,
+                '|' => AttrOp.DashMatch,
                 _ => AttrOp.Exists,
             };
             if (op == AttrOp.Exists)
@@ -541,7 +543,7 @@ internal static class SelectorParser
             case "has":
                 entry = new HasPseudo(ParseRelativeList(src, ref i, depth + 1));
                 break;
-            case "nth-child":
+            case "nth-child" or "nth-last-child" or "nth-of-type" or "nth-last-of-type":
                 var argStart = i;
                 while (i < src.Length && src[i] != ')')
                 {
@@ -550,7 +552,8 @@ internal static class SelectorParser
 
                 try
                 {
-                    entry = ParseNthChild(src[argStart..i].ToString());
+                    var (a, b) = ParseNth(name, src[argStart..i].ToString());
+                    entry = new NthPseudo(a, b, fromEnd: name.Contains("-last-", StringComparison.Ordinal), ofType: name.EndsWith("-of-type", StringComparison.Ordinal));
                 }
                 catch (FormatException ex)
                 {
@@ -613,15 +616,16 @@ internal static class SelectorParser
         }
     }
 
-    private static NthChildPseudo ParseNthChild(string args)
+    /// <summary>The <c>An+B</c> argument (CSS Syntax 3 §6) of <c>:<paramref name="name"/>()</c>.</summary>
+    private static (int A, int B) ParseNth(string name, string args)
     {
         var s = args.Trim();
         switch (s.ToLowerInvariant())
         {
             case "odd":
-                return new NthChildPseudo(2, 1);
+                return (2, 1);
             case "even":
-                return new NthChildPseudo(2, 0);
+                return (2, 0);
         }
 
         // Forms: 'n', '-n', 'an', 'an+b', 'an-b', 'b'.
@@ -636,10 +640,10 @@ internal static class SelectorParser
             if (!int.TryParse(s, System.Globalization.NumberStyles.Integer,
                 System.Globalization.CultureInfo.InvariantCulture, out b))
             {
-                throw new FormatException($":nth-child argument '{s}' is not valid.");
+                throw new FormatException($":{name}() argument '{s}' is not valid.");
             }
 
-            return new NthChildPseudo(0, b);
+            return (0, b);
         }
 
         // coefficient before 'n'
@@ -650,7 +654,7 @@ internal static class SelectorParser
             "-" => -1,
             _ => int.TryParse(coeff, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
                 ? parsed
-                : throw new FormatException($":nth-child argument '{s}' is not valid."),
+                : throw new FormatException($":{name}() argument '{s}' is not valid."),
         };
 
         idx = nPos + 1;
@@ -683,14 +687,14 @@ internal static class SelectorParser
             {
                 if (!int.TryParse(rest, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedB))
                 {
-                    throw new FormatException($":nth-child argument '{s}' is not valid.");
+                    throw new FormatException($":{name}() argument '{s}' is not valid.");
                 }
 
                 b = sign * parsedB;
             }
         }
 
-        return new NthChildPseudo(a, b);
+        return (a, b);
     }
 
     private static Specificity ComputeSpecificity(List<CompoundSelector> parts)

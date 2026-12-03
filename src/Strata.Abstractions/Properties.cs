@@ -49,3 +49,111 @@ public interface IPropertyRegistry
     /// <summary>All registered descriptors.</summary>
     IEnumerable<IPropertyDescriptor> All { get; }
 }
+
+/// <summary>The CSS-wide keywords (CSS Cascade 4 §7.3), valid as the value of every property.</summary>
+public enum CascadeKeyword
+{
+    /// <summary><c>initial</c>: the property's initial value.</summary>
+    Initial,
+
+    /// <summary><c>inherit</c>: the parent's computed value (the initial value at the root), for any property.</summary>
+    Inherit,
+
+    /// <summary><c>unset</c>: <c>inherit</c> for an inherited property, <c>initial</c> for any other.</summary>
+    Unset,
+
+    /// <summary>
+    /// <c>revert</c>: roll back to the previous cascade origin. Strata has a single origin, so
+    /// there is nothing to roll back to and it acts as <c>unset</c>, as a browser's author-origin
+    /// <c>revert</c> does when no user-agent or user style sets the property.
+    /// </summary>
+    Revert,
+}
+
+/// <summary>
+/// A declared value that is a CSS-wide keyword. The cascade resolves it when a computed value is
+/// read (<see cref="ICascadeResult.GetComputed{TValue}"/>), so a reader never sees this type.
+/// </summary>
+public sealed class CascadeKeywordValue : IPropertyValue
+{
+    private CascadeKeywordValue(CascadeKeyword keyword, string text)
+    {
+        Keyword = keyword;
+        Text = text;
+    }
+
+    /// <summary><c>initial</c>.</summary>
+    public static CascadeKeywordValue Initial { get; } = new(CascadeKeyword.Initial, "initial");
+
+    /// <summary><c>inherit</c>.</summary>
+    public static CascadeKeywordValue Inherit { get; } = new(CascadeKeyword.Inherit, "inherit");
+
+    /// <summary><c>unset</c>.</summary>
+    public static CascadeKeywordValue Unset { get; } = new(CascadeKeyword.Unset, "unset");
+
+    /// <summary><c>revert</c>.</summary>
+    public static CascadeKeywordValue Revert { get; } = new(CascadeKeyword.Revert, "revert");
+
+    private static readonly CascadeKeywordValue[] All = [Initial, Inherit, Unset, Revert];
+
+    /// <summary>Which keyword this is.</summary>
+    public CascadeKeyword Keyword { get; }
+
+    /// <summary>The keyword as CSS spells it.</summary>
+    public string Text { get; }
+
+    /// <inheritdoc/>
+    public Type Type => typeof(CascadeKeywordValue);
+
+    /// <summary>
+    /// Read <paramref name="source"/> as a CSS-wide keyword (ASCII case-insensitive, surrounding
+    /// whitespace ignored).
+    /// </summary>
+    public static bool TryParse(ReadOnlySpan<char> source, out CascadeKeywordValue value)
+    {
+        var t = source.Trim();
+        foreach (var candidate in All)
+        {
+            if (t.Equals(candidate.Text, StringComparison.OrdinalIgnoreCase))
+            {
+                value = candidate;
+                return true;
+            }
+        }
+
+        value = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the computed value is the parent's (<see langword="true"/>) or the initial value
+    /// (<see langword="false"/>), for a property that does or does not <paramref name="inherit"/>.
+    /// </summary>
+    public bool TakesParentValue(bool inherit)
+        => Keyword == CascadeKeyword.Inherit || (inherit && Keyword is CascadeKeyword.Unset or CascadeKeyword.Revert);
+
+    /// <inheritdoc/>
+    public override string ToString() => Text;
+}
+
+/// <summary>
+/// A shorthand property (CSS Cascade 4 §1.2): a declaration of it sets each of its
+/// <see cref="Longhands"/> instead, and a longhand it omits is reset to its initial value. A
+/// stylesheet parser expands the shorthand into one declaration per longhand, in place, so the
+/// longhands cascade on their own and a later <c>padding-left</c> overrides one side of an
+/// earlier <c>padding</c>. A CSS-wide keyword given to a shorthand applies to every longhand.
+/// </summary>
+/// <remarks>The cascade stores only longhands: reading a shorthand's computed value gives its
+/// <see cref="IPropertyDescriptor.Initial"/>. Read the longhands.</remarks>
+public interface IShorthandPropertyDescriptor : IPropertyDescriptor
+{
+    /// <summary>The longhand property names this shorthand sets, in the order it sets them.</summary>
+    IReadOnlyList<string> Longhands { get; }
+
+    /// <summary>
+    /// Parse <paramref name="source"/> into a value for every longhand (each property in
+    /// <see cref="Longhands"/> exactly once).
+    /// </summary>
+    /// <exception cref="FormatException">The value is not valid for this shorthand.</exception>
+    IReadOnlyList<KeyValuePair<string, IPropertyValue>> Expand(ReadOnlySpan<char> source);
+}

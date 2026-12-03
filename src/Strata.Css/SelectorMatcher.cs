@@ -306,7 +306,7 @@ internal static class SelectorMatcher
             IsPseudo ip => AnyMatchOf(ip.Inner, node, pseudos),
             WherePseudo wp => AnyMatchOf(wp.Inner, node, pseudos),
             HasPseudo hp => HasMatch(hp.Inner, node, pseudos),
-            NthChildPseudo nth => MatchNthChild(nth, node),
+            NthPseudo nth => MatchNth(nth, node),
             _ => false,
         };
 
@@ -416,11 +416,20 @@ internal static class SelectorMatcher
         }
     }
 
-    private static bool MatchNthChild(NthChildPseudo nth, ITreeNode node)
+    private static bool MatchNth(NthPseudo nth, ITreeNode node)
     {
-        if (!TryPosition(node, out var position, out _))
+        int position, count;
+        var located = nth.OfType
+            ? TryTypePosition(node, out position, out count)
+            : TryPosition(node, out position, out count);
+        if (!located)
         {
             return false;
+        }
+
+        if (nth.FromEnd)
+        {
+            position = count - 1 - position;
         }
 
         var index = (long)position + 1;
@@ -493,8 +502,117 @@ internal static class SelectorMatcher
             AttrOp.StartsWith => expected.Length > 0 && s.StartsWith(expected, StringComparison.Ordinal),
             AttrOp.EndsWith => expected.Length > 0 && s.EndsWith(expected, StringComparison.Ordinal),
             AttrOp.Contains => expected.Length > 0 && s.Contains(expected, StringComparison.Ordinal),
+            AttrOp.Includes => IncludesWord(s, expected),
+            AttrOp.DashMatch => s.StartsWith(expected, StringComparison.Ordinal)
+                && (s.Length == expected.Length || s[expected.Length] == '-'),
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// <c>[attr~=word]</c> (Selectors 4 §6.1): <paramref name="word"/> is one of the value's words,
+    /// split at CSS whitespace (space, tab, LF, CR, FF). An empty word, or one containing
+    /// whitespace, matches nothing.
+    /// </summary>
+    private static bool IncludesWord(string value, string word)
+    {
+        if (word.Length == 0 || word.AsSpan().IndexOfAny(CssWhitespace) >= 0)
+        {
+            return false;
+        }
+
+        var rest = value.AsSpan();
+        while (rest.Length > 0)
+        {
+            var end = rest.IndexOfAny(CssWhitespace);
+            var token = end < 0 ? rest : rest[..end];
+            if (token.SequenceEqual(word))
+            {
+                return true;
+            }
+
+            if (end < 0)
+            {
+                break;
+            }
+
+            rest = rest[(end + 1)..];
+        }
+
+        return false;
+    }
+
+    private static readonly System.Buffers.SearchValues<char> CssWhitespace = System.Buffers.SearchValues.Create(" \t\n\r\f");
+
+    /// <summary>
+    /// A node's position among its inclusive siblings of the same <see cref="ITreeNode.Kind"/>
+    /// (Selectors 4 §13.4: "type" is the element's own name, so a node's kind-hierarchy entries do
+    /// not count). Like <see cref="TryPosition"/>, a node without a parent is the only one. Inside
+    /// a <see cref="TreeQueryScope"/> each parent's table is built once.
+    /// </summary>
+    internal static bool TryTypePosition(ITreeNode node, out int index, out int count)
+    {
+        index = 0;
+        count = 1;
+        if (node.Parent is null)
+        {
+            return true;
+        }
+
+        if (!TreeQueryScope.TryLocate(node, out var siblings, out var at))
+        {
+            count = 0;
+            return false;
+        }
+
+        var scope = TreeQueryScope.Current;
+        if (scope is not null)
+        {
+            var table = scope.GetOrAdd(TypePositionKey, node.Parent, () => TypePositions(siblings));
+            index = table[at].Index;
+            count = table[at].Count;
+            return true;
+        }
+
+        index = 0;
+        count = 0;
+        for (var i = 0; i < siblings.Count; i++)
+        {
+            if (string.Equals(siblings[i].Kind, node.Kind, StringComparison.Ordinal))
+            {
+                if (i < at)
+                {
+                    index++;
+                }
+
+                count++;
+            }
+        }
+
+        return true;
+    }
+
+    private static readonly object TypePositionKey = new();
+
+    /// <summary>For each sibling: its index among, and the number of, siblings of its kind.</summary>
+    private static (int Index, int Count)[] TypePositions(IReadOnlyList<ITreeNode> siblings)
+    {
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        var table = new (int Index, int Count)[siblings.Count];
+        for (var i = 0; i < table.Length; i++)
+        {
+            var kind = siblings[i].Kind;
+            seen.TryGetValue(kind, out var before);
+            table[i].Index = before;
+            seen[kind] = before + 1;
+        }
+
+        for (var i = 0; i < table.Length; i++)
+        {
+            table[i].Count = seen[siblings[i].Kind];
+        }
+
+        return table;
     }
 
     /// <summary>

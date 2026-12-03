@@ -58,7 +58,7 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
                     SimplePseudo sp => pseudos is PseudoClassRegistry registry
                         ? registry.ReachOf(sp.Name)
                         : SelectorReach.Unbounded,
-                    NthChildPseudo => SelectorReach.SiblingPosition,
+                    NthPseudo => SelectorReach.SiblingPosition,
                     NotPseudo np => ReachOf(np.Inner, pseudos),
                     IsPseudo ip => ReachOf(ip.Inner, pseudos),
                     WherePseudo wp => ReachOf(wp.Inner, pseudos),
