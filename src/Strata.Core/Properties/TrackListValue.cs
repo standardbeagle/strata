@@ -7,6 +7,7 @@ namespace Strata.Core.Properties;
 /// <c>grid-template-rows</c> (e.g. <c>10 1fr 20%</c>). Each entry is a <see cref="LengthValue"/>,
 /// so cells, <c>fr</c>, <c>%</c>, and <c>auto</c> are all expressible per track.
 /// </summary>
+/// <param name="Tracks">The track sizes, in order.</param>
 public readonly record struct TrackListValue(ImmutableArray<LengthValue> Tracks) : IPropertyValue
 {
     /// <summary>An empty track list (no explicit grid template).</summary>
@@ -25,7 +26,9 @@ public sealed class TrackListPropertyDescriptor : IPropertyDescriptor
     // A throwaway length descriptor purely to reuse its single-token parse grammar.
     private readonly LengthPropertyDescriptor _trackParser;
 
-    /// <summary>Create a track-list descriptor with an empty initial value.</summary>
+    /// <summary>Create a track-list descriptor with an empty initial value. It does not inherit.</summary>
+    /// <param name="name">The property name.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public TrackListPropertyDescriptor(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -46,6 +49,10 @@ public sealed class TrackListPropertyDescriptor : IPropertyDescriptor
     public IPropertyValue Initial => TrackListValue.Empty;
 
     /// <inheritdoc/>
+    /// <remarks>Empty text and <c>none</c> (lower case only) parse to
+    /// <see cref="TrackListValue.Empty"/>.</remarks>
+    /// <exception cref="FormatException">A track is not a non-negative length (cells, <c>%</c>,
+    /// <c>fr</c> or <c>auto</c>).</exception>
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var text = source.Trim();

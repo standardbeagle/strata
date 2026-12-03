@@ -47,14 +47,18 @@ public sealed class CssStylesheetParser
     private readonly CssParseOptions _options;
     private readonly HashSet<string>? _ignored;
 
-    /// <summary>Create a stylesheet parser using a CSS selector language and a property registry.</summary>
-    public CssStylesheetParser(CssSelectorLanguage selectors, IPropertyRegistry properties)
-        : this(selectors, properties, null)
-    {
-    }
-
-    /// <summary>Create a stylesheet parser with explicit <paramref name="options"/>.</summary>
-    public CssStylesheetParser(CssSelectorLanguage selectors, IPropertyRegistry properties, CssParseOptions? options)
+    /// <summary>Create a stylesheet parser.</summary>
+    /// <param name="selectors">The selector language each rule's selector is parsed with.</param>
+    /// <param name="properties">The registry each declaration's property is looked up in. The
+    /// parser reads it on every <c>Parse</c> call, so properties registered later are seen.</param>
+    /// <param name="options">Parse options, or <see langword="null"/> for
+    /// <see cref="CssParseOptions.Default"/> (error recovery, nothing ignored). The ignored-property
+    /// set is copied here.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="selectors"/> or
+    /// <paramref name="properties"/> is <see langword="null"/>.</exception>
+    /// <remarks>A parser keeps no state between calls; one instance may parse on several threads
+    /// at once if its registry is not being changed.</remarks>
+    public CssStylesheetParser(CssSelectorLanguage selectors, IPropertyRegistry properties, CssParseOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(selectors);
         ArgumentNullException.ThrowIfNull(properties);
@@ -72,6 +76,7 @@ public sealed class CssStylesheetParser
     /// label), or <see langword="null"/>.</param>
     /// <returns>The stylesheet and every problem found; call
     /// <see cref="CssParseResult.ThrowIfErrors"/> to treat any problem as fatal.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="css"/> is <see langword="null"/>.</exception>
     /// <exception cref="CssParseException">Only in <see cref="CssParseOptions.Strict"/> mode.</exception>
     public CssParseResult Parse(string css, string? sourceName = null)
     {
@@ -87,6 +92,11 @@ public sealed class CssStylesheetParser
     /// <remarks>Each source is parsed on its own: a rule left open at the end of one source
     /// closes there and cannot swallow the next, and each diagnostic names its source, with a
     /// line and column counted in it.</remarks>
+    /// <param name="sources">The texts, in cascade order.</param>
+    /// <returns>One stylesheet with the rules of every source, and every problem found. The
+    /// stylesheet's <see cref="IStylesheet.Version"/> is its rule count.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sources"/>, one of its elements, or
+    /// an element's <see cref="CssSource.Text"/> is <see langword="null"/>.</exception>
     /// <exception cref="CssParseException">Only in <see cref="CssParseOptions.Strict"/> mode.</exception>
     public CssParseResult Parse(IEnumerable<CssSource> sources)
     {

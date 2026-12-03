@@ -1,0 +1,310 @@
+#nullable enable
+Strata.CascadeKeyword
+Strata.CascadeKeyword.Inherit = 1 -> Strata.CascadeKeyword
+Strata.CascadeKeyword.Initial = 0 -> Strata.CascadeKeyword
+Strata.CascadeKeyword.Revert = 3 -> Strata.CascadeKeyword
+Strata.CascadeKeyword.Unset = 2 -> Strata.CascadeKeyword
+Strata.CascadeKeywordValue
+Strata.CascadeKeywordValue.Keyword.get -> Strata.CascadeKeyword
+Strata.CascadeKeywordValue.TakesParentValue(bool inherit) -> bool
+Strata.CascadeKeywordValue.Text.get -> string!
+Strata.CascadeKeywordValue.Type.get -> System.Type!
+Strata.Declaration
+Strata.Declaration.Declaration() -> void
+Strata.Declaration.Declaration(string! Property, Strata.IPropertyValue! Value, bool Important) -> void
+Strata.Declaration.Deconstruct(out string! Property, out Strata.IPropertyValue! Value, out bool Important) -> void
+Strata.Declaration.Equals(Strata.Declaration other) -> bool
+Strata.Declaration.Important.get -> bool
+Strata.Declaration.Important.init -> void
+Strata.Declaration.Property.get -> string!
+Strata.Declaration.Property.init -> void
+Strata.Declaration.Value.get -> Strata.IPropertyValue!
+Strata.Declaration.Value.init -> void
+Strata.ICascade
+Strata.ICascade.Compute(Strata.ITreeNode! root, Strata.IStylesheet! stylesheet) -> Strata.ICascadeResult!
+Strata.ICascade.Update(Strata.ICascadeResult! prior, System.Collections.Generic.IReadOnlyList<Strata.TreeChange!>! treeChanges, Strata.IStylesheet? newStylesheet = null) -> Strata.ICascadeResult!
+Strata.ICascadeResult
+Strata.ICascadeResult.GetComputed<TValue>(Strata.ITreeNode! node, string! property) -> TValue
+Strata.ICascadeResult.GetMatchedRules(Strata.ITreeNode! node) -> System.Collections.Generic.IReadOnlyList<Strata.RuleApplication>!
+Strata.ICascadeResult.GetOrigin(Strata.ITreeNode! node, string! property) -> Strata.PropertyOrigin
+Strata.ICascadeResult.StylesheetVersion.get -> int
+Strata.ICascadeResult.TryGetComputed<TValue>(Strata.ITreeNode! node, string! property, out TValue value) -> bool
+Strata.IKindHierarchy
+Strata.IKindHierarchy.KindHierarchy.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Strata.INodeMutationSource
+Strata.INodeMutationSource.Changes.get -> System.IObservable<Strata.TreeChange!>!
+Strata.IProjection<TOutput>
+Strata.IProjection<TOutput>.Project(Strata.ITreeNode! root, Strata.ICascadeResult! cascade) -> TOutput
+Strata.IPropertyDescriptor
+Strata.IPropertyDescriptor.Inherits.get -> bool
+Strata.IPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.IPropertyDescriptor.Name.get -> string!
+Strata.IPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.IPropertyDescriptor.ValueType.get -> System.Type!
+Strata.IPropertyRegistry
+Strata.IPropertyRegistry.All.get -> System.Collections.Generic.IEnumerable<Strata.IPropertyDescriptor!>!
+Strata.IPropertyRegistry.Register(Strata.IPropertyDescriptor! descriptor) -> void
+Strata.IPropertyRegistry.TryGet(string! name, out Strata.IPropertyDescriptor? descriptor) -> bool
+Strata.IPropertyValue
+Strata.IPropertyValue.Type.get -> System.Type!
+Strata.IRule
+Strata.IRule.Declarations.get -> System.Collections.Generic.IReadOnlyList<Strata.Declaration>!
+Strata.IRule.Selector.get -> Strata.ISelector!
+Strata.IRule.SourceOrder.get -> int
+Strata.ISelector
+Strata.ISelector.Find(Strata.ITreeNode! root) -> System.Collections.Generic.IEnumerable<Strata.Match>!
+Strata.ISelector.Matches(Strata.ITreeNode! node, out Strata.MatchContext context) -> bool
+Strata.ISelector.Specificity.get -> Strata.Specificity
+Strata.ISelectorLanguage
+Strata.ISelectorLanguage.Name.get -> string!
+Strata.ISelectorLanguage.Parse(string! source) -> Strata.ISelector!
+Strata.IShorthandPropertyDescriptor
+Strata.IShorthandPropertyDescriptor.Expand(System.ReadOnlySpan<char> source) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, Strata.IPropertyValue!>>!
+Strata.IShorthandPropertyDescriptor.Longhands.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Strata.IStylesheet
+Strata.IStylesheet.Rules.get -> System.Collections.Generic.IReadOnlyList<Strata.IRule!>!
+Strata.IStylesheet.Version.get -> int
+Strata.ISummarizedSelector
+Strata.ISummarizedSelector.Summary.get -> Strata.SelectorSummary!
+Strata.ITreeAdapter<TSource>
+Strata.ITreeAdapter<TSource>.Wrap(TSource source) -> Strata.ITreeNode!
+Strata.ITreeNode
+Strata.ITreeNode.Children.get -> System.Collections.Generic.IEnumerable<Strata.ITreeNode!>!
+Strata.ITreeNode.Classes.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Strata.ITreeNode.Id.get -> string?
+Strata.ITreeNode.Kind.get -> string!
+Strata.ITreeNode.Parent.get -> Strata.ITreeNode?
+Strata.ITreeNode.PseudoStates.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Strata.ITreeNode.TryGetAttribute(string! name, out object? value) -> bool
+Strata.ITreeNode.Underlying.get -> object?
+Strata.Match
+Strata.Match.Context.get -> Strata.MatchContext
+Strata.Match.Context.init -> void
+Strata.Match.Deconstruct(out Strata.ITreeNode! Node, out Strata.MatchContext Context) -> void
+Strata.Match.Equals(Strata.Match other) -> bool
+Strata.Match.Match() -> void
+Strata.Match.Match(Strata.ITreeNode! Node, Strata.MatchContext Context) -> void
+Strata.Match.Node.get -> Strata.ITreeNode!
+Strata.Match.Node.init -> void
+Strata.MatchContext
+Strata.MatchContext.Captures.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+Strata.MatchContext.Captures.init -> void
+Strata.MatchContext.Equals(Strata.MatchContext other) -> bool
+Strata.MatchContext.MatchContext() -> void
+Strata.OriginKind
+Strata.OriginKind.Declared = 0 -> Strata.OriginKind
+Strata.OriginKind.Inherited = 1 -> Strata.OriginKind
+Strata.OriginKind.Initial = 2 -> Strata.OriginKind
+Strata.PropertyOrigin
+Strata.PropertyOrigin.Deconstruct(out Strata.OriginKind Kind, out Strata.IRule? Rule, out Strata.ITreeNode? InheritedFrom) -> void
+Strata.PropertyOrigin.Equals(Strata.PropertyOrigin other) -> bool
+Strata.PropertyOrigin.InheritedFrom.get -> Strata.ITreeNode?
+Strata.PropertyOrigin.InheritedFrom.init -> void
+Strata.PropertyOrigin.Kind.get -> Strata.OriginKind
+Strata.PropertyOrigin.Kind.init -> void
+Strata.PropertyOrigin.PropertyOrigin() -> void
+Strata.PropertyOrigin.PropertyOrigin(Strata.OriginKind Kind, Strata.IRule? Rule, Strata.ITreeNode? InheritedFrom) -> void
+Strata.PropertyOrigin.Rule.get -> Strata.IRule?
+Strata.PropertyOrigin.Rule.init -> void
+Strata.RuleApplication
+Strata.RuleApplication.Context.get -> Strata.MatchContext
+Strata.RuleApplication.Context.init -> void
+Strata.RuleApplication.Deconstruct(out Strata.IRule! Rule, out Strata.MatchContext Context) -> void
+Strata.RuleApplication.Equals(Strata.RuleApplication other) -> bool
+Strata.RuleApplication.Rule.get -> Strata.IRule!
+Strata.RuleApplication.Rule.init -> void
+Strata.RuleApplication.RuleApplication() -> void
+Strata.RuleApplication.RuleApplication(Strata.IRule! Rule, Strata.MatchContext Context) -> void
+Strata.SelectorCombinator
+Strata.SelectorCombinator.Child = 1 -> Strata.SelectorCombinator
+Strata.SelectorCombinator.Descendant = 0 -> Strata.SelectorCombinator
+Strata.SelectorCombinator.NextSibling = 2 -> Strata.SelectorCombinator
+Strata.SelectorCombinator.SubsequentSibling = 3 -> Strata.SelectorCombinator
+Strata.SelectorKeys
+Strata.SelectorKeys.AdmitsNode(Strata.ITreeNode! node) -> bool
+Strata.SelectorKeys.Classes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Strata.SelectorKeys.Equals(Strata.SelectorKeys? other) -> bool
+Strata.SelectorKeys.Id.get -> string?
+Strata.SelectorKeys.IsAny.get -> bool
+Strata.SelectorKeys.Kind.get -> string?
+Strata.SelectorKeys.SelectorKeys(string? kind, string? id, System.Collections.Generic.IReadOnlyList<string!>? classes) -> void
+Strata.SelectorPath
+Strata.SelectorPath.SelectorPath(Strata.SelectorKeys! source, System.Collections.Generic.IReadOnlyList<Strata.SelectorStep!>! steps) -> void
+Strata.SelectorPath.Source.get -> Strata.SelectorKeys!
+Strata.SelectorPath.Steps.get -> System.Collections.Generic.IReadOnlyList<Strata.SelectorStep!>!
+Strata.SelectorReach
+Strata.SelectorReach.Ancestors = 1 -> Strata.SelectorReach
+Strata.SelectorReach.ChildPresence = 8 -> Strata.SelectorReach
+Strata.SelectorReach.None = 0 -> Strata.SelectorReach
+Strata.SelectorReach.PrecedingSiblings = 2 -> Strata.SelectorReach
+Strata.SelectorReach.SiblingPosition = 4 -> Strata.SelectorReach
+Strata.SelectorReach.Unbounded = 1073741824 -> Strata.SelectorReach
+Strata.SelectorStep
+Strata.SelectorStep.<Clone>$() -> Strata.SelectorStep!
+Strata.SelectorStep.Combinator.get -> Strata.SelectorCombinator
+Strata.SelectorStep.Combinator.init -> void
+Strata.SelectorStep.Deconstruct(out Strata.SelectorCombinator Combinator, out Strata.SelectorKeys! Target) -> void
+Strata.SelectorStep.Equals(Strata.SelectorStep? other) -> bool
+Strata.SelectorStep.SelectorStep(Strata.SelectorCombinator Combinator, Strata.SelectorKeys! Target) -> void
+Strata.SelectorStep.Target.get -> Strata.SelectorKeys!
+Strata.SelectorStep.Target.init -> void
+Strata.SelectorSummary
+Strata.SelectorSummary.Ancestors.get -> System.Collections.Generic.IReadOnlyList<Strata.SelectorKeys!>!
+Strata.SelectorSummary.Classes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Strata.SelectorSummary.Id.get -> string?
+Strata.SelectorSummary.Kind.get -> string?
+Strata.SelectorSummary.Paths.get -> System.Collections.Generic.IReadOnlyList<Strata.SelectorPath!>?
+Strata.SelectorSummary.Reach.get -> Strata.SelectorReach
+Strata.SelectorSummary.SelectorSummary(string? kind, string? id, System.Collections.Generic.IReadOnlyList<string!>? classes, Strata.SelectorReach reach, System.Collections.Generic.IReadOnlyList<Strata.SelectorPath!>? paths = null, System.Collections.Generic.IReadOnlyList<Strata.SelectorKeys!>? ancestors = null) -> void
+Strata.Specificity
+Strata.Specificity.A.get -> int
+Strata.Specificity.A.init -> void
+Strata.Specificity.B.get -> int
+Strata.Specificity.B.init -> void
+Strata.Specificity.C.get -> int
+Strata.Specificity.C.init -> void
+Strata.Specificity.CompareTo(Strata.Specificity other) -> int
+Strata.Specificity.Deconstruct(out int A, out int B, out int C) -> void
+Strata.Specificity.Equals(Strata.Specificity other) -> bool
+Strata.Specificity.Specificity() -> void
+Strata.Specificity.Specificity(int A, int B, int C) -> void
+Strata.TreeChange
+Strata.TreeChange.AttributeChanged
+Strata.TreeChange.AttributeChanged.Attribute.get -> string!
+Strata.TreeChange.AttributeChanged.Attribute.init -> void
+Strata.TreeChange.AttributeChanged.AttributeChanged(Strata.ITreeNode! Node, string! Attribute) -> void
+Strata.TreeChange.AttributeChanged.Deconstruct(out Strata.ITreeNode! Node, out string! Attribute) -> void
+Strata.TreeChange.AttributeChanged.Equals(Strata.TreeChange.AttributeChanged? other) -> bool
+Strata.TreeChange.ClassChanged
+Strata.TreeChange.ClassChanged.Added.get -> bool
+Strata.TreeChange.ClassChanged.Added.init -> void
+Strata.TreeChange.ClassChanged.Class.get -> string!
+Strata.TreeChange.ClassChanged.Class.init -> void
+Strata.TreeChange.ClassChanged.ClassChanged(Strata.ITreeNode! Node, string! Class, bool Added) -> void
+Strata.TreeChange.ClassChanged.Deconstruct(out Strata.ITreeNode! Node, out string! Class, out bool Added) -> void
+Strata.TreeChange.ClassChanged.Equals(Strata.TreeChange.ClassChanged? other) -> bool
+Strata.TreeChange.Deconstruct(out Strata.ITreeNode! Node) -> void
+Strata.TreeChange.Inserted
+Strata.TreeChange.Inserted.Deconstruct(out Strata.ITreeNode! Node, out Strata.ITreeNode? PreviousSibling) -> void
+Strata.TreeChange.Inserted.Equals(Strata.TreeChange.Inserted? other) -> bool
+Strata.TreeChange.Inserted.Inserted(Strata.ITreeNode! Node, Strata.ITreeNode? PreviousSibling) -> void
+Strata.TreeChange.Inserted.PreviousSibling.get -> Strata.ITreeNode?
+Strata.TreeChange.Inserted.PreviousSibling.init -> void
+Strata.TreeChange.Node.get -> Strata.ITreeNode!
+Strata.TreeChange.Node.init -> void
+Strata.TreeChange.PseudoStateChanged
+Strata.TreeChange.PseudoStateChanged.Added.get -> bool
+Strata.TreeChange.PseudoStateChanged.Added.init -> void
+Strata.TreeChange.PseudoStateChanged.Deconstruct(out Strata.ITreeNode! Node, out string! State, out bool Added) -> void
+Strata.TreeChange.PseudoStateChanged.Equals(Strata.TreeChange.PseudoStateChanged? other) -> bool
+Strata.TreeChange.PseudoStateChanged.PseudoStateChanged(Strata.ITreeNode! Node, string! State, bool Added) -> void
+Strata.TreeChange.PseudoStateChanged.State.get -> string!
+Strata.TreeChange.PseudoStateChanged.State.init -> void
+Strata.TreeChange.Removed
+Strata.TreeChange.Removed.Deconstruct(out Strata.ITreeNode! Node) -> void
+Strata.TreeChange.Removed.Equals(Strata.TreeChange.Removed? other) -> bool
+Strata.TreeChange.Removed.Removed(Strata.ITreeNode! Node) -> void
+Strata.TreeChange.TreeChange(Strata.ITreeNode! Node) -> void
+Strata.TreeChange.TreeChange(Strata.TreeChange! original) -> void
+Strata.TreeQueryScope
+Strata.TreeQueryScope.Dispose() -> void
+Strata.TreeQueryScope.GetOrAdd<T>(object! key, Strata.ITreeNode! node, System.Func<T!>! factory) -> T!
+abstract Strata.TreeChange.<Clone>$() -> Strata.TreeChange!
+override Strata.CascadeKeywordValue.ToString() -> string!
+override Strata.Declaration.GetHashCode() -> int
+override Strata.Match.GetHashCode() -> int
+override Strata.MatchContext.Equals(object? obj) -> bool
+override Strata.MatchContext.GetHashCode() -> int
+override Strata.PropertyOrigin.GetHashCode() -> int
+override Strata.RuleApplication.GetHashCode() -> int
+override Strata.SelectorKeys.Equals(object? obj) -> bool
+override Strata.SelectorKeys.GetHashCode() -> int
+override Strata.SelectorPath.ToString() -> string!
+override Strata.SelectorStep.Equals(object? obj) -> bool
+override Strata.SelectorStep.GetHashCode() -> int
+override Strata.SelectorStep.ToString() -> string!
+override Strata.Specificity.GetHashCode() -> int
+override Strata.TreeChange.AttributeChanged.<Clone>$() -> Strata.TreeChange.AttributeChanged!
+override Strata.TreeChange.AttributeChanged.Equals(object? obj) -> bool
+override Strata.TreeChange.AttributeChanged.GetHashCode() -> int
+override Strata.TreeChange.AttributeChanged.ToString() -> string!
+override Strata.TreeChange.ClassChanged.<Clone>$() -> Strata.TreeChange.ClassChanged!
+override Strata.TreeChange.ClassChanged.Equals(object? obj) -> bool
+override Strata.TreeChange.ClassChanged.GetHashCode() -> int
+override Strata.TreeChange.ClassChanged.ToString() -> string!
+override Strata.TreeChange.Equals(object? obj) -> bool
+override Strata.TreeChange.GetHashCode() -> int
+override Strata.TreeChange.Inserted.<Clone>$() -> Strata.TreeChange.Inserted!
+override Strata.TreeChange.Inserted.Equals(object? obj) -> bool
+override Strata.TreeChange.Inserted.GetHashCode() -> int
+override Strata.TreeChange.Inserted.ToString() -> string!
+override Strata.TreeChange.PseudoStateChanged.<Clone>$() -> Strata.TreeChange.PseudoStateChanged!
+override Strata.TreeChange.PseudoStateChanged.Equals(object? obj) -> bool
+override Strata.TreeChange.PseudoStateChanged.GetHashCode() -> int
+override Strata.TreeChange.PseudoStateChanged.ToString() -> string!
+override Strata.TreeChange.Removed.<Clone>$() -> Strata.TreeChange.Removed!
+override Strata.TreeChange.Removed.Equals(object? obj) -> bool
+override Strata.TreeChange.Removed.GetHashCode() -> int
+override Strata.TreeChange.Removed.ToString() -> string!
+override Strata.TreeChange.ToString() -> string!
+override sealed Strata.TreeChange.AttributeChanged.Equals(Strata.TreeChange? other) -> bool
+override sealed Strata.TreeChange.ClassChanged.Equals(Strata.TreeChange? other) -> bool
+override sealed Strata.TreeChange.Inserted.Equals(Strata.TreeChange? other) -> bool
+override sealed Strata.TreeChange.PseudoStateChanged.Equals(Strata.TreeChange? other) -> bool
+override sealed Strata.TreeChange.Removed.Equals(Strata.TreeChange? other) -> bool
+static Strata.CascadeKeywordValue.Inherit.get -> Strata.CascadeKeywordValue!
+static Strata.CascadeKeywordValue.Initial.get -> Strata.CascadeKeywordValue!
+static Strata.CascadeKeywordValue.Revert.get -> Strata.CascadeKeywordValue!
+static Strata.CascadeKeywordValue.TryParse(System.ReadOnlySpan<char> source, out Strata.CascadeKeywordValue? value) -> bool
+static Strata.CascadeKeywordValue.Unset.get -> Strata.CascadeKeywordValue!
+static Strata.Declaration.operator !=(Strata.Declaration left, Strata.Declaration right) -> bool
+static Strata.Declaration.operator ==(Strata.Declaration left, Strata.Declaration right) -> bool
+static Strata.Match.operator !=(Strata.Match left, Strata.Match right) -> bool
+static Strata.Match.operator ==(Strata.Match left, Strata.Match right) -> bool
+static Strata.MatchContext.Empty.get -> Strata.MatchContext
+static Strata.MatchContext.operator !=(Strata.MatchContext left, Strata.MatchContext right) -> bool
+static Strata.MatchContext.operator ==(Strata.MatchContext left, Strata.MatchContext right) -> bool
+static Strata.PropertyOrigin.operator !=(Strata.PropertyOrigin left, Strata.PropertyOrigin right) -> bool
+static Strata.PropertyOrigin.operator ==(Strata.PropertyOrigin left, Strata.PropertyOrigin right) -> bool
+static Strata.RuleApplication.operator !=(Strata.RuleApplication left, Strata.RuleApplication right) -> bool
+static Strata.RuleApplication.operator ==(Strata.RuleApplication left, Strata.RuleApplication right) -> bool
+static Strata.SelectorKeys.Any.get -> Strata.SelectorKeys!
+static Strata.SelectorStep.operator !=(Strata.SelectorStep? left, Strata.SelectorStep? right) -> bool
+static Strata.SelectorStep.operator ==(Strata.SelectorStep? left, Strata.SelectorStep? right) -> bool
+static Strata.SelectorSummary.Unknown.get -> Strata.SelectorSummary!
+static Strata.Specificity.Zero.get -> Strata.Specificity
+static Strata.Specificity.operator !=(Strata.Specificity left, Strata.Specificity right) -> bool
+static Strata.Specificity.operator +(Strata.Specificity x, Strata.Specificity y) -> Strata.Specificity
+static Strata.Specificity.operator <(Strata.Specificity x, Strata.Specificity y) -> bool
+static Strata.Specificity.operator <=(Strata.Specificity x, Strata.Specificity y) -> bool
+static Strata.Specificity.operator ==(Strata.Specificity left, Strata.Specificity right) -> bool
+static Strata.Specificity.operator >(Strata.Specificity x, Strata.Specificity y) -> bool
+static Strata.Specificity.operator >=(Strata.Specificity x, Strata.Specificity y) -> bool
+static Strata.TreeChange.AttributeChanged.operator !=(Strata.TreeChange.AttributeChanged? left, Strata.TreeChange.AttributeChanged? right) -> bool
+static Strata.TreeChange.AttributeChanged.operator ==(Strata.TreeChange.AttributeChanged? left, Strata.TreeChange.AttributeChanged? right) -> bool
+static Strata.TreeChange.ClassChanged.operator !=(Strata.TreeChange.ClassChanged? left, Strata.TreeChange.ClassChanged? right) -> bool
+static Strata.TreeChange.ClassChanged.operator ==(Strata.TreeChange.ClassChanged? left, Strata.TreeChange.ClassChanged? right) -> bool
+static Strata.TreeChange.Inserted.operator !=(Strata.TreeChange.Inserted? left, Strata.TreeChange.Inserted? right) -> bool
+static Strata.TreeChange.Inserted.operator ==(Strata.TreeChange.Inserted? left, Strata.TreeChange.Inserted? right) -> bool
+static Strata.TreeChange.PseudoStateChanged.operator !=(Strata.TreeChange.PseudoStateChanged? left, Strata.TreeChange.PseudoStateChanged? right) -> bool
+static Strata.TreeChange.PseudoStateChanged.operator ==(Strata.TreeChange.PseudoStateChanged? left, Strata.TreeChange.PseudoStateChanged? right) -> bool
+static Strata.TreeChange.Removed.operator !=(Strata.TreeChange.Removed? left, Strata.TreeChange.Removed? right) -> bool
+static Strata.TreeChange.Removed.operator ==(Strata.TreeChange.Removed? left, Strata.TreeChange.Removed? right) -> bool
+static Strata.TreeChange.operator !=(Strata.TreeChange? left, Strata.TreeChange? right) -> bool
+static Strata.TreeChange.operator ==(Strata.TreeChange? left, Strata.TreeChange? right) -> bool
+static Strata.TreeQueryScope.Begin() -> Strata.TreeQueryScope!
+static Strata.TreeQueryScope.Current.get -> Strata.TreeQueryScope?
+static Strata.TreeQueryScope.TryLocate(Strata.ITreeNode! node, out System.Collections.Generic.IReadOnlyList<Strata.ITreeNode!>! siblings, out int index) -> bool
+virtual Strata.TreeChange.EqualityContract.get -> System.Type!
+virtual Strata.TreeChange.Equals(Strata.TreeChange? other) -> bool
+virtual Strata.TreeChange.PrintMembers(System.Text.StringBuilder! builder) -> bool
+~override Strata.Declaration.Equals(object obj) -> bool
+~override Strata.Declaration.ToString() -> string
+~override Strata.Match.Equals(object obj) -> bool
+~override Strata.Match.ToString() -> string
+~override Strata.PropertyOrigin.Equals(object obj) -> bool
+~override Strata.PropertyOrigin.ToString() -> string
+~override Strata.RuleApplication.Equals(object obj) -> bool
+~override Strata.RuleApplication.ToString() -> string
+~override Strata.Specificity.Equals(object obj) -> bool
+~override Strata.Specificity.ToString() -> string

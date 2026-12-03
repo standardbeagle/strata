@@ -46,7 +46,7 @@ namespace Strata.Layout.Yoga;
 /// <c>wrap: nowrap</c> keeps one line per <c>\n</c>. A declared <c>width</c>/<c>height</c> still
 /// wins over the measurement, as in CSS. Without a selector no node is measured.</para>
 /// </remarks>
-public sealed class YogaLayoutPass
+public static class YogaLayoutPass
 {
     // Shared by every node: no pixel-grid rounding (see class remarks). Read-only after creation.
     private static readonly Config UnroundedConfig = CreateConfig();
@@ -60,18 +60,8 @@ public sealed class YogaLayoutPass
 
     /// <summary>
     /// Compute layout for the tree rooted at <paramref name="root"/> using <paramref name="cascade"/>'s
-    /// computed values and <paramref name="available"/> as the root's available cell area.
-    /// </summary>
-    /// <returns>
-    /// A <see cref="LayoutResult"/> with absolute integer-cell rects, or
-    /// <see cref="LayoutResult.TrivialResult"/> when no node declares a layout-affecting property.
-    /// </returns>
-    public static LayoutResult Compute(ITreeNode root, ICascadeResult cascade, Size available)
-        => Compute(root, cascade, available, textSelector: null);
-
-    /// <summary>
-    /// Compute layout as <see cref="Compute(ITreeNode, ICascadeResult, Size)"/> does, sizing each
-    /// leaf by the text <paramref name="textSelector"/> returns for it (see class remarks).
+    /// computed values and <paramref name="available"/> as the root's available cell area, sizing
+    /// each leaf by the text <paramref name="textSelector"/> returns for it (see class remarks).
     /// </summary>
     /// <param name="root">The tree's root.</param>
     /// <param name="cascade">The computed style for the tree.</param>
@@ -79,10 +69,17 @@ public sealed class YogaLayoutPass
     /// <param name="textSelector">
     /// The text each leaf displays, or <see langword="null"/> for a leaf with none (it is not
     /// measured). Pass the projection's own <c>TextSelector</c> so the boxes fit what it draws.
-    /// <see langword="null"/> measures no node.
+    /// <see langword="null"/> (the default) measures no node.
     /// </param>
+    /// <returns>
+    /// A <see cref="LayoutResult"/> with absolute integer-cell rects, or
+    /// <see cref="LayoutResult.TrivialResult"/> when no node declares a layout-affecting property.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/> or <paramref name="cascade"/>
+    /// is <see langword="null"/>.</exception>
+    /// <remarks>Stateless: calls on different trees may run on several threads at once.</remarks>
     public static LayoutResult Compute(
-        ITreeNode root, ICascadeResult cascade, Size available, Func<ITreeNode, string?>? textSelector)
+        ITreeNode root, ICascadeResult cascade, Size available, Func<ITreeNode, string?>? textSelector = null)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(cascade);

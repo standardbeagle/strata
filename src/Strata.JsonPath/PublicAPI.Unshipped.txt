@@ -1,0 +1,10 @@
+#nullable enable
+Strata.JsonPath.JsonPathSelector
+Strata.JsonPath.JsonPathSelector.Find(Strata.ITreeNode! root) -> System.Collections.Generic.IEnumerable<Strata.Match>!
+Strata.JsonPath.JsonPathSelector.Matches(Strata.ITreeNode! node, out Strata.MatchContext context) -> bool
+Strata.JsonPath.JsonPathSelector.Source.get -> string!
+Strata.JsonPath.JsonPathSelector.Specificity.get -> Strata.Specificity
+Strata.JsonPath.JsonPathSelectorLanguage
+Strata.JsonPath.JsonPathSelectorLanguage.JsonPathSelectorLanguage() -> void
+Strata.JsonPath.JsonPathSelectorLanguage.Name.get -> string!
+Strata.JsonPath.JsonPathSelectorLanguage.Parse(string! source) -> Strata.ISelector!

@@ -38,7 +38,14 @@ public sealed class StrataInteractiveHost
         _commandNames = commandNames?.ToArray() ?? Array.Empty<string>();
     }
 
-    /// <summary>Copy each bound list's resolved array into its <c>items</c> attribute for the projection.</summary>
+    /// <summary>Copy each bound list's resolved array into its <c>items</c> attribute for the
+    /// projection: every <c>List</c> element in the tree with a <c>bind-data</c> path gets the
+    /// matched array's entries as strings. A path that resolves to no array leaves <c>items</c> as it was.</summary>
+    /// <param name="element">The root of the (sub)tree to bind.</param>
+    /// <param name="state">The store state the paths are evaluated against.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="element"/> or <paramref name="state"/>
+    /// is <see langword="null"/>.</exception>
+    /// <remarks>An invalid JSONPath in a binding throws JsonPath.Net's parse exception.</remarks>
     public static void BindListItems(StrataElement element, JsonObject state)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -64,8 +71,15 @@ public sealed class StrataInteractiveHost
     /// <summary>
     /// Copy each bound text field's store value into its <c>text</c> attribute for the projection,
     /// so a field shows its initial value and follows later store writes (the store-to-field half of
-    /// the two-way binding; <see cref="WriteFieldValue"/> is the other half).
+    /// the two-way binding; <see cref="WriteFieldValue"/> is the other half). A path that matches
+    /// nothing sets the text to empty; a non-string value is written as its JSON.
     /// </summary>
+    /// <param name="element">The root of the (sub)tree to bind; <c>TextField</c> elements with a
+    /// <c>bind-value</c> path are updated.</param>
+    /// <param name="state">The store state the paths are evaluated against.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="element"/> or <paramref name="state"/>
+    /// is <see langword="null"/>.</exception>
+    /// <remarks>An invalid JSONPath in a binding throws JsonPath.Net's parse exception.</remarks>
     public static void BindFieldValues(StrataElement element, JsonObject state)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -98,6 +112,12 @@ public sealed class StrataInteractiveHost
     /// Terminal.Gui: Tab and the arrows move focus, Enter presses the focused button, typing reaches
     /// the focused field.
     /// </summary>
+    /// <param name="key">The Terminal.Gui key.</param>
+    /// <param name="input">The input source the key is pushed onto.</param>
+    /// <param name="interaction">The dispatcher subscribed to <paramref name="input"/>; its
+    /// <see cref="InteractionHost.DispatchCount"/> tells whether a handler ran.</param>
+    /// <returns><see langword="true"/> if a command handler ran for the key.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     public static bool RouteKey(Key key, TerminalGuiInputSource input, InteractionHost interaction)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -108,7 +128,13 @@ public sealed class StrataInteractiveHost
         return interaction.DispatchCount != before;
     }
 
-    /// <summary>Write a widget's value back to the store at its <c>bind-value</c> path, if it has one.</summary>
+    /// <summary>Write a widget's value back to the store at its <c>bind-value</c> path, if it has one
+    /// (the field-to-store half of the two-way binding).</summary>
+    /// <param name="field">The element whose widget changed.</param>
+    /// <param name="store">The store to write to; it raises <see cref="StrataStore.Changed"/> if the value changed.</param>
+    /// <param name="value">The widget's new text.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="field"/> or <paramref name="store"/>
+    /// is <see langword="null"/>.</exception>
     public static void WriteFieldValue(StrataElement field, StrataStore store, string value)
     {
         ArgumentNullException.ThrowIfNull(field);
@@ -124,6 +150,12 @@ public sealed class StrataInteractiveHost
     /// <paramref name="name"/> to the author's dispatcher: when the command fires, invoke the
     /// PowerShell handler registered under <c>cmd:&lt;name&gt;</c> with the focused element.
     /// </summary>
+    /// <param name="name">The command name.</param>
+    /// <param name="store">The store passed on in each <see cref="StrataUiEvent"/>.</param>
+    /// <param name="fallback">The element reported when the firing node is not a <see cref="StrataElement"/>.</param>
+    /// <param name="invoke">Called with <c>cmd:&lt;name&gt;</c> and the event.</param>
+    /// <returns>The handler to register under <paramref name="name"/>.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     public static CommandHandler MakeCommandHandler(
         string name, StrataStore store, StrataElement fallback, Action<string, StrataUiEvent> invoke)
     {
@@ -147,8 +179,22 @@ public sealed class StrataInteractiveHost
 
     /// <summary>
     /// Run the app: build the UI, enter the Terminal.Gui loop, and block until the user quits
-    /// (Esc). When stdio is redirected (CI/headless), project once and return a summary instead.
+    /// (Esc) or a stop signal arrives. When stdio is redirected (CI/headless), project once and
+    /// return a summary instead. Blocks the calling thread; store changes made from other threads
+    /// are marshalled onto the UI loop.
     /// </summary>
+    /// <param name="root">The element tree to show.</param>
+    /// <param name="cssPath">Path of the stylesheet file, read once (problems in it are recovered
+    /// from silently).</param>
+    /// <param name="store">The reactive store; each change repaints.</param>
+    /// <param name="invokeHandler">Called with a handler id (a widget's <c>on-select</c>,
+    /// <c>on-change</c> or <c>on-enter</c> value, or <c>cmd:&lt;name&gt;</c>) and the event.</param>
+    /// <param name="commandNames">The <c>command:</c> names to route to
+    /// <paramref name="invokeHandler"/>, or <see langword="null"/> for none.</param>
+    /// <returns><c>ok</c> after the interactive loop ends, or a one-line summary when headless.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/>, <paramref name="cssPath"/>,
+    /// <paramref name="store"/> or <paramref name="invokeHandler"/> is <see langword="null"/>.</exception>
+    /// <exception cref="IOException">The stylesheet cannot be read.</exception>
     public static string Run(
         StrataElement root,
         string cssPath,
@@ -274,6 +320,9 @@ public sealed class StrataInteractiveHost
     /// The item on <paramref name="list"/>'s selected row, or <see langword="null"/> with none
     /// selected: what an <c>on-enter</c> handler receives when Enter accepts the list.
     /// </summary>
+    /// <param name="list">The list view.</param>
+    /// <returns>The selected row's item, or <see langword="null"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="list"/> is <see langword="null"/>.</exception>
     public static object? SelectedItem(ListView list)
     {
         ArgumentNullException.ThrowIfNull(list);

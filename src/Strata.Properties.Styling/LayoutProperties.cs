@@ -18,10 +18,11 @@ namespace Strata.Properties.Styling;
 /// </remarks>
 public static class LayoutProperties
 {
-    /// <summary>Layout mode: <c>block</c>, <c>flex</c>, <c>grid</c>, or <c>none</c>.</summary>
+    /// <summary><c>display</c>: layout mode, <c>block</c> (initial), <c>flex</c>, <c>grid</c> or <c>none</c>.</summary>
     public const string Display = "display";
 
-    /// <summary>Flex main axis: <c>row</c>, <c>row-reverse</c>, <c>column</c>, <c>column-reverse</c>.</summary>
+    /// <summary><c>flex-direction</c>: a flex container's main axis, <c>row</c> (initial),
+    /// <c>row-reverse</c>, <c>column</c> or <c>column-reverse</c>.</summary>
     public const string FlexDirection = "flex-direction";
 
     /// <summary>
@@ -31,52 +32,62 @@ public static class LayoutProperties
     /// </summary>
     public const string FlexWrap = "flex-wrap";
 
-    /// <inheritdoc cref="Display"/>
+    /// <summary><c>flex-grow</c>: a flex item's share of the container's free main-axis space, a number
+    /// (initial 0).</summary>
     public const string FlexGrow = "flex-grow";
 
-    /// <inheritdoc cref="Display"/>
+    /// <summary><c>flex-shrink</c>: how much a flex item shrinks when the items overflow, a number
+    /// (initial 1).</summary>
     public const string FlexShrink = "flex-shrink";
 
-    /// <inheritdoc cref="Display"/>
+    /// <summary><c>flex-basis</c>: a flex item's main-axis size before growing or shrinking, a non-negative
+    /// length (initial <c>auto</c>).</summary>
     public const string FlexBasis = "flex-basis";
 
-    /// <summary>Cross-axis alignment of items.</summary>
+    /// <summary><c>align-items</c>: cross-axis alignment of a container's items, <c>stretch</c> (initial),
+    /// <c>flex-start</c>, <c>center</c>, <c>flex-end</c> or <c>baseline</c>.</summary>
     public const string AlignItems = "align-items";
 
-    /// <summary>Main-axis distribution of items.</summary>
+    /// <summary><c>justify-content</c>: main-axis distribution of a container's items, <c>flex-start</c>
+    /// (initial), <c>center</c>, <c>flex-end</c>, <c>space-between</c>, <c>space-around</c> or
+    /// <c>space-evenly</c>.</summary>
     public const string JustifyContent = "justify-content";
 
-    /// <inheritdoc cref="Display"/>
+    /// <summary><c>width</c>: the box width, a non-negative length (initial <c>auto</c>).</summary>
     public const string Width = "width";
 
-    /// <inheritdoc cref="Display"/>
+    /// <summary><c>height</c>: the box height, a non-negative length (initial <c>auto</c>).</summary>
     public const string Height = "height";
 
-    /// <inheritdoc cref="Display"/>
+    /// <summary><c>min-width</c>: the smallest width, a non-negative length (initial <c>auto</c>).</summary>
     public const string MinWidth = "min-width";
 
-    /// <inheritdoc cref="Display"/>
+    /// <summary><c>max-width</c>: the largest width, a non-negative length or <c>none</c> (initial
+    /// <c>auto</c>, read the same as <c>none</c>).</summary>
     public const string MaxWidth = "max-width";
 
-    /// <inheritdoc cref="Display"/>
+    /// <summary><c>min-height</c>: the smallest height, a non-negative length (initial <c>auto</c>).</summary>
     public const string MinHeight = "min-height";
 
-    /// <inheritdoc cref="Display"/>
+    /// <summary><c>max-height</c>: the largest height, a non-negative length or <c>none</c> (initial
+    /// <c>auto</c>, read the same as <c>none</c>).</summary>
     public const string MaxHeight = "max-height";
 
-    /// <summary>Positioning scheme: <c>static</c>, <c>relative</c>, <c>absolute</c>.</summary>
+    /// <summary><c>position</c>: positioning scheme, <c>static</c> (initial), <c>relative</c> or
+    /// <c>absolute</c>.</summary>
     public const string Position = "position";
 
-    /// <inheritdoc cref="Position"/>
+    /// <summary><c>top</c>: inset from the containing box's top edge for a positioned box, a length that may
+    /// be negative (initial <c>auto</c>).</summary>
     public const string Top = "top";
 
-    /// <inheritdoc cref="Position"/>
+    /// <summary><c>right</c>: as <see cref="Top"/>, from the right edge.</summary>
     public const string Right = "right";
 
-    /// <inheritdoc cref="Position"/>
+    /// <summary><c>bottom</c>: as <see cref="Top"/>, from the bottom edge.</summary>
     public const string Bottom = "bottom";
 
-    /// <inheritdoc cref="Position"/>
+    /// <summary><c>left</c>: as <see cref="Top"/>, from the left edge.</summary>
     public const string Left = "left";
 
     /// <summary>
@@ -86,19 +97,23 @@ public static class LayoutProperties
     /// </summary>
     public const string ZIndex = "z-index";
 
-    /// <summary>Gap on both axes between flex/grid items.</summary>
+    /// <summary><c>gap</c>: spacing on both axes between flex or grid items, a non-negative length
+    /// (initial 0). <see cref="RowGap"/> and <see cref="ColumnGap"/> override it per axis.</summary>
     public const string Gap = "gap";
 
-    /// <inheritdoc cref="Gap"/>
+    /// <summary><c>row-gap</c>: spacing between rows, a non-negative length. The initial <c>auto</c> means
+    /// not set, so <see cref="Gap"/> applies.</summary>
     public const string RowGap = "row-gap";
 
-    /// <inheritdoc cref="Gap"/>
+    /// <summary><c>column-gap</c>: spacing between columns, a non-negative length. The initial <c>auto</c>
+    /// means not set, so <see cref="Gap"/> applies.</summary>
     public const string ColumnGap = "column-gap";
 
-    /// <summary>Grid column track sizes (space-separated lengths/fr).</summary>
+    /// <summary><c>grid-template-columns</c>: a grid's column track sizes, space-separated lengths
+    /// (cells, <c>%</c>, <c>fr</c>, <c>auto</c>); initial empty (no explicit columns).</summary>
     public const string GridTemplateColumns = "grid-template-columns";
 
-    /// <inheritdoc cref="GridTemplateColumns"/>
+    /// <summary><c>grid-template-rows</c>: as <see cref="GridTemplateColumns"/>, for rows.</summary>
     public const string GridTemplateRows = "grid-template-rows";
 
     private static readonly string[] DisplayValues = ["block", "flex", "grid", "none"];
@@ -111,7 +126,12 @@ public static class LayoutProperties
 
     private static readonly LengthValue ZeroCells = new(0, LengthUnit.Cells);
 
-    /// <summary>Register all layout descriptors into <paramref name="registry"/>.</summary>
+    /// <summary>
+    /// Register every layout descriptor (the properties named by this class's constants) into
+    /// <paramref name="registry"/>, replacing any already registered under the same names.
+    /// </summary>
+    /// <param name="registry">The registry to add to.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registry"/> is <see langword="null"/>.</exception>
     public static void RegisterAll(IPropertyRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);

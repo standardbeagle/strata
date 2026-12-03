@@ -9,25 +9,31 @@ namespace Strata.Css;
 /// <remarks>
 /// The <c>[expr]</c> form (e.g. <c>Process[CPU &gt; 50 and Name.StartsWith("chr")]</c>) is
 /// evaluated by a reflection-based tree-walking interpreter. Reflection over arbitrary
-/// source types is not trim-safe, so the evaluator is <b>off by default</b>: a stylesheet
-/// that uses <c>[expr]</c> will throw at match time until <see cref="Enable"/> is called.
+/// source types is not trim-safe, so the evaluator is <b>off by default</b>: until
+/// <see cref="Enable"/> is called, <see cref="CssSelectorLanguage.Parse"/> rejects a selector
+/// with an <c>[expr]</c> predicate (a <see cref="CssParseException"/>), and a stylesheet parser
+/// drops its rule with a diagnostic.
 ///
 /// <para>This keeps <c>Strata.Css</c> fully AOT- and trim-clean for the common case
 /// (plain selectors, attribute matchers, pseudo-classes). Callers that genuinely need
 /// typed predicates call <see cref="Enable"/> once at startup and accept the
 /// <see cref="RequiresUnreferencedCodeAttribute"/> contract — at which point the trimmer
-/// keeps <see cref="ExprEvaluator"/> and the reflection it relies on.</para>
+/// keeps the evaluator and the reflection it relies on.</para>
+///
+/// <para>The switch is process-wide and cannot be turned off again. Selectors parsed before
+/// <see cref="Enable"/> are not affected (they were rejected); parse them again.</para>
 /// </remarks>
 public static class CssPredicates
 {
     internal static Func<ExprNode, object, bool>? Evaluator;
 
-    /// <summary>True once <see cref="Enable"/> has been called.</summary>
+    /// <summary>Whether <see cref="Enable"/> has been called in this process.</summary>
     public static bool IsEnabled => Evaluator is not null;
 
     /// <summary>
     /// Enable reflection-based evaluation of <c>[expr]</c> typed predicates. Call once at
-    /// application startup. Idempotent.
+    /// application startup, before parsing stylesheets that use them. Idempotent and safe to call
+    /// from any thread.
     /// </summary>
     [RequiresUnreferencedCode(
         "Enables the [expr] predicate evaluator, which reflects over arbitrary source " +

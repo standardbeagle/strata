@@ -18,11 +18,12 @@
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
 
-    <!-- XML docs required per NFR-8; suppress missing-doc warning until interfaces land -->
+    <!-- XML docs required per NFR-8: every public type and member is documented (CS1591 is an
+         error under TreatWarningsAsErrors). Projects that are not libraries (tests, samples,
+         benchmarks) turn CS1591 off in Directory.Build.targets. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- CS1591: missing XML doc (until interfaces land);
-         CA1716: spec mandates `Inherits` / `Property` parameter names that clash with VB keywords. -->
-    <NoWarn>$(NoWarn);CS1591;CA1716</NoWarn>
+    <!-- CA1716: spec mandates `Inherits` / `Property` parameter names that clash with VB keywords. -->
+    <NoWarn>$(NoWarn);CA1716</NoWarn>
 
     <!-- NuGet packaging defaults -->
     <Authors>StandardBeagle</Authors>

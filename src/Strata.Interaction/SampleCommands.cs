@@ -29,6 +29,12 @@ public static class SampleCommands
     /// owns where focus actually moves (this is the <c>Highlight</c>-equivalent role: navigation
     /// drives the <c>:focused</c> pseudo-state on the node the host moves to).
     /// </summary>
+    /// <param name="registry">The registry to add <see cref="NavigateDown"/> and <see cref="NavigateUp"/> to.</param>
+    /// <param name="focus">Called with the direction to move.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registry"/> or <paramref name="focus"/>
+    /// is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">A command name this method registers already
+    /// has a handler in <paramref name="registry"/> (with <see cref="CommandRegistry"/>).</exception>
     public static void RegisterNavigation(ICommandRegistry registry, Action<int> focus)
     {
         ArgumentNullException.ThrowIfNull(registry);
@@ -44,6 +50,12 @@ public static class SampleCommands
     /// previous. This is the redesign's intended wiring — navigation commands drive the controller
     /// that owns the <c>:focused</c> pseudo-state.
     /// </summary>
+    /// <param name="registry">The registry to add <see cref="NavigateDown"/> and <see cref="NavigateUp"/> to.</param>
+    /// <param name="focus">The controller the commands move.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registry"/> or <paramref name="focus"/>
+    /// is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">A command name this method registers already
+    /// has a handler in <paramref name="registry"/> (with <see cref="CommandRegistry"/>).</exception>
     public static void RegisterNavigation(ICommandRegistry registry, FocusController focus)
     {
         ArgumentNullException.ThrowIfNull(registry);
@@ -58,6 +70,12 @@ public static class SampleCommands
     /// invoking <paramref name="kill"/> — the <c>KillProcessConfirm</c>-equivalent: a confirmation
     /// gate guards a destructive action on the firing node.
     /// </summary>
+    /// <param name="registry">The registry to add <see cref="Kill"/> to.</param>
+    /// <param name="confirm">Asked with the firing node; <see langword="false"/> cancels.</param>
+    /// <param name="kill">Run with the firing node once confirmed.</param>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">A command name this method registers already
+    /// has a handler in <paramref name="registry"/> (with <see cref="CommandRegistry"/>).</exception>
     public static void RegisterKill(
         ICommandRegistry registry,
         Func<ITreeNode, bool> confirm,
@@ -80,8 +98,20 @@ public static class SampleCommands
     /// Register the <see cref="RenderSparkline"/> command and return the per-node sample buffers it
     /// fills. The <c>ResourceMeter</c>-equivalent: on each firing it reads the
     /// <paramref name="attribute"/> (e.g. <c>Cpu</c>) off the node and appends it to that node's
-    /// ring buffer, which a projection later reads to draw the sparkline glyph.
+    /// ring buffer, which a projection later reads to draw the sparkline glyph. A missing
+    /// attribute, or one that is not a <see cref="double"/>, <see cref="float"/>, <see cref="int"/>
+    /// or <see cref="long"/>, adds nothing.
     /// </summary>
+    /// <param name="registry">The registry to add <see cref="RenderSparkline"/> to.</param>
+    /// <param name="attribute">The attribute to sample (as <see cref="ITreeNode.TryGetAttribute"/> reads it).</param>
+    /// <param name="capacity">How many samples each node's buffer keeps.</param>
+    /// <returns>A live map from node to its buffer, filled as the command fires; safe to read from
+    /// another thread, though a buffer itself is not.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="registry"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="attribute"/> is <see langword="null"/> or empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is not positive.</exception>
+    /// <exception cref="InvalidOperationException">A command name this method registers already
+    /// has a handler in <paramref name="registry"/> (with <see cref="CommandRegistry"/>).</exception>
     public static IReadOnlyDictionary<ITreeNode, SparklineBuffer> RegisterSparkline(
         ICommandRegistry registry,
         string attribute,
@@ -134,7 +164,7 @@ public static class SampleCommands
 
 /// <summary>
 /// A fixed-capacity ring buffer of <see cref="double"/> samples backing a sparkline. Oldest
-/// samples are overwritten once <see cref="Capacity"/> is reached.
+/// samples are overwritten once <see cref="Capacity"/> is reached. Not thread-safe.
 /// </summary>
 public sealed class SparklineBuffer
 {
@@ -142,6 +172,8 @@ public sealed class SparklineBuffer
     private int _start;
 
     /// <summary>Create a buffer holding up to <paramref name="capacity"/> samples.</summary>
+    /// <param name="capacity">The most samples kept.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is not positive.</exception>
     public SparklineBuffer(int capacity)
     {
         if (capacity <= 0)
@@ -160,6 +192,7 @@ public sealed class SparklineBuffer
     public int Count { get; private set; }
 
     /// <summary>Append a sample, evicting the oldest when full.</summary>
+    /// <param name="sample">The value to append.</param>
     public void Add(double sample)
     {
         if (Count < Capacity)
@@ -175,6 +208,7 @@ public sealed class SparklineBuffer
     }
 
     /// <summary>Copy the retained samples in oldest-to-newest order.</summary>
+    /// <returns>A new array of <see cref="Count"/> samples.</returns>
     public double[] ToArray()
     {
         var result = new double[Count];

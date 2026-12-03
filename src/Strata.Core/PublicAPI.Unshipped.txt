@@ -1,0 +1,170 @@
+#nullable enable
+Strata.Core.Cascade
+Strata.Core.Cascade.Cascade(Strata.IPropertyRegistry! properties) -> void
+Strata.Core.Cascade.Compute(Strata.ITreeNode! root, Strata.IStylesheet! stylesheet) -> Strata.ICascadeResult!
+Strata.Core.Cascade.Update(Strata.ICascadeResult! prior, System.Collections.Generic.IReadOnlyList<Strata.TreeChange!>! treeChanges, Strata.IStylesheet? newStylesheet = null) -> Strata.ICascadeResult!
+Strata.Core.Properties.BoxShorthandPropertyDescriptor
+Strata.Core.Properties.BoxShorthandPropertyDescriptor.BoxShorthandPropertyDescriptor(string! name, Strata.IPropertyDescriptor! top, Strata.IPropertyDescriptor! right, Strata.IPropertyDescriptor! bottom, Strata.IPropertyDescriptor! left) -> void
+Strata.Core.Properties.BoxShorthandPropertyDescriptor.Expand(System.ReadOnlySpan<char> source) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, Strata.IPropertyValue!>>!
+Strata.Core.Properties.BoxShorthandPropertyDescriptor.Inherits.get -> bool
+Strata.Core.Properties.BoxShorthandPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.Core.Properties.BoxShorthandPropertyDescriptor.Longhands.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Strata.Core.Properties.BoxShorthandPropertyDescriptor.Name.get -> string!
+Strata.Core.Properties.BoxShorthandPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.Core.Properties.BoxShorthandPropertyDescriptor.ValueType.get -> System.Type!
+Strata.Core.Properties.EnumPropertyDescriptor
+Strata.Core.Properties.EnumPropertyDescriptor.EnumPropertyDescriptor(string! name, string! initial, bool inherits, System.Collections.Generic.IEnumerable<string!>! allowedValues, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? aliases = null) -> void
+Strata.Core.Properties.EnumPropertyDescriptor.Inherits.get -> bool
+Strata.Core.Properties.EnumPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.Core.Properties.EnumPropertyDescriptor.Name.get -> string!
+Strata.Core.Properties.EnumPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.Core.Properties.EnumPropertyDescriptor.ValueType.get -> System.Type!
+Strata.Core.Properties.EnumValue
+Strata.Core.Properties.EnumValue.Deconstruct(out string! Value) -> void
+Strata.Core.Properties.EnumValue.EnumValue() -> void
+Strata.Core.Properties.EnumValue.EnumValue(string! Value) -> void
+Strata.Core.Properties.EnumValue.Equals(Strata.Core.Properties.EnumValue other) -> bool
+Strata.Core.Properties.EnumValue.Type.get -> System.Type!
+Strata.Core.Properties.EnumValue.Value.get -> string!
+Strata.Core.Properties.EnumValue.Value.init -> void
+Strata.Core.Properties.IdentListPropertyDescriptor
+Strata.Core.Properties.IdentListPropertyDescriptor.IdentListPropertyDescriptor(string! name, bool inherits = false) -> void
+Strata.Core.Properties.IdentListPropertyDescriptor.Inherits.get -> bool
+Strata.Core.Properties.IdentListPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.Core.Properties.IdentListPropertyDescriptor.Name.get -> string!
+Strata.Core.Properties.IdentListPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.Core.Properties.IdentListPropertyDescriptor.ValueType.get -> System.Type!
+Strata.Core.Properties.IdentListValue
+Strata.Core.Properties.IdentListValue.Deconstruct(out System.Collections.Immutable.ImmutableArray<string!> Idents) -> void
+Strata.Core.Properties.IdentListValue.Equals(Strata.Core.Properties.IdentListValue other) -> bool
+Strata.Core.Properties.IdentListValue.IdentListValue() -> void
+Strata.Core.Properties.IdentListValue.IdentListValue(System.Collections.Immutable.ImmutableArray<string!> Idents) -> void
+Strata.Core.Properties.IdentListValue.Idents.get -> System.Collections.Immutable.ImmutableArray<string!>
+Strata.Core.Properties.IdentListValue.Idents.init -> void
+Strata.Core.Properties.IdentListValue.Type.get -> System.Type!
+Strata.Core.Properties.LengthPropertyDescriptor
+Strata.Core.Properties.LengthPropertyDescriptor.Inherits.get -> bool
+Strata.Core.Properties.LengthPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.Core.Properties.LengthPropertyDescriptor.LengthPropertyDescriptor(string! name, Strata.Core.Properties.LengthValue initial, bool inherits, Strata.Core.Properties.LengthSyntax syntax = Strata.Core.Properties.LengthSyntax.Negative | Strata.Core.Properties.LengthSyntax.Fr) -> void
+Strata.Core.Properties.LengthPropertyDescriptor.Name.get -> string!
+Strata.Core.Properties.LengthPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.Core.Properties.LengthPropertyDescriptor.ValueType.get -> System.Type!
+Strata.Core.Properties.LengthSyntax
+Strata.Core.Properties.LengthSyntax.Fr = 2 -> Strata.Core.Properties.LengthSyntax
+Strata.Core.Properties.LengthSyntax.Negative = 1 -> Strata.Core.Properties.LengthSyntax
+Strata.Core.Properties.LengthSyntax.None = 0 -> Strata.Core.Properties.LengthSyntax
+Strata.Core.Properties.LengthSyntax.NoneKeyword = 4 -> Strata.Core.Properties.LengthSyntax
+Strata.Core.Properties.LengthUnit
+Strata.Core.Properties.LengthUnit.Auto = 0 -> Strata.Core.Properties.LengthUnit
+Strata.Core.Properties.LengthUnit.Cells = 1 -> Strata.Core.Properties.LengthUnit
+Strata.Core.Properties.LengthUnit.Fr = 3 -> Strata.Core.Properties.LengthUnit
+Strata.Core.Properties.LengthUnit.Percent = 2 -> Strata.Core.Properties.LengthUnit
+Strata.Core.Properties.LengthValue
+Strata.Core.Properties.LengthValue.Deconstruct(out double Value, out Strata.Core.Properties.LengthUnit Unit) -> void
+Strata.Core.Properties.LengthValue.Equals(Strata.Core.Properties.LengthValue other) -> bool
+Strata.Core.Properties.LengthValue.LengthValue() -> void
+Strata.Core.Properties.LengthValue.LengthValue(double Value, Strata.Core.Properties.LengthUnit Unit) -> void
+Strata.Core.Properties.LengthValue.Type.get -> System.Type!
+Strata.Core.Properties.LengthValue.Unit.get -> Strata.Core.Properties.LengthUnit
+Strata.Core.Properties.LengthValue.Unit.init -> void
+Strata.Core.Properties.LengthValue.Value.get -> double
+Strata.Core.Properties.LengthValue.Value.init -> void
+Strata.Core.Properties.NumberPropertyDescriptor
+Strata.Core.Properties.NumberPropertyDescriptor.Inherits.get -> bool
+Strata.Core.Properties.NumberPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.Core.Properties.NumberPropertyDescriptor.Name.get -> string!
+Strata.Core.Properties.NumberPropertyDescriptor.NumberPropertyDescriptor(string! name, double initial, bool inherits) -> void
+Strata.Core.Properties.NumberPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.Core.Properties.NumberPropertyDescriptor.ValueType.get -> System.Type!
+Strata.Core.Properties.NumberValue
+Strata.Core.Properties.NumberValue.Deconstruct(out double Value) -> void
+Strata.Core.Properties.NumberValue.Equals(Strata.Core.Properties.NumberValue other) -> bool
+Strata.Core.Properties.NumberValue.NumberValue() -> void
+Strata.Core.Properties.NumberValue.NumberValue(double Value) -> void
+Strata.Core.Properties.NumberValue.Type.get -> System.Type!
+Strata.Core.Properties.NumberValue.Value.get -> double
+Strata.Core.Properties.NumberValue.Value.init -> void
+Strata.Core.Properties.ShorthandTokens
+Strata.Core.Properties.ShorthandValue
+Strata.Core.Properties.ShorthandValue.Longhands.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, Strata.IPropertyValue!>>!
+Strata.Core.Properties.ShorthandValue.ShorthandValue(System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, Strata.IPropertyValue!>>! longhands) -> void
+Strata.Core.Properties.ShorthandValue.Type.get -> System.Type!
+Strata.Core.Properties.StringPropertyDescriptor
+Strata.Core.Properties.StringPropertyDescriptor.Inherits.get -> bool
+Strata.Core.Properties.StringPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.Core.Properties.StringPropertyDescriptor.Name.get -> string!
+Strata.Core.Properties.StringPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.Core.Properties.StringPropertyDescriptor.StringPropertyDescriptor(string! name, string! initial, bool inherits) -> void
+Strata.Core.Properties.StringPropertyDescriptor.ValueType.get -> System.Type!
+Strata.Core.Properties.StringValue
+Strata.Core.Properties.StringValue.Deconstruct(out string! Text) -> void
+Strata.Core.Properties.StringValue.Equals(Strata.Core.Properties.StringValue other) -> bool
+Strata.Core.Properties.StringValue.StringValue() -> void
+Strata.Core.Properties.StringValue.StringValue(string! Text) -> void
+Strata.Core.Properties.StringValue.Text.get -> string!
+Strata.Core.Properties.StringValue.Text.init -> void
+Strata.Core.Properties.StringValue.Type.get -> System.Type!
+Strata.Core.Properties.TrackListPropertyDescriptor
+Strata.Core.Properties.TrackListPropertyDescriptor.Inherits.get -> bool
+Strata.Core.Properties.TrackListPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.Core.Properties.TrackListPropertyDescriptor.Name.get -> string!
+Strata.Core.Properties.TrackListPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.Core.Properties.TrackListPropertyDescriptor.TrackListPropertyDescriptor(string! name) -> void
+Strata.Core.Properties.TrackListPropertyDescriptor.ValueType.get -> System.Type!
+Strata.Core.Properties.TrackListValue
+Strata.Core.Properties.TrackListValue.Deconstruct(out System.Collections.Immutable.ImmutableArray<Strata.Core.Properties.LengthValue> Tracks) -> void
+Strata.Core.Properties.TrackListValue.Equals(Strata.Core.Properties.TrackListValue other) -> bool
+Strata.Core.Properties.TrackListValue.TrackListValue() -> void
+Strata.Core.Properties.TrackListValue.TrackListValue(System.Collections.Immutable.ImmutableArray<Strata.Core.Properties.LengthValue> Tracks) -> void
+Strata.Core.Properties.TrackListValue.Tracks.get -> System.Collections.Immutable.ImmutableArray<Strata.Core.Properties.LengthValue>
+Strata.Core.Properties.TrackListValue.Tracks.init -> void
+Strata.Core.Properties.TrackListValue.Type.get -> System.Type!
+Strata.Core.PropertyRegistry
+Strata.Core.PropertyRegistry.All.get -> System.Collections.Generic.IEnumerable<Strata.IPropertyDescriptor!>!
+Strata.Core.PropertyRegistry.PropertyRegistry() -> void
+Strata.Core.PropertyRegistry.Register(Strata.IPropertyDescriptor! descriptor) -> void
+Strata.Core.PropertyRegistry.TryGet(string! name, out Strata.IPropertyDescriptor? descriptor) -> bool
+Strata.Core.Rule
+Strata.Core.Rule.Declarations.get -> System.Collections.Generic.IReadOnlyList<Strata.Declaration>!
+Strata.Core.Rule.Rule(Strata.ISelector! selector, System.Collections.Generic.IReadOnlyList<Strata.Declaration>! declarations, int sourceOrder) -> void
+Strata.Core.Rule.Selector.get -> Strata.ISelector!
+Strata.Core.Rule.SourceOrder.get -> int
+Strata.Core.Stylesheet
+Strata.Core.Stylesheet.Rules.get -> System.Collections.Generic.IReadOnlyList<Strata.IRule!>!
+Strata.Core.Stylesheet.Stylesheet(System.Collections.Generic.IReadOnlyList<Strata.IRule!>! rules, int version) -> void
+Strata.Core.Stylesheet.Version.get -> int
+override Strata.Core.Properties.EnumValue.GetHashCode() -> int
+override Strata.Core.Properties.IdentListValue.GetHashCode() -> int
+override Strata.Core.Properties.LengthValue.GetHashCode() -> int
+override Strata.Core.Properties.NumberValue.GetHashCode() -> int
+override Strata.Core.Properties.StringValue.GetHashCode() -> int
+override Strata.Core.Properties.TrackListValue.GetHashCode() -> int
+static Strata.Core.Properties.EnumValue.operator !=(Strata.Core.Properties.EnumValue left, Strata.Core.Properties.EnumValue right) -> bool
+static Strata.Core.Properties.EnumValue.operator ==(Strata.Core.Properties.EnumValue left, Strata.Core.Properties.EnumValue right) -> bool
+static Strata.Core.Properties.IdentListValue.Empty.get -> Strata.Core.Properties.IdentListValue
+static Strata.Core.Properties.IdentListValue.operator !=(Strata.Core.Properties.IdentListValue left, Strata.Core.Properties.IdentListValue right) -> bool
+static Strata.Core.Properties.IdentListValue.operator ==(Strata.Core.Properties.IdentListValue left, Strata.Core.Properties.IdentListValue right) -> bool
+static Strata.Core.Properties.LengthValue.Auto.get -> Strata.Core.Properties.LengthValue
+static Strata.Core.Properties.LengthValue.operator !=(Strata.Core.Properties.LengthValue left, Strata.Core.Properties.LengthValue right) -> bool
+static Strata.Core.Properties.LengthValue.operator ==(Strata.Core.Properties.LengthValue left, Strata.Core.Properties.LengthValue right) -> bool
+static Strata.Core.Properties.NumberValue.operator !=(Strata.Core.Properties.NumberValue left, Strata.Core.Properties.NumberValue right) -> bool
+static Strata.Core.Properties.NumberValue.operator ==(Strata.Core.Properties.NumberValue left, Strata.Core.Properties.NumberValue right) -> bool
+static Strata.Core.Properties.ShorthandTokens.Split(System.ReadOnlySpan<char> source) -> System.Collections.Generic.IReadOnlyList<string!>!
+static Strata.Core.Properties.StringValue.operator !=(Strata.Core.Properties.StringValue left, Strata.Core.Properties.StringValue right) -> bool
+static Strata.Core.Properties.StringValue.operator ==(Strata.Core.Properties.StringValue left, Strata.Core.Properties.StringValue right) -> bool
+static Strata.Core.Properties.TrackListValue.Empty.get -> Strata.Core.Properties.TrackListValue
+static Strata.Core.Properties.TrackListValue.operator !=(Strata.Core.Properties.TrackListValue left, Strata.Core.Properties.TrackListValue right) -> bool
+static Strata.Core.Properties.TrackListValue.operator ==(Strata.Core.Properties.TrackListValue left, Strata.Core.Properties.TrackListValue right) -> bool
+static Strata.Core.Stylesheet.OrderRules(System.Collections.Generic.IEnumerable<Strata.IRule!>! rules) -> System.Collections.Generic.IReadOnlyList<Strata.IRule!>!
+~override Strata.Core.Properties.EnumValue.Equals(object obj) -> bool
+~override Strata.Core.Properties.EnumValue.ToString() -> string
+~override Strata.Core.Properties.IdentListValue.Equals(object obj) -> bool
+~override Strata.Core.Properties.IdentListValue.ToString() -> string
+~override Strata.Core.Properties.LengthValue.Equals(object obj) -> bool
+~override Strata.Core.Properties.LengthValue.ToString() -> string
+~override Strata.Core.Properties.NumberValue.Equals(object obj) -> bool
+~override Strata.Core.Properties.NumberValue.ToString() -> string
+~override Strata.Core.Properties.StringValue.Equals(object obj) -> bool
+~override Strata.Core.Properties.StringValue.ToString() -> string
+~override Strata.Core.Properties.TrackListValue.Equals(object obj) -> bool
+~override Strata.Core.Properties.TrackListValue.ToString() -> string

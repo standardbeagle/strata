@@ -7,7 +7,8 @@ namespace Strata.Layout.Yoga;
 /// <remarks>
 /// Rects are absolute within the laid-out root (offsets accumulate down the tree). A node that
 /// was part of the input tree but not laid out (e.g. the root has no children) resolves to
-/// <see cref="Rect.Empty"/> via <see cref="GetRect"/>.
+/// <see cref="Rect.Empty"/> via <see cref="GetRect"/>. A result is immutable and may be read
+/// from several threads.
 /// </remarks>
 public sealed class LayoutResult
 {
@@ -40,7 +41,11 @@ public sealed class LayoutResult
     /// </summary>
     public bool Trivial { get; }
 
-    /// <summary>The computed rectangle for <paramref name="node"/>, or <see cref="Rect.Empty"/> if absent.</summary>
+    /// <summary>The computed rectangle for <paramref name="node"/>.</summary>
+    /// <param name="node">A node of the laid-out tree.</param>
+    /// <returns>The node's absolute rect, or <see cref="Rect.Empty"/> if it was not laid out
+    /// (always, for <see cref="TrivialResult"/>).</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public Rect GetRect(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -48,6 +53,9 @@ public sealed class LayoutResult
     }
 
     /// <summary>Whether <paramref name="node"/>'s box overflowed its container and was clipped.</summary>
+    /// <param name="node">A node of the laid-out tree.</param>
+    /// <returns><see langword="true"/> if the layout pass clipped the node's box.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public bool IsClipped(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);

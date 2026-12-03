@@ -1,5 +1,6 @@
 using Strata.Core.Properties;
 using Strata.Properties.Styling;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Strata.Render.Spectre;
 
@@ -31,7 +32,7 @@ internal sealed class DialogChromeCascade(ICascadeResult inner, Func<ITreeNode, 
         where TValue : IPropertyValue
         => WithChrome(node, property, inner.GetComputed<TValue>(node, property));
 
-    public bool TryGetComputed<TValue>(ITreeNode node, string property, out TValue value)
+    public bool TryGetComputed<TValue>(ITreeNode node, string property, [MaybeNullWhen(false)] out TValue value)
         where TValue : IPropertyValue
     {
         if (!inner.TryGetComputed(node, property, out value))

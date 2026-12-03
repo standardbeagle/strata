@@ -20,7 +20,12 @@ public sealed class StrataCascadeTracker
     private readonly IStylesheet _stylesheet;
     private readonly StrataElement _root;
 
-    /// <summary>Track the cascade of <paramref name="root"/>'s tree under <paramref name="stylesheet"/>.</summary>
+    /// <summary>Track the cascade of <paramref name="root"/>'s tree under <paramref name="stylesheet"/>.
+    /// Nothing is computed until the first <see cref="Refresh"/>.</summary>
+    /// <param name="cascade">The cascade engine.</param>
+    /// <param name="stylesheet">The stylesheet, fixed for the tracker's life.</param>
+    /// <param name="root">The tree's root element.</param>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     public StrataCascadeTracker(ICascade cascade, IStylesheet stylesheet, StrataElement root)
     {
         ArgumentNullException.ThrowIfNull(cascade);
@@ -41,6 +46,7 @@ public sealed class StrataCascadeTracker
     public int UpdateCount { get; private set; }
 
     /// <summary>Bring <see cref="Current"/> up to date with the tree and return it.</summary>
+    /// <returns>The new <see cref="Current"/>.</returns>
     public ICascadeResult Refresh()
     {
         var changes = _root.TakeChanges();

@@ -32,17 +32,8 @@ public sealed class SelectorSummary
     /// <param name="kind">A type name the node must have, either as <see cref="ITreeNode.Kind"/> or
     /// in its <see cref="IKindHierarchy.KindHierarchy"/> (ordinal), or <see langword="null"/>.</param>
     /// <param name="id">The <see cref="ITreeNode.Id"/> the node must have (ordinal), or <see langword="null"/>.</param>
-    /// <param name="classes">Classes the node's <see cref="ITreeNode.Classes"/> must all contain.</param>
-    /// <param name="reach">The other nodes whose state a match may read.</param>
-    public SelectorSummary(string? kind, string? id, IReadOnlyList<string>? classes, SelectorReach reach)
-        : this(kind, id, classes, reach, paths: null, ancestors: null)
-    {
-    }
-
-    /// <summary>Create a summary that also describes how a match reads other nodes.</summary>
-    /// <param name="kind">A type name the node must have, or <see langword="null"/>.</param>
-    /// <param name="id">The id the node must have, or <see langword="null"/>.</param>
-    /// <param name="classes">Classes the node must all contain.</param>
+    /// <param name="classes">Classes the node's <see cref="ITreeNode.Classes"/> must all contain, or
+    /// <see langword="null"/> for none. The list is kept, not copied: do not change it afterwards.</param>
     /// <param name="reach">The other nodes whose state a match may read.</param>
     /// <param name="paths">Every way a match reads another node's state (see <see cref="Paths"/>),
     /// or <see langword="null"/> if not described.</param>
@@ -53,8 +44,8 @@ public sealed class SelectorSummary
         string? id,
         IReadOnlyList<string>? classes,
         SelectorReach reach,
-        IReadOnlyList<SelectorPath>? paths,
-        IReadOnlyList<SelectorKeys>? ancestors)
+        IReadOnlyList<SelectorPath>? paths = null,
+        IReadOnlyList<SelectorKeys>? ancestors = null)
     {
         Kind = kind;
         Id = id;
@@ -155,6 +146,8 @@ public enum SelectorCombinator
 /// Necessary conditions a compound selector puts on the node it matches: a node that fails any
 /// non-null key cannot match the compound.
 /// </summary>
+/// <remarks>Immutable once built (do not change the classes list passed in). Equality is by value,
+/// with the classes compared in order.</remarks>
 public sealed class SelectorKeys : IEquatable<SelectorKeys>
 {
     /// <summary>Create keys.</summary>
@@ -185,6 +178,9 @@ public sealed class SelectorKeys : IEquatable<SelectorKeys>
 
     /// <summary>Does <paramref name="node"/> satisfy every key? Classes are tested through the
     /// node's own set, as a selector matcher does.</summary>
+    /// <param name="node">The node to test.</param>
+    /// <returns><see langword="true"/> when the node satisfies every non-null key.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public bool AdmitsNode(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -297,6 +293,9 @@ public sealed class SelectorPath
     /// <see cref="SelectorKeys.Kind"/> to choose paths, since a node's kind does not change while
     /// it is in the tree but its classes and attributes may be what changed.</param>
     /// <param name="steps">The steps from the read node to the subject; not empty.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="steps"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="steps"/> is empty.</exception>
     public SelectorPath(SelectorKeys source, IReadOnlyList<SelectorStep> steps)
     {
         ArgumentNullException.ThrowIfNull(source);

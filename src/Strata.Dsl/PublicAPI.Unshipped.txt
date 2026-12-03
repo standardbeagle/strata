@@ -1,0 +1,52 @@
+#nullable enable
+Strata.Dsl.Sparkline
+Strata.Dsl.StrataBinder
+Strata.Dsl.StrataCascadeTracker
+Strata.Dsl.StrataCascadeTracker.ComputeCount.get -> int
+Strata.Dsl.StrataCascadeTracker.Current.get -> Strata.ICascadeResult?
+Strata.Dsl.StrataCascadeTracker.Refresh() -> Strata.ICascadeResult!
+Strata.Dsl.StrataCascadeTracker.StrataCascadeTracker(Strata.ICascade! cascade, Strata.IStylesheet! stylesheet, Strata.Dsl.StrataElement! root) -> void
+Strata.Dsl.StrataCascadeTracker.UpdateCount.get -> int
+Strata.Dsl.StrataConsole
+Strata.Dsl.StrataElement
+Strata.Dsl.StrataElement.Add(Strata.Dsl.StrataElement! child) -> Strata.Dsl.StrataElement!
+Strata.Dsl.StrataElement.AddPseudoState(string! state) -> bool
+Strata.Dsl.StrataElement.Children.get -> System.Collections.Generic.IEnumerable<Strata.ITreeNode!>!
+Strata.Dsl.StrataElement.Classes.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Strata.Dsl.StrataElement.Id.get -> string?
+Strata.Dsl.StrataElement.Kind.get -> string!
+Strata.Dsl.StrataElement.Parent.get -> Strata.ITreeNode?
+Strata.Dsl.StrataElement.PseudoStates.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Strata.Dsl.StrataElement.RemovePseudoState(string! state) -> bool
+Strata.Dsl.StrataElement.SetAttribute(string! name, object? value) -> void
+Strata.Dsl.StrataElement.SetBoundClasses(System.Collections.Generic.IEnumerable<string!>! tokens) -> void
+Strata.Dsl.StrataElement.StrataElement(string! kind, string? id = null, System.Collections.Generic.IEnumerable<string!>? classes = null, System.Collections.Generic.IDictionary<string!, object?>? attributes = null) -> void
+Strata.Dsl.StrataElement.TakeChanges() -> System.Collections.Generic.IReadOnlyList<Strata.TreeChange!>?
+Strata.Dsl.StrataElement.TryGetAttribute(string! name, out object? value) -> bool
+Strata.Dsl.StrataElement.Underlying.get -> object?
+Strata.Dsl.StrataLiveHost
+Strata.Dsl.StrataLiveHost.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Strata.Css.CssDiagnostic!>!
+Strata.Dsl.StrataLiveHost.Dispose() -> void
+Strata.Dsl.StrataLiveHost.Render() -> void
+Strata.Dsl.StrataNode
+Strata.Dsl.StrataStore
+Strata.Dsl.StrataStore.Append(string! path, object? value, int cap = 0) -> void
+Strata.Dsl.StrataStore.Batch() -> System.IDisposable!
+Strata.Dsl.StrataStore.Changed -> System.EventHandler?
+Strata.Dsl.StrataStore.Set(string! path, object? value) -> void
+Strata.Dsl.StrataStore.State.get -> System.Text.Json.Nodes.JsonObject!
+Strata.Dsl.StrataStore.StrataStore(System.Text.Json.Nodes.JsonObject! state) -> void
+Strata.Dsl.StrataText
+static Strata.Dsl.Sparkline.Coerce(object? value) -> System.Collections.Generic.IReadOnlyList<double>!
+static Strata.Dsl.Sparkline.Render(System.Collections.Generic.IReadOnlyList<double>! values) -> string!
+static Strata.Dsl.StrataBinder.Apply(Strata.Dsl.StrataElement! root, System.Text.Json.Nodes.JsonObject! state) -> void
+static Strata.Dsl.StrataConsole.CheckStylesheet(string! cssPath) -> System.Collections.Generic.IReadOnlyList<Strata.Css.CssDiagnostic!>!
+static Strata.Dsl.StrataConsole.Render(Strata.Dsl.StrataElement! root, string! cssPath) -> void
+static Strata.Dsl.StrataConsole.Render(Strata.Dsl.StrataElement! root, string! cssPath, Spectre.Console.IAnsiConsole! console) -> void
+static Strata.Dsl.StrataLiveHost.Attach(Strata.Dsl.StrataElement! root, string! cssPath, Strata.Dsl.StrataStore! store) -> Strata.Dsl.StrataLiveHost!
+static Strata.Dsl.StrataLiveHost.Attach(Strata.Dsl.StrataElement! root, string! cssPath, Strata.Dsl.StrataStore! store, Spectre.Console.IAnsiConsole! console) -> Strata.Dsl.StrataLiveHost!
+static Strata.Dsl.StrataNode.Create(string! kind, string? id = null, string![]? classes = null, System.Collections.Generic.IDictionary<string!, object?>? attributes = null) -> Strata.Dsl.StrataElement!
+static Strata.Dsl.StrataStore.FromJson(string! json) -> Strata.Dsl.StrataStore!
+static Strata.Dsl.StrataText.ForNode(Strata.ITreeNode! node) -> string!
+static Strata.Dsl.StrataConsole.RenderLines(Strata.Dsl.StrataElement! root, string! cssPath, int width, bool color) -> string![]!
+static Strata.Dsl.StrataConsole.RenderToConsole(Strata.Dsl.StrataElement! root, string! cssPath, bool? color) -> void

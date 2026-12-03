@@ -39,6 +39,9 @@ public abstract record HostEvent(string Name)
 /// </summary>
 public interface IInputSource
 {
-    /// <summary>Hot stream of events typed by name. The dispatcher feeds it.</summary>
+    /// <summary>
+    /// Hot stream of events typed by name: a subscriber sees only events pushed after it
+    /// subscribed. The host feeds it; <see cref="InteractionHost"/> subscribes to it.
+    /// </summary>
     IObservable<HostEvent> Events { get; }
 }
