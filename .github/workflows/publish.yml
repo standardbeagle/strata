@@ -6,11 +6,16 @@ name: publish
 # standardbeagle/strata + publish.yml, and the NUGET_USER secret (the nuget.org profile name).
 # No long-lived API key exists to expire.
 #
-# The Strata.PowerShell module is not pushed anywhere: nuget.org is not a PowerShell module
-# repository, and the PowerShell Gallery takes only an API key (no trusted publishing), which this
-# repo does not hold. The ps-module job builds it, smoke-tests it and attaches
-# Strata.PowerShell-<version>.zip to the run as an artifact; publishing it is a manual step
-# (src/Strata.PowerShell/README.md §Publishing).
+# Versions: tag v1.0.0 gives 1.0.0 everywhere (a stable NuGet package; a module manifest with no
+# Prerelease). Tag v1.0.0-rc.1 gives NuGet 1.0.0-rc.1 and module 1.0.0 with Prerelease 'rc1' (the
+# Gallery allows only letters and digits there). ci.yml's version-check job dry-runs both.
+#
+# The Strata.PowerShell module goes to the PowerShell Gallery, which has no trusted publishing:
+# it takes an API key, the PSGALLERY_API_KEY repository secret. Without that secret the gallery job
+# skips the push with a notice and the release still succeeds. Either way the run carries
+# Strata.PowerShell-<version>.zip and the Gallery .nupkg as artifacts. The pushed .nupkg is the file
+# the smoke jobs installed and imported on PowerShell 7.4, 7.5 and 7.6, after nuget.org took the
+# libraries.
 
 on:
   push:
@@ -83,13 +88,15 @@ jobs:
       - name: Build module
         run: |
           set -e
-          dotnet build src/Strata.PowerShell/Strata.PowerShell.csproj --configuration Release
+          # ReleaseNotes in the manifest: this tag's CHANGELOG.
+          dotnet build src/Strata.PowerShell/Strata.PowerShell.csproj --configuration Release \
+            "-p:StrataModuleReleaseNotes=https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md"
           mkdir -p module
           cp -r src/Strata.PowerShell/bin/Release/net8.0 module/Strata.PowerShell
 
-      - name: Smoke test
+      - name: Pack module (Gallery package)
         shell: pwsh
-        run: ./scripts/Test-StrataModule.ps1 -ModulePath module/Strata.PowerShell
+        run: ./scripts/New-StrataModulePackage.ps1 -ModulePath module/Strata.PowerShell -OutputPath nupkg
 
       - name: Zip
         id: zip
@@ -103,4 +110,98 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Strata.PowerShell-module
-          path: ${{ steps.zip.outputs.file }}
+          path: |
+            ${{ steps.zip.outputs.file }}
+            nupkg/
+
+  ps-module-smoke:
+    # Same matrix as ci.yml: install the Gallery package, import it and render, on each pwsh.
+    name: powershell ${{ matrix.pwsh }} smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: ps-module
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, pwsh: '7.4', dotnet: '8.0.x', runtime: 8 }
+          - { os: ubuntu-latest, pwsh: '7.5', dotnet: '9.0.x', runtime: 9 }
+          - { os: ubuntu-latest, pwsh: '7.6', dotnet: '10.0.x', runtime: 10 }
+          - { os: windows-latest, pwsh: '7.4', dotnet: '8.0.x', runtime: 8 }
+          - { os: windows-latest, pwsh: '7.6', dotnet: '10.0.x', runtime: 10 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ matrix.dotnet }}
+          global-json-file: global.json
+
+      - name: Install PowerShell ${{ matrix.pwsh }}
+        shell: bash
+        run: dotnet tool install PowerShell --tool-path "$RUNNER_TEMP/pwsh" --version "${{ matrix.pwsh }}.*"
+
+      - name: Download module
+        uses: actions/download-artifact@v4
+        with:
+          name: Strata.PowerShell-module
+          path: .
+
+      - name: Install from package
+        id: install
+        shell: pwsh
+        run: |
+          $path = ./scripts/Install-StrataModulePackage.ps1 -PackagePath nupkg -Destination installed
+          "path=$path" >> $env:GITHUB_OUTPUT
+
+      - name: Import + render
+        shell: bash
+        run: |
+          set -eo pipefail
+          "$RUNNER_TEMP/pwsh/pwsh" -NoProfile -NonInteractive -File scripts/Test-StrataModule.ps1 \
+            -ModulePath "${{ steps.install.outputs.path }}" -ExpectedPowerShell "${{ matrix.pwsh }}" \
+            -ExpectedRuntimeMajor ${{ matrix.runtime }} | tee smoke.txt
+          grep -q strata-smoke-ok smoke.txt
+
+  ps-gallery:
+    # Pushes the smoked .nupkg to the PowerShell Gallery, after nuget.org took the libraries (the
+    # module ships the same version). Secrets cannot appear in an `if:`, so the key goes through env.
+    name: powershell gallery
+    runs-on: ubuntu-latest
+    needs: [publish, ps-module-smoke]
+    permissions:
+      contents: read
+    env:
+      PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+    steps:
+      - name: No Gallery key
+        if: env.PSGALLERY_API_KEY == ''
+        run: >-
+          echo "::notice title=PowerShell Gallery skipped::The PSGALLERY_API_KEY secret is not set, so
+          Strata.PowerShell was not pushed. The Gallery package is in this run's Strata.PowerShell-module
+          artifact (nupkg/)."
+
+      - name: Download module
+        if: env.PSGALLERY_API_KEY != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: Strata.PowerShell-module
+          path: .
+
+      - name: Setup .NET
+        if: env.PSGALLERY_API_KEY != ''
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Push to the PowerShell Gallery
+        if: env.PSGALLERY_API_KEY != ''
+        # The Gallery takes a NuGet push of the package Publish-PSResource built; --skip-duplicate
+        # makes a re-run of a tag that already went out a no-op instead of a failure.
+        run: >-
+          dotnet nuget push nupkg/Strata.PowerShell.*.nupkg
+          --api-key "$PSGALLERY_API_KEY"
+          --source https://www.powershellgallery.com/api/v2/package
+          --skip-duplicate

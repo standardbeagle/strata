@@ -44,3 +44,7 @@ Thumbs.db
 
 # tman run logs
 /.tman/
+
+# tman shims
+/test
+/test.cmd
