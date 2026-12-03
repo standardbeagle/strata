@@ -51,6 +51,10 @@ internal sealed class CompoundSelector
     public required AttributeMatcher[] Attributes { get; init; }
     public required PseudoEntry[] Pseudos { get; init; }
     public required TypedPredicate[] TypedPredicates { get; init; }
+
+    /// <summary>The <see cref="TreeQueryScope"/> memo key for "this node or a descendant matches
+    /// this compound" (<c>:has()</c>).</summary>
+    public object SubtreeKey { get; } = new();
 }
 
 internal sealed class AttributeMatcher
@@ -154,7 +158,28 @@ internal sealed class NthPseudo(int a, int b, bool fromEnd, bool ofType) : Pseud
 
 internal sealed class ComplexSelector
 {
+    private object[]? _levelKeys;
+
     public required CompoundSelector[] Parts { get; init; }
     public required Combinator[] Combinators { get; init; }
     public Specificity Specificity { get; init; }
+
+    /// <summary>The <see cref="TreeQueryScope"/> memo key for "this node or an ancestor matches
+    /// the selector from <c>Parts[level]</c> leftward". Stable per selector and level.</summary>
+    public object LevelKey(int level)
+    {
+        var keys = _levelKeys;
+        if (keys is null)
+        {
+            keys = new object[Parts.Length];
+            for (var i = 0; i < keys.Length; i++)
+            {
+                keys[i] = new object();
+            }
+
+            keys = Interlocked.CompareExchange(ref _levelKeys, keys, null) ?? keys;
+        }
+
+        return keys[level];
+    }
 }

@@ -20,13 +20,18 @@ internal static class SelectorMatcher
     /// <param name="anchor">The element a <c>:has()</c> relative selector is anchored at; the
     /// <see cref="CompoundSelector.Anchor"/> part matches only it.</param>
     private static bool Matches(ComplexSelector selector, ITreeNode node, IPseudoClassRegistry pseudos, ITreeNode? anchor)
+        => MatchesFrom(selector, 0, node, pseudos, anchor);
+
+    /// <summary>Does <paramref name="node"/> match <c>Parts[level]</c> and, from there, the rest
+    /// of the selector to the left?</summary>
+    private static bool MatchesFrom(ComplexSelector selector, int level, ITreeNode node, IPseudoClassRegistry pseudos, ITreeNode? anchor)
     {
-        if (!MatchCompound(selector.Parts[0], node, pseudos, anchor))
+        if (!MatchCompound(selector.Parts[level], node, pseudos, anchor))
         {
             return false;
         }
 
-        if (selector.Combinators.Length == 0)
+        if (selector.Combinators.Length == level)
         {
             return true;
         }
@@ -36,7 +41,13 @@ internal static class SelectorMatcher
         // allocates nothing per node.
         var frames = t_frames ??= new List<Frame>();
         var bottom = frames.Count;
-        frames.Add(new Frame(0, node));
+        frames.Add(new Frame(level, node));
+
+        // Inside a cascade, "does some ancestor match the rest of the selector" is memoised per
+        // ancestor, so a descendant combinator costs O(1) amortised instead of a walk to the
+        // root per candidate. Not under :has() (the rest may name the anchor), and not nested
+        // too deep (each memo lookup may re-enter here one level further left).
+        var scope = anchor is null && t_memoDepth < MaxMemoDepth ? TreeQueryScope.Current : null;
         try
         {
             var result = Outcome.Matches;
@@ -70,6 +81,20 @@ internal static class SelectorMatcher
                 var compoundChecked = false;
                 switch (combinator)
                 {
+                    case Combinator.Descendant when scope is not null:
+                        // One question, answered from the memo: the frames below already
+                        // matched, so an ancestor matching the rest completes the selector, and
+                        // none means no farther candidate below can help either (a farther
+                        // ancestor or a sibling has a subset of these ancestors).
+                        if (AncestorMatches(selector, f.Level + 1, f.Node.Parent, pseudos, scope))
+                        {
+                            return true;
+                        }
+
+                        frames.RemoveAt(top);
+                        result = Outcome.FailsCompletely;
+                        haveResult = true;
+                        continue;
                     case Combinator.Descendant:
                         candidate = (f.Cursor ?? f.Node).Parent;
                         break;
@@ -130,6 +155,73 @@ internal static class SelectorMatcher
 
     [ThreadStatic]
     private static List<Frame>? t_frames;
+
+    [ThreadStatic]
+    private static int t_memoDepth;
+
+    private const int MaxMemoDepth = 64;
+
+    /// <summary>
+    /// Does <paramref name="start"/> or one of its ancestors match <c>Parts[level]</c> and the
+    /// rest of the selector to the left? Memoised in the scope per (selector, level, node): the
+    /// walk up stops at the first node that matches or whose answer is known, and records the
+    /// answer for every node it passed, so across a cascade each node is asked once per level.
+    /// </summary>
+    private static bool AncestorMatches(ComplexSelector selector, int level, ITreeNode? start, IPseudoClassRegistry pseudos, TreeQueryScope scope)
+    {
+        var key = selector.LevelKey(level);
+        var found = false;
+        List<MemoCell>? passed = null;
+        for (var cursor = start; cursor is not null; cursor = cursor.Parent)
+        {
+            var cell = scope.GetOrAdd(key, cursor, NewCell);
+            if (cell.State != MemoCell.Unknown)
+            {
+                found = cell.State == MemoCell.Yes;
+                break;
+            }
+
+            (passed ??= new List<MemoCell>()).Add(cell);
+
+            t_memoDepth++;
+            try
+            {
+                found = MatchesFrom(selector, level, cursor, pseudos, anchor: null);
+            }
+            finally
+            {
+                t_memoDepth--;
+            }
+
+            if (found)
+            {
+                break;
+            }
+        }
+
+        if (passed is not null)
+        {
+            var state = found ? MemoCell.Yes : MemoCell.No;
+            foreach (var cell in passed)
+            {
+                cell.State = state;
+            }
+        }
+
+        return found;
+    }
+
+    private static readonly Func<MemoCell> NewCell = static () => new MemoCell();
+
+    /// <summary>A memoised yes/no answer in a <see cref="TreeQueryScope"/>.</summary>
+    private sealed class MemoCell
+    {
+        public const byte Unknown = 0;
+        public const byte Yes = 1;
+        public const byte No = 2;
+
+        public byte State;
+    }
 
     private enum Outcome
     {
@@ -348,6 +440,16 @@ internal static class SelectorMatcher
     {
         var combinators = relative.Combinators;
         var leading = combinators[^1];
+
+        // ':has(x)' with one compound: does any descendant match x? Its answer for a subtree
+        // does not depend on the anchor, so inside a cascade it is memoised per node, and
+        // testing every ancestor of a deep node costs O(subtree) once rather than per ancestor.
+        if (combinators.Length == 1 && leading == Combinator.Descendant
+            && !relative.Parts[0].IsAnchor && TreeQueryScope.Current is { } scope)
+        {
+            return SubtreeHas(relative.Parts[0], anchor, pseudos, scope);
+        }
+
         var siblingsFirst = leading is Combinator.AdjacentSibling or Combinator.GeneralSibling;
 
         // How far down the subject can be: the number of '>' steps, unless a descendant
@@ -405,6 +507,58 @@ internal static class SelectorMatcher
 
         return false;
     }
+
+    /// <summary>
+    /// Does a proper descendant of <paramref name="anchor"/> match <paramref name="compound"/>?
+    /// Memoised per node as "it or a descendant matches", stopping at the first match. The walk
+    /// keeps its own stack, so a deep subtree cannot overflow the call stack.
+    /// </summary>
+    private static bool SubtreeHas(CompoundSelector compound, ITreeNode anchor, IPseudoClassRegistry pseudos, TreeQueryScope scope)
+    {
+        var key = compound.SubtreeKey;
+
+        // Frames: a node whose own compound test failed, and how far through its children.
+        var frames = new Stack<(MemoCell Cell, IReadOnlyList<ITreeNode> Children, int Next)>();
+        frames.Push((new MemoCell(), ChildrenOf(anchor), 0)); // the anchor itself is not a candidate
+        var childResult = false;
+        while (true)
+        {
+            var (cell, children, next) = frames.Pop();
+            if (childResult || next == children.Count)
+            {
+                // Settled: a child's subtree matched, or none did.
+                cell.State = childResult ? MemoCell.Yes : MemoCell.No;
+                if (frames.Count == 0)
+                {
+                    return childResult;
+                }
+
+                continue; // childResult carries to the parent frame
+            }
+
+            frames.Push((cell, children, next + 1));
+            var child = children[next];
+            var childCell = scope.GetOrAdd(key, child, NewCell);
+            if (childCell.State != MemoCell.Unknown)
+            {
+                childResult = childCell.State == MemoCell.Yes;
+                continue;
+            }
+
+            if (MatchCompound(compound, child, pseudos))
+            {
+                childCell.State = MemoCell.Yes;
+                childResult = true;
+                continue;
+            }
+
+            frames.Push((childCell, ChildrenOf(child), 0));
+            childResult = false;
+        }
+    }
+
+    private static IReadOnlyList<ITreeNode> ChildrenOf(ITreeNode node)
+        => node.Children as IReadOnlyList<ITreeNode> ?? node.Children.ToArray();
 
     private static void PushChildren(Stack<(ITreeNode, int)> pending, ITreeNode node, int depth)
     {

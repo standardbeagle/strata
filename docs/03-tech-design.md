@@ -215,16 +215,18 @@ Important within important compares the same way, so the comparer handles it uni
 
 ### 3.3 Incremental update
 
-> **As built** (`Cascade.Update`): invalidation is driven by `SelectorReach`, the union of what the
-> stylesheet's selectors read besides the subject (ancestors, preceding siblings, sibling position,
-> child presence, or unbounded), rather than per-class flags. A changed node N re-cascades N, plus its
-> descendants under ancestor reach, plus its later siblings (and their descendants) under
-> preceding-sibling reach: exactly the nodes that reach N by parent and previous-sibling steps.
-> Insertions and removals add the parent's children (sibling position) or the parent (child
-> presence). `:has()`, caller-registered pseudo-classes and selectors without a summary fall back to a
-> full recompute. Inheritance is resolved on read, so no descendant needs re-cascading for an
-> inherited value. See the `Cascade` class remarks and spec §4.3. The sketch below is the original
-> design.
+> **As built** (`Cascade.Update`): invalidation follows each selector's dependency paths
+> (`SelectorSummary.Paths`, merged into a trie keyed by the read compound's kind) rather than
+> per-class flags: a changed node N re-cascades N and the nodes its paths reach, each step filtered by
+> the landing compound's kind, id and classes (`A + B` reaches N's next sibling only; `A ~ .b` the later
+> `.b` siblings). Insertions also re-cascade the next sibling (its `+` predecessor changed); removals,
+> whose old position is unknown, every remaining child a first sibling step admits. Sibling position
+> and child presence add the parent's children or the parent. A sheet with a rule that does not
+> describe its paths falls back to `SelectorReach` (N, its descendants, its later siblings and theirs).
+> `:has()`, caller-registered pseudo-classes and selectors without a summary fall back to a full
+> recompute. Inheritance is resolved on read (memoised per result), so no descendant needs
+> re-cascading for an inherited value. See the `Cascade` class remarks and spec §4.3–4.4. The sketch
+> below is the original design.
 
 ```csharp
 ICascadeResult Update(ICascadeResult prior, IReadOnlyList<TreeChange> changes, ...)

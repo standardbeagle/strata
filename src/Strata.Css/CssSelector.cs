@@ -34,9 +34,138 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
         {
             var subject = _compiled.Parts[0];
             var kind = subject.IsUniversal ? null : subject.Kind;
-            return new SelectorSummary(kind, subject.Id, subject.Classes, ReachOf(_compiled, _pseudos));
+            var structure = _structure ??= Structure(_compiled);
+            return new SelectorSummary(kind, subject.Id, subject.Classes, ReachOf(_compiled, _pseudos), structure.Paths, structure.Ancestors);
         }
     }
+
+    // The paths and ancestor keys depend only on the parsed selector, so they are built once
+    // (a race builds equal copies; the reference write is atomic).
+    private SelectorStructure? _structure;
+
+    internal sealed record SelectorStructure(IReadOnlyList<SelectorPath>? Paths, IReadOnlyList<SelectorKeys> Ancestors);
+
+    /// <summary>The dependency paths (see <see cref="SelectorSummary.Paths"/>) and required
+    /// ancestor keys of a selector.</summary>
+    internal static SelectorStructure Structure(ComplexSelector selector)
+    {
+        var paths = new List<SelectorPath>();
+        var budget = MaxPathSteps;
+        var described = CollectPaths(selector, subjectKeys: null, tail: Array.Empty<SelectorStep>(), paths, depth: 0, ref budget);
+
+        // Parts[i + 1] is joined to Parts[i] by Combinators[i]. A compound to the left of a
+        // descendant or child combinator is an ancestor of the compound to its right, which is
+        // the subject or has the subject's ancestors among its own (a sibling of an ancestor
+        // shares its parent), so it is an ancestor of the subject.
+        var ancestors = new List<SelectorKeys>();
+        for (var i = 0; i < selector.Combinators.Length; i++)
+        {
+            if (selector.Combinators[i] is Combinator.Descendant or Combinator.Child)
+            {
+                var keys = KeysOf(selector.Parts[i + 1]);
+                if (!keys.IsAny && !ancestors.Contains(keys))
+                {
+                    ancestors.Add(keys);
+                }
+            }
+        }
+
+        return new SelectorStructure(described ? paths : null, ancestors);
+    }
+
+    // Beyond these a selector's paths are left undescribed (null), and an update falls back to
+    // its reach: a selector of thousands of compounds would otherwise describe millions of steps.
+    private const int MaxPathNesting = 32;
+    private const int MaxPathSteps = 4096;
+
+    // Add every path from a node the selector reads to its subject, followed by tail (the steps
+    // from this selector's subject on to the outermost subject). subjectKeys, for a selector
+    // nested in :is()/:not()/:where(), are the keys of the compound it sits in.
+    private static bool CollectPaths(
+        ComplexSelector selector,
+        SelectorKeys? subjectKeys,
+        IReadOnlyList<SelectorStep> tail,
+        List<SelectorPath> into,
+        int depth,
+        ref int budget)
+    {
+        var parts = selector.Parts;
+        var keys = new SelectorKeys[parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            keys[i] = i == 0 && subjectKeys is not null ? subjectKeys : KeysOf(parts[i]);
+        }
+
+        // suffix[i]: the steps from Parts[i]'s node to the outermost subject.
+        var suffix = new IReadOnlyList<SelectorStep>[parts.Length];
+        suffix[0] = tail;
+        for (var i = 1; i < parts.Length; i++)
+        {
+            var step = new SelectorStep(StepOf(selector.Combinators[i - 1]), keys[i - 1]);
+            var steps = new SelectorStep[suffix[i - 1].Count + 1];
+            steps[0] = step;
+            for (var k = 0; k < suffix[i - 1].Count; k++)
+            {
+                steps[k + 1] = suffix[i - 1][k];
+            }
+
+            suffix[i] = steps;
+            budget -= steps.Length;
+            if (budget < 0)
+            {
+                return false;
+            }
+
+            into.Add(new SelectorPath(keys[i], steps)); // the cascade's trie merges repeats
+        }
+
+        // A selector nested in a compound reads from that compound's node.
+        for (var i = 0; i < parts.Length; i++)
+        {
+            foreach (var pseudo in parts[i].Pseudos)
+            {
+                var inner = pseudo switch
+                {
+                    NotPseudo np => np.Inner,
+                    IsPseudo ip => ip.Inner,
+                    WherePseudo wp => wp.Inner,
+                    _ => null, // :has() is unbounded reach; the rest read only the node
+                };
+                if (inner is null)
+                {
+                    continue;
+                }
+
+                foreach (var s in inner)
+                {
+                    if (depth >= MaxPathNesting)
+                    {
+                        return false; // absurd nesting: leave the paths undescribed
+                    }
+
+                    if (!CollectPaths(s, keys[i], suffix[i], into, depth + 1, ref budget))
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static SelectorCombinator StepOf(Combinator combinator) => combinator switch
+    {
+        Combinator.Descendant => SelectorCombinator.Descendant,
+        Combinator.Child => SelectorCombinator.Child,
+        Combinator.AdjacentSibling => SelectorCombinator.NextSibling,
+        _ => SelectorCombinator.SubsequentSibling,
+    };
+
+    private static SelectorKeys KeysOf(CompoundSelector compound)
+        => compound.IsAnchor
+            ? SelectorKeys.Any
+            : new SelectorKeys(compound.IsUniversal ? null : compound.Kind, compound.Id, compound.Classes);
 
     /// <summary>What a match of <paramref name="selector"/> reads besides the candidate's own state.</summary>
     internal static SelectorReach ReachOf(ComplexSelector selector, IPseudoClassRegistry pseudos)

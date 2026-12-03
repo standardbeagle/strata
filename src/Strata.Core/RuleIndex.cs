@@ -32,7 +32,9 @@ internal sealed class RuleIndex
         Dictionary<string, int[]> byId,
         Dictionary<string, int[]> byClass,
         Dictionary<string, int[]> byKind,
-        int[] universal)
+        int[] universal,
+        SelectorKeys[]?[] ancestors,
+        PathTrie? paths)
     {
         Version = version;
         Rules = rules;
@@ -41,7 +43,23 @@ internal sealed class RuleIndex
         _byKind = byKind;
         _universal = universal;
         _selectors = Array.ConvertAll(rules, r => r.Selector);
+        Ancestors = ancestors;
+        HasAncestorKeys = Array.Exists(ancestors, a => a is not null);
+        Paths = paths;
     }
+
+    /// <summary>True when some rule has <see cref="Ancestors"/> keys.</summary>
+    public bool HasAncestorKeys { get; }
+
+    /// <summary>Per rule, the keys its subject's ancestors must carry
+    /// (<see cref="SelectorSummary.Ancestors"/>), or <see langword="null"/> for none.</summary>
+    public SelectorKeys[]?[] Ancestors { get; }
+
+    /// <summary>
+    /// Every rule's dependency paths (<see cref="SelectorSummary.Paths"/>) merged into one trie,
+    /// or <see langword="null"/> when some rule does not describe its paths.
+    /// </summary>
+    public PathTrie? Paths { get; }
 
     /// <summary>The stylesheet version the index was built from.</summary>
     public int Version { get; }
@@ -57,10 +75,26 @@ internal sealed class RuleIndex
         var byClass = new Dictionary<string, List<int>>(StringComparer.Ordinal);
         var byKind = new Dictionary<string, List<int>>(StringComparer.Ordinal);
         var universal = new List<int>();
+        var ancestors = new SelectorKeys[]?[rules.Length];
+        PathTrie? paths = new PathTrie();
 
         for (var i = 0; i < rules.Length; i++)
         {
             var summary = (rules[i].Selector as ISummarizedSelector)?.Summary;
+            if (summary is { Ancestors.Count: > 0 })
+            {
+                ancestors[i] = summary.Ancestors.ToArray();
+            }
+
+            if (summary?.Paths is { } rulePaths)
+            {
+                paths?.AddAll(rulePaths);
+            }
+            else
+            {
+                paths = null;
+            }
+
             if (summary?.Id is { } id)
             {
                 Add(byId, id, i);
@@ -79,7 +113,7 @@ internal sealed class RuleIndex
             }
         }
 
-        return new RuleIndex(version, rules, Freeze(byId), Freeze(byClass), Freeze(byKind), universal.ToArray());
+        return new RuleIndex(version, rules, Freeze(byId), Freeze(byClass), Freeze(byKind), universal.ToArray(), ancestors, paths);
     }
 
     /// <summary>
@@ -216,5 +250,113 @@ internal sealed class RuleIndex
         }
 
         return frozen;
+    }
+}
+
+/// <summary>
+/// Dependency paths (<see cref="SelectorSummary.Paths"/>) of every rule, merged by source kind and
+/// common prefix: following edges from a changed node's <see cref="Starts">start states</see>
+/// reaches every node whose match may read it.
+/// </summary>
+internal sealed class PathTrie
+{
+    private readonly Dictionary<string, Node> _byKind = new(StringComparer.Ordinal);
+
+    /// <summary>Paths whose source has no kind: they start at any changed node.</summary>
+    private readonly Node _anyKind = new();
+
+    public void AddAll(IReadOnlyList<SelectorPath> paths)
+    {
+        foreach (var path in paths)
+        {
+            Node cursor;
+            if (path.Source.Kind is { } kind)
+            {
+                if (!_byKind.TryGetValue(kind, out cursor!))
+                {
+                    cursor = new Node();
+                    _byKind[kind] = cursor;
+                }
+            }
+            else
+            {
+                cursor = _anyKind;
+            }
+
+            foreach (var step in path.Steps)
+            {
+                cursor = cursor.Follow(step);
+            }
+
+            cursor.IsSubject = true;
+        }
+    }
+
+    /// <summary>Every start state, whatever its source kind.</summary>
+    public IEnumerable<Node> AllStarts => _byKind.Values.Prepend(_anyKind);
+
+    /// <summary>The start states for a changed node: the paths whose source kind it has (its
+    /// kind does not change, so it had that kind before the change too).</summary>
+    public void Starts(ITreeNode node, List<Node> into)
+    {
+        into.Clear();
+        if (_anyKind.Edges.Count > 0)
+        {
+            into.Add(_anyKind);
+        }
+
+        if (_byKind.Count == 0)
+        {
+            return;
+        }
+
+        AddKind(node.Kind, into);
+        if (node is IKindHierarchy hierarchy)
+        {
+            foreach (var kind in hierarchy.KindHierarchy)
+            {
+                AddKind(kind, into);
+            }
+        }
+    }
+
+    private void AddKind(string? kind, List<Node> into)
+    {
+        if (kind is not null && _byKind.TryGetValue(kind, out var node) && !into.Contains(node))
+        {
+            into.Add(node);
+        }
+    }
+
+    internal sealed class Node
+    {
+        private readonly Dictionary<SelectorStep, Edge> _byStep = new();
+
+        /// <summary>The steps out of this state.</summary>
+        public List<Edge> Edges { get; } = new();
+
+        /// <summary>A path ends here: a node landed on in this state may match differently.</summary>
+        public bool IsSubject { get; set; }
+
+        public Node Follow(SelectorStep step)
+        {
+            if (!_byStep.TryGetValue(step, out var edge))
+            {
+                edge = new Edge(step.Combinator, step.Target, new Node());
+                _byStep[step] = edge;
+                Edges.Add(edge);
+            }
+
+            return edge.Next;
+        }
+    }
+
+    internal sealed class Edge(SelectorCombinator combinator, SelectorKeys target, Node next)
+    {
+        public SelectorCombinator Combinator { get; } = combinator;
+
+        public SelectorKeys Target { get; } = target;
+
+        public Node Next { get; } = next;
     }
 }

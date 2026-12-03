@@ -11,6 +11,12 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ### Added
 
+- **`SelectorSummary.Paths` and `SelectorSummary.Ancestors` (Strata.Abstractions)**, with
+  `SelectorPath`, `SelectorStep`, `SelectorCombinator` and `SelectorKeys`. A selector can say how
+  its match reads other nodes (from a node satisfying a compound, steps by descendant, child, next
+  sibling or later sibling to the subject, each landing on a node with the next compound's kind, id
+  and classes) and which keys its subject's ancestors must carry. `CssSelector` describes both. The
+  existing four-argument constructor is unchanged and describes neither.
 - **CSS-wide keywords `initial`, `inherit`, `unset` and `revert` for every property** (CSS Cascade
   4 §7.3). `CssStylesheetParser` stores them as a `CascadeKeywordValue` (Strata.Abstractions)
   without calling the descriptor, and the cascade resolves them when a computed value is read:
@@ -70,11 +76,30 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ### Changed
 
+- **`Cascade.Update` follows dependency paths** (spec §4.3). A change re-cascades the changed node
+  and the nodes its selectors' paths reach, instead of every later sibling and its subtree whenever
+  the sheet has a sibling combinator. A `:selected` toggle on row 10 of the 51-node table in
+  `InteractiveSessionUpdateTests` (sheet with `Row:focused + Row`) re-matches rows 10 and 11: 11
+  `Matches` calls, where it re-matched every row from 10 on (220 of a compute's 277). `.a ~ .b`
+  re-matches only the later `.b` siblings (29 calls instead of 789 on 400 siblings); `A + B C` only
+  the `C` cells under the next sibling (and the changed node's own, 41 calls instead of 357). Insertions also re-cascade the
+  next sibling; removals, whose old position is not known, every remaining child a path's first sibling step admits. A sheet
+  with a rule that does not describe its paths keeps the reach-based update. Results equal a fresh
+  compute.
+- **Deep trees cost O(nodes), not O(nodes × depth)** (spec §4.4), counted in ancestor steps and
+  `Matches` calls: a result memoises inherited-value resolution (CSS-wide keywords included) per (node,
+  property), thread-safely;
+  the cascade keeps an exact ancestor filter of kinds, ids and classes and skips a rule like
+  `.absent .x` without matching; inside a cascade the CSS matcher memoises "an ancestor matches the
+  rest of the selector" for descendant combinators, and "a descendant matches" for a one-compound
+  `:has(x)`. On a 1001-node chain: reading an inherited value on every node takes 1,000 ancestor
+  steps instead of 500,500; a compute with `.top .x`, `.absent .x` and `.x .x .x` takes 5,001
+  instead of 1,005,002 (and 1,999 `Matches` calls instead of 3,000); `N:has(.p)` enumerates 2,999
+  children instead of 501,500.
 - **`padding` and `margin` are now shorthands.** The cascade stores only their longhands, so
   `GetComputed<LengthValue>(node, "padding")` no longer gives the padding (a shorthand's
   computed value is its `ShorthandValue` initial, and the cast fails): read `padding-top` and the
   other sides. A `Declaration("padding", …)` built in code is no longer read by the layout pass.
-
 - **`Show-Styled` is now `Show-StrataView`** (Strata.PowerShell), so every verb-noun command in the
   module carries the `Strata` prefix. ps-bash ships its own `Show-Styled`/`Format-Styled`, and
   importing both modules made one shadow the other. No alias keeps the old name.
