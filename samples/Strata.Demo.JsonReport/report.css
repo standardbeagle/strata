@@ -1,0 +1,10 @@
+/* Kinds come from each object's "$type". Property values (strings, numbers) are "value" nodes. */
+
+/* Each service and alert is one row: a grid whose cells are its property values. */
+Service { display: grid; grid-template-columns: 8 6 7; column-gap: 2; color: green; }
+Alert   { display: grid; grid-template-columns: 6 30; column-gap: 2; color: gray; }
+
+/* The title is the only value directly under the report. */
+Report > value { font-weight: bold; text-decoration: underline; }
+
+Service[status="down"] { color: red; font-weight: bold; }

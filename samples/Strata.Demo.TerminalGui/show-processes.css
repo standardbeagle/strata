@@ -35,3 +35,22 @@ Table {
     command: "navigate-down" when "key.ArrowDown";
     command: "navigate-up" when "key.ArrowUp";
 }
+
+/* Selection: space toggles :selected on the focused row. The binding sits on Process:focused,
+   so only the focused row carries it and the handler gets that row as ctx.Node. */
+Process:focused {
+    command: "toggle-select" when "key.space";
+}
+
+Process:selected {
+    color: brightwhite;
+    background: blue;
+}
+
+/* A row that is both selected and focused: two pseudo-classes outrank one, so this wins over
+   both rules above. */
+Process:selected:focused {
+    color: black;
+    background: brightcyan;
+    font-weight: bold;
+}

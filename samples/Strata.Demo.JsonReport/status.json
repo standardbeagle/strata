@@ -1,0 +1,14 @@
+{
+  "$type": "Report",
+  "title": "Service status",
+  "services": [
+    { "$type": "Service", "name": "api",    "status": "up",   "latency": 12 },
+    { "$type": "Service", "name": "worker", "status": "up",   "latency": 340 },
+    { "$type": "Service", "name": "cache",  "status": "down", "latency": 0 },
+    { "$type": "Service", "name": "search", "status": "up",   "latency": 85 }
+  ],
+  "alerts": [
+    { "$type": "Alert", "level": "error", "text": "cache: connection refused" },
+    { "$type": "Alert", "level": "info",  "text": "worker: queue depth 1200" }
+  ]
+}

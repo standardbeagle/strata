@@ -36,6 +36,18 @@ jobs:
       - name: Test
         run: dotnet test Strata.sln --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage"
 
+      - name: Run the guide's samples
+        # docs/guide shows these programs' output; run them so a sample that stops working fails CI.
+        if: runner.os == 'Linux'
+        run: |
+          set -eo pipefail
+          dotnet run --project samples/Strata.Demo.Quickstart -c Release --no-build | tee quickstart.txt
+          grep -q "cache: color is Declared by 'Service\[Status=\"down\"\]'" quickstart.txt
+          dotnet run --project samples/Strata.Demo.JsonReport -c Release --no-build | tee json-report.txt
+          grep -q "\$\['alerts'\]\[0\]" json-report.txt
+          dotnet run --project samples/Strata.Demo.TerminalGui -c Release --no-build -- --keys j,space,j | tee tgui.txt
+          grep -q "system   brightwhite on blue" tgui.txt
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -166,3 +178,12 @@ jobs:
             -ModulePath module/Strata.PowerShell -ExpectedPowerShell "${{ matrix.pwsh }}" \
             -ExpectedRuntimeMajor ${{ matrix.runtime }} | tee smoke.txt
           grep -q strata-smoke-ok smoke.txt
+
+      - name: Run the PowerShell tutorial
+        # docs/guide/tutorial-powershell.md: style Get-ChildItem output with the module.
+        shell: bash
+        run: |
+          set -eo pipefail
+          "$RUNNER_TEMP/pwsh/pwsh" -NoProfile -NonInteractive -File samples/Strata.Demo.PowerShell/style-files.ps1 \
+            -ModulePath module/Strata.PowerShell | tee files.txt
+          grep -q "files in Strata.Demo.PowerShell" files.txt

@@ -9,6 +9,17 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+### Added
+
+- **User guide (`docs/guide/`)**: a quickstart (C# and PowerShell), a selector reference, a property
+  reference and three tutorials (styling PowerShell output, JSON with Spectre and JSONPath, an
+  interactive Terminal.Gui app). Each tutorial is a sample CI builds and runs:
+  `samples/Strata.Demo.Quickstart`, `samples/Strata.Demo.JsonReport`,
+  `samples/Strata.Demo.PowerShell/style-files.ps1`, and `samples/Strata.Demo.TerminalGui`, which
+  gains selection (`:selected`, space) and a scripted headless mode (`--keys`). A test checks the
+  property reference against the registered descriptors. The package READMEs link the guide and
+  their examples compile.
+
 ## [0.1.0-alpha.6] — 2026-12-02
 
 CSS-wide keywords, of-type selectors, box shorthands, borders and flex-wrap; faster cascade updates on

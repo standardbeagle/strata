@@ -132,3 +132,13 @@ uptime monitor samples.
 Rendering uses the Spectre live-redraw loop (ideal for monitoring dashboards). For interactive
 full-screen apps with focus and keyboard input, use `Show-StrataApp` — see the **Interactive apps**
 section above and `samples/Strata.Demo.PowerShell/db-query.ps1`.
+
+## Documentation
+
+- [Quickstart](https://github.com/standardbeagle/strata/blob/main/docs/guide/quickstart.md#powershell):
+  install the module and style a first tree.
+- [Tutorial: style PowerShell cmdlet output](https://github.com/standardbeagle/strata/blob/main/docs/guide/tutorial-powershell.md):
+  `Get-ChildItem` objects as elements with classes and attributes, styled by a stylesheet.
+- [Selector reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/selectors.md) and
+  [property reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/properties.md).
+  The module registers the styling properties and `command`, not the layout properties.
