@@ -254,35 +254,86 @@ internal sealed class RuleIndex
 }
 
 /// <summary>
-/// Dependency paths (<see cref="SelectorSummary.Paths"/>) of every rule, merged by source kind and
+/// Dependency paths (<see cref="SelectorSummary.Paths"/>) of every rule, merged by source keys and
 /// common prefix: following edges from a changed node's <see cref="Starts">start states</see>
 /// reaches every node whose match may read it.
 /// </summary>
 internal sealed class PathTrie
 {
-    private readonly Dictionary<string, Node> _byKind = new(StringComparer.Ordinal);
+    private readonly StartSet _all = new();
 
-    /// <summary>Paths whose source has no kind: they start at any changed node.</summary>
-    private readonly Node _anyKind = new();
+    // The paths whose source compound holds a :has() (SelectorPath.SourceReadsBelow), started
+    // again from the ancestors (or earlier siblings) of a changed node.
+    private readonly StartSet _readsBelow = new();
 
     public void AddAll(IReadOnlyList<SelectorPath> paths)
     {
         foreach (var path in paths)
         {
-            Node cursor;
+            _all.Add(path);
+            if (path.SourceReadsBelow)
+            {
+                _readsBelow.Add(path);
+            }
+        }
+    }
+
+    /// <summary>Every start state, whatever its source.</summary>
+    public IEnumerable<Node> AllStarts => _all.All;
+
+    /// <summary>The start states for a changed node: the paths whose source keys it satisfies,
+    /// before or after the batch of changes. Its kind and id do not change; its classes may differ
+    /// from before only by classes the batch toggled (<paramref name="toggled"/>), so those are
+    /// taken as present.</summary>
+    public void Starts(ITreeNode node, List<Node> into, HashSet<string>? toggled) => _all.Starts(node, into, toggled);
+
+    /// <summary>As <see cref="Starts"/>, for a node whose descendants or later siblings changed:
+    /// only the paths whose source compound reads them.</summary>
+    public void StartsReadingBelow(ITreeNode node, List<Node> into, HashSet<string>? toggled) => _readsBelow.Starts(node, into, toggled);
+
+    private sealed class StartSet
+    {
+        private readonly Dictionary<string, List<Start>> _byKind = new(StringComparer.Ordinal);
+
+        /// <summary>Paths whose source has no kind: they may start at a node of any kind.</summary>
+        private readonly List<Start> _anyKind = new();
+
+        public IEnumerable<Node> All
+        {
+            get
+            {
+                foreach (var start in _anyKind)
+                {
+                    yield return start.State;
+                }
+
+                foreach (var starts in _byKind.Values)
+                {
+                    foreach (var start in starts)
+                    {
+                        yield return start.State;
+                    }
+                }
+            }
+        }
+
+        public void Add(SelectorPath path)
+        {
+            List<Start> starts;
             if (path.Source.Kind is { } kind)
             {
-                if (!_byKind.TryGetValue(kind, out cursor!))
+                if (!_byKind.TryGetValue(kind, out starts!))
                 {
-                    cursor = new Node();
-                    _byKind[kind] = cursor;
+                    starts = new List<Start>();
+                    _byKind[kind] = starts;
                 }
             }
             else
             {
-                cursor = _anyKind;
+                starts = _anyKind;
             }
 
+            var cursor = StartFor(starts, path.Source);
             foreach (var step in path.Steps)
             {
                 cursor = cursor.Follow(step);
@@ -290,43 +341,81 @@ internal sealed class PathTrie
 
             cursor.IsSubject = true;
         }
-    }
 
-    /// <summary>Every start state, whatever its source kind.</summary>
-    public IEnumerable<Node> AllStarts => _byKind.Values.Prepend(_anyKind);
-
-    /// <summary>The start states for a changed node: the paths whose source kind it has (its
-    /// kind does not change, so it had that kind before the change too).</summary>
-    public void Starts(ITreeNode node, List<Node> into)
-    {
-        into.Clear();
-        if (_anyKind.Edges.Count > 0)
+        private static Node StartFor(List<Start> starts, SelectorKeys source)
         {
-            into.Add(_anyKind);
-        }
-
-        if (_byKind.Count == 0)
-        {
-            return;
-        }
-
-        AddKind(node.Kind, into);
-        if (node is IKindHierarchy hierarchy)
-        {
-            foreach (var kind in hierarchy.KindHierarchy)
+            foreach (var start in starts)
             {
-                AddKind(kind, into);
+                if (start.Source.Equals(source))
+                {
+                    return start.State;
+                }
+            }
+
+            var node = new Node();
+            starts.Add(new Start(source, node));
+            return node;
+        }
+
+        public void Starts(ITreeNode node, List<Node> into, HashSet<string>? toggled)
+        {
+            into.Clear();
+            AddAdmitted(_anyKind, node, toggled, into);
+            if (_byKind.Count == 0)
+            {
+                return;
+            }
+
+            AddKind(node.Kind, node, toggled, into);
+            if (node is IKindHierarchy hierarchy)
+            {
+                foreach (var kind in hierarchy.KindHierarchy)
+                {
+                    AddKind(kind, node, toggled, into);
+                }
             }
         }
-    }
 
-    private void AddKind(string? kind, List<Node> into)
-    {
-        if (kind is not null && _byKind.TryGetValue(kind, out var node) && !into.Contains(node))
+        private void AddKind(string? kind, ITreeNode node, HashSet<string>? toggled, List<Node> into)
         {
-            into.Add(node);
+            if (kind is not null && _byKind.TryGetValue(kind, out var starts))
+            {
+                AddAdmitted(starts, node, toggled, into);
+            }
+        }
+
+        private static void AddAdmitted(List<Start> starts, ITreeNode node, HashSet<string>? toggled, List<Node> into)
+        {
+            foreach (var start in starts)
+            {
+                if (start.State.Edges.Count > 0 && Admits(start.Source, node, toggled) && !into.Contains(start.State))
+                {
+                    into.Add(start.State);
+                }
+            }
+        }
+
+        // The source's id and classes (its kind chose the bucket).
+        private static bool Admits(SelectorKeys source, ITreeNode node, HashSet<string>? toggled)
+        {
+            if (source.Id is not null && !string.Equals(source.Id, node.Id, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            foreach (var cls in source.Classes)
+            {
+                if (!node.Classes.Contains(cls) && toggled?.Contains(cls) != true)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
+
+    private readonly record struct Start(SelectorKeys Source, Node State);
 
     internal sealed class Node
     {

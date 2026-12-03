@@ -32,19 +32,35 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
 
     /// <inheritdoc/>
     /// <remarks>The keys are the subject compound's own type, id and classes (a pseudo-class such
-    /// as <c>:is()</c> only narrows further, so it is ignored). The reach is recomputed on each
-    /// access, because a pseudo-class registered after parsing changes what the selector
-    /// reads.</remarks>
+    /// as <c>:is()</c> only narrows further, so it is ignored). A pseudo-class registered after
+    /// parsing changes what the selector reads, so the summary is rebuilt whenever the
+    /// <see cref="PseudoClassRegistry"/> it was parsed with has changed since the last access (the
+    /// cascade asks on every update).</remarks>
     public SelectorSummary Summary
     {
         get
         {
+            var version = _pseudos is PseudoClassRegistry registry ? registry.Version : 0;
+            if (_summary is { } cached && cached.Version == version)
+            {
+                return cached.Summary;
+            }
+
             var subject = _compiled.Parts[0];
             var kind = subject.IsUniversal ? null : subject.Kind;
             var structure = _structure ??= Structure(_compiled);
-            return new SelectorSummary(kind, subject.Id, subject.Classes, ReachOf(_compiled, _pseudos), structure.Paths, structure.Ancestors);
+            var summary = new SelectorSummary(kind, subject.Id, subject.Classes, ReachOf(_compiled, _pseudos), structure.Paths, structure.Ancestors);
+
+            // A registration racing this read leaves a summary tagged with the older version,
+            // which the next read rebuilds.
+            _summary = new CachedSummary(version, summary);
+            return summary;
         }
     }
+
+    private CachedSummary? _summary;
+
+    private sealed record CachedSummary(int Version, SelectorSummary Summary);
 
     // The paths and ancestor keys depend only on the parsed selector, so they are built once
     // (a race builds equal copies; the reference write is atomic).
@@ -124,7 +140,7 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
                 return false;
             }
 
-            into.Add(new SelectorPath(keys[i], steps)); // the cascade's trie merges repeats
+            into.Add(new SelectorPath(keys[i], steps, HoldsHas(parts[i]))); // the cascade's trie merges repeats
         }
 
         // A selector nested in a compound reads from that compound's node.
@@ -160,6 +176,38 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
         }
 
         return true;
+    }
+
+    // Whether the compound's match reads below or after its node: it holds a :has(), directly or
+    // on the subject of a selector nested in :is()/:not()/:where() (a :has() further left in a
+    // nested selector sits on another compound, which has its own paths).
+    private static bool HoldsHas(CompoundSelector compound)
+    {
+        foreach (var pseudo in compound.Pseudos)
+        {
+            var nested = pseudo switch
+            {
+                HasPseudo => null,
+                NotPseudo np => np.Inner,
+                IsPseudo ip => ip.Inner,
+                WherePseudo wp => wp.Inner,
+                _ => Array.Empty<ComplexSelector>(),
+            };
+            if (nested is null)
+            {
+                return true;
+            }
+
+            foreach (var s in nested)
+            {
+                if (HoldsHas(s.Parts[0]))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static SelectorCombinator StepOf(Combinator combinator) => combinator switch
@@ -212,12 +260,83 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
 
                     // :has() reads descendants or later siblings: a change below or after a node
                     // can change whether an ancestor or earlier sibling matches.
+                    HasPseudo hp => HasReach(hp.Inner, pseudos),
                     _ => SelectorReach.Unbounded,
                 };
             }
         }
 
         return reach;
+    }
+
+    /// <summary>
+    /// What a <c>:has()</c> reads: the anchor's descendants (a leading <c>&gt;</c> or descendant
+    /// combinator) or its later siblings and their descendants (<c>+</c>, <c>~</c>). Every other
+    /// combinator in a relative selector steps from a node in that region to another one in it (a
+    /// sibling of a descendant is a descendant). It stays inside only while every compound reads
+    /// just its own node, its position or child presence, or nests selectors that do the same, so
+    /// anything else (a custom pseudo-class, <c>:is(.a .b)</c>, which reads ancestors) is
+    /// <see cref="SelectorReach.Unbounded"/>.
+    /// </summary>
+    private static SelectorReach HasReach(ComplexSelector[] relatives, IPseudoClassRegistry pseudos)
+    {
+        var reach = SelectorReach.None;
+        foreach (var relative in relatives)
+        {
+            reach |= relative.Combinators[^1] is Combinator.Descendant or Combinator.Child
+                ? SelectorReach.Descendants
+                : SelectorReach.FollowingSiblings;
+            foreach (var part in relative.Parts)
+            {
+                if (!part.IsAnchor && !ReadsOnlyItsRegion(part, pseudos))
+                {
+                    return SelectorReach.Unbounded;
+                }
+            }
+        }
+
+        return reach;
+    }
+
+    // Whether a compound inside :has() reads nothing outside the :has() region: its own state, its
+    // position among its siblings, whether it has children (all of which an insertion or removal,
+    // which recomputes the tree, is the only way to change), or a nested selector that does the
+    // same.
+    private static bool ReadsOnlyItsRegion(CompoundSelector compound, IPseudoClassRegistry pseudos)
+    {
+        const SelectorReach Structural = SelectorReach.SiblingPosition | SelectorReach.ChildPresence;
+        foreach (var pseudo in compound.Pseudos)
+        {
+            var contained = pseudo switch
+            {
+                SimplePseudo sp => pseudos is PseudoClassRegistry registry && (registry.ReachOf(sp.Name) & ~Structural) == 0,
+                NthPseudo => true,
+                NotPseudo np => SingleCompounds(np.Inner, pseudos),
+                IsPseudo ip => SingleCompounds(ip.Inner, pseudos),
+                WherePseudo wp => SingleCompounds(wp.Inner, pseudos),
+                HasPseudo hp => (HasReach(hp.Inner, pseudos) & SelectorReach.Unbounded) == 0,
+                _ => false,
+            };
+            if (!contained)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool SingleCompounds(ComplexSelector[] selectors, IPseudoClassRegistry pseudos)
+    {
+        foreach (var s in selectors)
+        {
+            if (s.Combinators.Length > 0 || !ReadsOnlyItsRegion(s.Parts[0], pseudos))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static SelectorReach ReachOf(ComplexSelector[] selectors, IPseudoClassRegistry pseudos)

@@ -216,15 +216,17 @@ Important within important compares the same way, so the comparer handles it uni
 ### 3.3 Incremental update
 
 > **As built** (`Cascade.Update`): invalidation follows each selector's dependency paths
-> (`SelectorSummary.Paths`, merged into a trie keyed by the read compound's kind) rather than
+> (`SelectorSummary.Paths`, merged into a trie keyed by the read compound's kind, id and classes) rather than
 > per-class flags: a changed node N re-cascades N and the nodes its paths reach, each step filtered by
 > the landing compound's kind, id and classes (`A + B` reaches N's next sibling only; `A ~ .b` the later
 > `.b` siblings). Insertions also re-cascade the next sibling (its `+` predecessor changed); removals,
 > whose old position is unknown, every remaining child a first sibling step admits. Sibling position
 > and child presence add the parent's children or the parent. A sheet with a rule that does not
 > describe its paths falls back to `SelectorReach` (N, its descendants, its later siblings and theirs).
-> `:has()`, caller-registered pseudo-classes and selectors without a summary fall back to a full
-> recompute. Inheritance is resolved on read (memoised per result), so no descendant needs
+> A `:has()` that reads only its anchor's descendants or later siblings makes a state change on N
+> also a change of N's ancestors (and earlier siblings) for the paths out of them; an insertion or
+> removal under such a sheet, other `:has()`, caller-registered pseudo-classes and selectors without
+> a summary fall back to a full recompute. Inheritance is resolved on read (memoised per result), so no descendant needs
 > re-cascading for an inherited value. See the `Cascade` class remarks and spec §4.3–4.4. The sketch
 > below is the original design.
 

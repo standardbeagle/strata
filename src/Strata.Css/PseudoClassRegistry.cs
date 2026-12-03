@@ -88,6 +88,7 @@ public sealed class PseudoClassRegistry : IPseudoClassRegistry
         ArgumentNullException.ThrowIfNull(predicate);
         _predicates[name] = predicate;
         _builtInReach.Remove(name);
+        Interlocked.Increment(ref _version);
     }
 
     private void RegisterBuiltIn(string name, SelectorReach reach, Func<ITreeNode, bool> predicate)
@@ -95,6 +96,12 @@ public sealed class PseudoClassRegistry : IPseudoClassRegistry
         _predicates[name] = predicate;
         _builtInReach[name] = reach;
     }
+
+    private int _version;
+
+    /// <summary>Changes whenever <see cref="Register"/> replaces or adds a predicate, so a selector
+    /// can cache what it reads (<see cref="ReachOf"/>) until then.</summary>
+    internal int Version => Volatile.Read(ref _version);
 
     /// <summary>
     /// What the pseudo-class <paramref name="name"/> reads besides the node's own state: known
