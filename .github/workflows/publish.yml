@@ -35,13 +35,13 @@ jobs:
       contents: read
       id-token: write # NuGet trusted publishing (OIDC)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # MinVer needs the full history + tags to compute the version.
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -76,12 +76,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -107,7 +107,7 @@ jobs:
           echo "file=Strata.PowerShell-$version.zip" >> "$GITHUB_OUTPUT"
 
       - name: Upload module
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Strata.PowerShell-module
           path: |
@@ -131,10 +131,10 @@ jobs:
           - { os: windows-latest, pwsh: '7.4', dotnet: '8.0.x', runtime: 8 }
           - { os: windows-latest, pwsh: '7.6', dotnet: '10.0.x', runtime: 10 }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ matrix.dotnet }}
           global-json-file: global.json
@@ -144,7 +144,7 @@ jobs:
         run: dotnet tool install PowerShell --tool-path "$RUNNER_TEMP/pwsh" --version "${{ matrix.pwsh }}.*"
 
       - name: Download module
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Strata.PowerShell-module
           path: .
@@ -185,14 +185,14 @@ jobs:
 
       - name: Download module
         if: env.PSGALLERY_API_KEY != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Strata.PowerShell-module
           path: .
 
       - name: Setup .NET
         if: env.PSGALLERY_API_KEY != ''
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 

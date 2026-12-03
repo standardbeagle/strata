@@ -20,10 +20,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -50,7 +50,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.os }}
           path: '**/TestResults/**/*'
@@ -60,10 +60,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: build-test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -71,7 +71,7 @@ jobs:
         run: dotnet pack Strata.sln --configuration Release -o ./artifacts
 
       - name: Upload packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nupkgs
           path: ./artifacts/*.nupkg
@@ -81,10 +81,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: build-test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -119,10 +119,10 @@ jobs:
       matrix:
         version: ['1.0.0', '1.0.0-rc.1']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -135,13 +135,13 @@ jobs:
     name: powershell module
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # MinVer needs the history + tags to stamp ModuleVersion.
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -157,7 +157,7 @@ jobs:
         run: ./scripts/New-StrataModulePackage.ps1 -ModulePath module/Strata.PowerShell -OutputPath nupkg
 
       - name: Upload module
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Strata.PowerShell
           path: |
@@ -182,10 +182,10 @@ jobs:
           - { os: windows-latest, pwsh: '7.4', dotnet: '8.0.x', runtime: 8 }
           - { os: windows-latest, pwsh: '7.6', dotnet: '10.0.x', runtime: 10 }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           # The pwsh's own runtime, plus the SDK global.json asks for (dotnet tool install runs here).
           dotnet-version: ${{ matrix.dotnet }}
@@ -196,7 +196,7 @@ jobs:
         run: dotnet tool install PowerShell --tool-path "$RUNNER_TEMP/pwsh" --version "${{ matrix.pwsh }}.*"
 
       - name: Download module
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Strata.PowerShell
           path: .
