@@ -58,6 +58,14 @@ public sealed class ModuleAssemblyResolver : IModuleAssemblyInitializer
             var path = Path.Combine(directory, "Strata.Dsl.TerminalGui.dll");
             if (!File.Exists(path))
             {
+                // A host process that references the full-screen host itself (a .NET 10 app with
+                // the module beside it, as the tests are) ships it, and what it needs, beside the
+                // manifest instead: its own dependency graph already binds them, in the default context.
+                if (File.Exists(Path.Combine(ModuleDirectory, "Strata.Dsl.TerminalGui.dll")))
+                {
+                    return _terminalGuiHost = AssemblyLoadContext.Default.LoadFromAssemblyName(new AssemblyName("Strata.Dsl.TerminalGui"));
+                }
+
                 throw new FileNotFoundException($"Strata.Dsl.TerminalGui.dll is not in {directory}.", path);
             }
 
