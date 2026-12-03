@@ -22,7 +22,7 @@
     <!-- Selector languages (Phase 1/9) -->
     <PackageVersion Include="ExCSS" Version="4.2.5" />
     <PackageVersion Include="System.Linq.Dynamic.Core" Version="1.7.2" />
-    <PackageVersion Include="JsonPath.Net" Version="2.2.0" />
+    <PackageVersion Include="JsonPath.Net" Version="3.2.0" />
 
     <!-- Behaviors (Phase 5) -->
     <!-- 11.0.0: Terminal.Gui 2.6.0 needs >= 11.0.0 (through Microsoft.Extensions.Options), and
