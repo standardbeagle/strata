@@ -15,8 +15,8 @@ public sealed class SampleCommandsTests
         registry.TryGet(SampleCommands.NavigateDown, out var down).Should().BeTrue();
         registry.TryGet(SampleCommands.NavigateUp, out var up).Should().BeTrue();
 
-        down(Ctx(new InteractionTestNode("Row")));
-        up(Ctx(new InteractionTestNode("Row")));
+        down!(Ctx(new InteractionTestNode("Row")));
+        up!(Ctx(new InteractionTestNode("Row")));
 
         moves.Should().Equal(+1, -1);
     }
@@ -32,7 +32,7 @@ public sealed class SampleCommandsTests
         registry.TryGet(SampleCommands.Kill, out var kill).Should().BeTrue();
 
         var node = new InteractionTestNode("Process");
-        kill(Ctx(node));
+        kill!(Ctx(node));
         killed.Should().BeEmpty();
 
         allow = true;
@@ -52,7 +52,7 @@ public sealed class SampleCommandsTests
             "Process",
             attributes: new Dictionary<string, object?> { ["Cpu"] = 50.0 });
 
-        render(Ctx(node));
+        render!(Ctx(node));
         render(Ctx(node));
 
         buffers.Should().ContainKey(node);
@@ -66,7 +66,7 @@ public sealed class SampleCommandsTests
         var buffers = SampleCommands.RegisterSparkline(registry, "Cpu");
         registry.TryGet(SampleCommands.RenderSparkline, out var render);
 
-        render(Ctx(new InteractionTestNode("Process")));
+        render!(Ctx(new InteractionTestNode("Process")));
 
         buffers.Should().BeEmpty();
     }

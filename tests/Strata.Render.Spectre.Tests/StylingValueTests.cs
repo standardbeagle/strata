@@ -57,7 +57,7 @@ public sealed class StylingValueTests
     {
         var registry = StylingProperties.CreateRegistry();
         registry.TryGet(property, out var descriptor).Should().BeTrue();
-        descriptor.Parse(value.AsSpan()).Should().Be(new EnumValue(expected));
+        descriptor!.Parse(value.AsSpan()).Should().Be(new EnumValue(expected));
     }
 
     [Fact]

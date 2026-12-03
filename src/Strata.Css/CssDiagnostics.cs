@@ -41,6 +41,7 @@ public sealed record CssDiagnostic(
     /// <c>source:line:column: message</c>, or <c>line:column: message</c> without a source: the
     /// shape editors and terminals link to. <see cref="Recovery"/> is not included.
     /// </summary>
+    /// <returns>The formatted diagnostic.</returns>
     public override string ToString()
         => Source is null ? $"{Line}:{Column}: {Message}" : $"{Source}:{Line}:{Column}: {Message}";
 }
@@ -77,6 +78,7 @@ public sealed class CssParseResult
     /// every problem in <see cref="Diagnostics"/> first (unlike <see cref="CssParseOptions.Strict"/>,
     /// which stops at the first).
     /// </summary>
+    /// <returns><see cref="Stylesheet"/>, when no diagnostic is an error (warnings do not throw).</returns>
     /// <exception cref="CssParseException">The sheet has an error.</exception>
     public IStylesheet ThrowIfErrors()
     {
@@ -93,7 +95,8 @@ public sealed class CssParseResult
 }
 
 /// <summary>
-/// Options for <see cref="CssStylesheetParser"/>.
+/// Options for <see cref="CssStylesheetParser"/>. Immutable once built (init-only properties);
+/// one instance may be shared by several parsers.
 /// </summary>
 public sealed class CssParseOptions
 {
@@ -112,6 +115,8 @@ public sealed class CssParseOptions
     /// Property names (ASCII case-insensitive, whatever comparer the set has) whose declarations
     /// are dropped without a diagnostic, registered or not. For a sheet shared with another
     /// consumer that reads properties this registry does not have (e.g. <c>command:</c>).
+    /// <see langword="null"/> (the default) ignores nothing. The parser copies the set when it
+    /// is constructed.
     /// </summary>
     public IReadOnlySet<string>? IgnoredProperties { get; init; }
 }
@@ -125,6 +130,8 @@ public sealed class CssParseOptions
 public sealed class CssParseException : FormatException
 {
     /// <summary>Create an exception for <paramref name="diagnostic"/>; its message is the diagnostic's <c>ToString()</c>.</summary>
+    /// <param name="diagnostic">The problem.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="diagnostic"/> is <see langword="null"/>.</exception>
     public CssParseException(CssDiagnostic diagnostic)
         : this(diagnostic, (diagnostic ?? throw new ArgumentNullException(nameof(diagnostic))).ToString())
     {
@@ -145,10 +152,10 @@ public sealed class CssParseException : FormatException
     /// <summary>Zero-based offset into the parsed text (<see cref="CssDiagnostic.Offset"/>).</summary>
     public int Position => Diagnostic.Offset;
 
-    /// <summary>1-based line.</summary>
+    /// <summary>1-based line (<see cref="CssDiagnostic.Line"/>).</summary>
     public int Line => Diagnostic.Line;
 
-    /// <summary>1-based column.</summary>
+    /// <summary>1-based column, in UTF-16 code units (<see cref="CssDiagnostic.Column"/>).</summary>
     public int Column => Diagnostic.Column;
 }
 

@@ -23,15 +23,24 @@ public static class TerminalSignalGuard
 
     /// <summary>
     /// Stop <paramref name="app"/>'s running loop (<see cref="IApplication.Run(IRunnable, Func{Exception, bool})"/>)
-    /// on the first stop signal. Dispose the result when the loop has ended.
+    /// on the first stop signal, by posting <c>app.RequestStop()</c> (through <c>app.Invoke</c>) to the
+    /// application's thread. Dispose the result when the loop has ended.
     /// </summary>
+    /// <param name="app">The running application.</param>
+    /// <returns>The signal registrations; disposing it restores each signal's default action.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="app"/> is <see langword="null"/>.</exception>
     public static IDisposable Install(IApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
         return Install(() => app.Invoke(() => app.RequestStop()));
     }
 
-    /// <summary>Call <paramref name="requestStop"/> (from a signal thread) on the first stop signal.</summary>
+    /// <summary>Call <paramref name="requestStop"/> on the first stop signal and cancel that
+    /// signal's default action. A signal the platform does not support is skipped.</summary>
+    /// <param name="requestStop">Runs on a signal-handling thread, not the UI thread: it must
+    /// marshal to the UI loop itself.</param>
+    /// <returns>The signal registrations; dispose it when the loop has ended.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="requestStop"/> is <see langword="null"/>.</exception>
     public static IDisposable Install(Action requestStop)
         => Install(requestStop, PosixSignalRegistration.Create);
 

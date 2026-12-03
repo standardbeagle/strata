@@ -115,8 +115,8 @@ public sealed class ColorValueTests
         var registry = StylingProperties.CreateRegistry();
         registry.TryGet("color", out var color).Should().BeTrue();
         registry.TryGet("background", out var bg).Should().BeTrue();
-        color.Inherits.Should().BeTrue();
-        bg.Inherits.Should().BeFalse();
+        color!.Inherits.Should().BeTrue();
+        bg!.Inherits.Should().BeFalse();
     }
 
     [Theory]
@@ -132,6 +132,6 @@ public sealed class ColorValueTests
     public void Inheritance_matches_css(string property, bool inherits)
     {
         StylingProperties.CreateRegistry().TryGet(property, out var descriptor).Should().BeTrue();
-        descriptor.Inherits.Should().Be(inherits);
+        descriptor!.Inherits.Should().Be(inherits);
     }
 }

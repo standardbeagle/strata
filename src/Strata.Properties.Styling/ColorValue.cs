@@ -13,6 +13,10 @@ namespace Strata.Properties.Styling;
 /// are the VGA values, for a renderer that can only draw RGB. Any other color (a hex value, <c>rgb()</c>,
 /// a CSS keyword) has no palette entry, so <c>red</c> and <c>#aa0000</c> are different values.
 /// </remarks>
+/// <param name="R">Red channel, 0–255.</param>
+/// <param name="G">Green channel, 0–255.</param>
+/// <param name="B">Blue channel, 0–255.</param>
+/// <param name="A">Alpha channel, 0 (transparent) to 255 (opaque, the default).</param>
 public readonly record struct ColorValue(byte R, byte G, byte B, byte A = 255) : IPropertyValue
 {
     // The ANSI palette entry + 1; 0 (the default) means none, so default(ColorValue) names no entry.
@@ -33,6 +37,9 @@ public readonly record struct ColorValue(byte R, byte G, byte B, byte A = 255) :
     /// <summary>
     /// The ANSI palette entry <paramref name="index"/> (0–15), with its VGA values as RGB.
     /// </summary>
+    /// <param name="index">The palette entry, 0–15.</param>
+    /// <returns>An opaque color whose <see cref="AnsiIndex"/> is <paramref name="index"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is below 0 or above 15.</exception>
     public static ColorValue Ansi(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -66,6 +73,10 @@ public readonly record struct ColorValue(byte R, byte G, byte B, byte A = 255) :
     /// plus every CSS Color 4 keyword. Other color functions (<c>hsl()</c>, <c>hwb()</c>, …) and
     /// <c>currentColor</c> are not supported and throw.
     /// </summary>
+    /// <param name="source">The color text; surrounding whitespace is ignored.</param>
+    /// <returns>The parsed color. Only an ANSI name gives a color with an <see cref="AnsiIndex"/>.</returns>
+    /// <exception cref="FormatException"><paramref name="source"/> is empty or is not a color this
+    /// parser understands.</exception>
     public static ColorValue Parse(ReadOnlySpan<char> source)
     {
         var s = source.Trim();

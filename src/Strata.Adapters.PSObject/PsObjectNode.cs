@@ -16,6 +16,9 @@ namespace Strata.Adapters.PSObject;
 /// <para>Kind / Id / Classes / PseudoStates are resolved by the
 /// <see cref="PsObjectTreeAdapter"/> using caller-configured selector delegates; the
 /// node is the immutable cached result of those resolutions.</para>
+///
+/// <para>Not thread-safe: enumerating <see cref="Children"/> creates and caches child wrappers,
+/// so enumerate a tree from one thread at a time.</para>
 /// </remarks>
 public sealed class PsObjectNode : ITreeNode, IKindHierarchy
 {

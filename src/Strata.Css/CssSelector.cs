@@ -3,7 +3,14 @@ namespace Strata.Css;
 /// <summary>
 /// An <see cref="ISelector"/> produced from a single CSS-subset selector source string
 /// (no commas — comma-separated selector lists are split at the stylesheet level).
+/// Create one with <see cref="CssSelectorLanguage.Parse"/> or <see cref="CssSelectorLanguage.ParseList"/>.
 /// </summary>
+/// <remarks>
+/// A selector is immutable and may match on several threads at once, provided its
+/// pseudo-class registry is not being changed meanwhile and the predicates registered in it are
+/// themselves thread-safe. It produces no captures: every match's
+/// <see cref="MatchContext"/> is <see cref="MatchContext.Empty"/>.
+/// </remarks>
 public sealed class CssSelector : ISelector, ISummarizedSelector
 {
     private readonly ComplexSelector _compiled;
@@ -20,7 +27,7 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
     /// <inheritdoc/>
     public Specificity Specificity => _compiled.Specificity;
 
-    /// <summary>The original selector source for diagnostics.</summary>
+    /// <summary>The selector text this selector was parsed from, as given.</summary>
     public string Source => _source;
 
     /// <inheritdoc/>
@@ -282,9 +289,12 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     /// <remarks>Outside a <see cref="TreeQueryScope"/>, a selector that uses <c>:has()</c> opens
     /// one for the call, so <c>:has()</c> nested in <c>:has()</c> walks each subtree once per
-    /// level instead of once per outer candidate.</remarks>
+    /// level instead of once per outer candidate. An exception thrown by a registered
+    /// pseudo-class predicate propagates to the caller; an <c>[expr]</c> predicate that cannot be
+    /// evaluated against the node does not match it.</remarks>
     public bool Matches(ITreeNode node, out MatchContext context)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -305,6 +315,7 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
     /// The matches are found together, inside one <see cref="TreeQueryScope"/>, when the result
     /// is first enumerated (so sibling questions such as <c>:last-child</c> cost O(1) each, not a
     /// walk of the parent's children); the tree must not change shape while that runs.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/> is <see langword="null"/>.</exception>
     public IEnumerable<Match> Find(ITreeNode root)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -367,6 +378,12 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
 }
 
 /// <summary>The CSS subset <see cref="ISelectorLanguage"/>.</summary>
+/// <remarks>
+/// Parsing keeps no state, so one instance may parse on several threads at once while its
+/// pseudo-class registry is not being changed. Selectors it produces consult that registry when
+/// they match, so a predicate registered later (for a name the selector already used) takes
+/// effect without re-parsing.
+/// </remarks>
 public sealed class CssSelectorLanguage : ISelectorLanguage
 {
     private readonly IPseudoClassRegistry _pseudos;
@@ -378,6 +395,9 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
     }
 
     /// <summary>Create a language using a caller-supplied pseudo-class registry.</summary>
+    /// <param name="pseudos">The registry selectors are checked against when parsed and
+    /// consult when they match. It is kept, not copied.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="pseudos"/> is <see langword="null"/>.</exception>
     public CssSelectorLanguage(IPseudoClassRegistry pseudos)
     {
         ArgumentNullException.ThrowIfNull(pseudos);
@@ -391,6 +411,8 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
     public IPseudoClassRegistry PseudoClasses => _pseudos;
 
     /// <inheritdoc/>
+    /// <returns>A <see cref="CssSelector"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     /// <exception cref="CssParseException">The selector is not valid: a syntax error, a
     /// pseudo-class this language's registry does not know, or an <c>[expr]</c> predicate while
     /// <see cref="CssPredicates"/> is not enabled. The error carries the position, so nothing
@@ -470,6 +492,11 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
     /// Parse a comma-separated selector list, returning one <see cref="ISelector"/> per
     /// item. Use this to expand a CSS selector list into separate rules per spec §5.2.
     /// </summary>
+    /// <param name="source">The selector list. Commas inside parentheses or brackets do not split it.</param>
+    /// <returns>One selector per item, in order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
+    /// <exception cref="CssParseException">An item is not a valid selector (see
+    /// <see cref="Parse"/>); its position is counted within that item.</exception>
     public IReadOnlyList<ISelector> ParseList(string source)
     {
         ArgumentNullException.ThrowIfNull(source);

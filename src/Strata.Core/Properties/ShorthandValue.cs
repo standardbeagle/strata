@@ -7,6 +7,8 @@ namespace Strata.Core.Properties;
 public sealed class ShorthandValue : IPropertyValue
 {
     /// <summary>Create a shorthand value from one value per longhand.</summary>
+    /// <param name="longhands">Each longhand's name and value, in the shorthand's order. Kept, not copied.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="longhands"/> is <see langword="null"/>.</exception>
     public ShorthandValue(IReadOnlyList<KeyValuePair<string, IPropertyValue>> longhands)
     {
         ArgumentNullException.ThrowIfNull(longhands);
@@ -31,6 +33,12 @@ public sealed class BoxShorthandPropertyDescriptor : IShorthandPropertyDescripto
     private readonly IPropertyDescriptor[] _sides;
 
     /// <summary>Create a box shorthand over its four side longhands.</summary>
+    /// <param name="name">The shorthand's property name (e.g. <c>padding</c>).</param>
+    /// <param name="top">The top side's descriptor.</param>
+    /// <param name="right">The right side's descriptor.</param>
+    /// <param name="bottom">The bottom side's descriptor.</param>
+    /// <param name="left">The left side's descriptor.</param>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     public BoxShorthandPropertyDescriptor(
         string name,
         IPropertyDescriptor top,
@@ -68,6 +76,7 @@ public sealed class BoxShorthandPropertyDescriptor : IShorthandPropertyDescripto
     public IPropertyValue Parse(ReadOnlySpan<char> source) => new ShorthandValue(Expand(source));
 
     /// <inheritdoc/>
+    /// <exception cref="FormatException">There are not 1 to 4 values, or a side's descriptor rejects its value.</exception>
     public IReadOnlyList<KeyValuePair<string, IPropertyValue>> Expand(ReadOnlySpan<char> source)
     {
         var tokens = ShorthandTokens.Split(source);
@@ -102,6 +111,9 @@ public static class ShorthandTokens
     /// Split <paramref name="source"/> at whitespace outside parentheses and quotes, so
     /// <c>rgb(1, 2, 3) solid</c> is two values.
     /// </summary>
+    /// <param name="source">The shorthand's value.</param>
+    /// <returns>The values in order; empty for blank text. An unbalanced quote or parenthesis runs to
+    /// the end of the text.</returns>
     public static IReadOnlyList<string> Split(ReadOnlySpan<char> source)
     {
         var tokens = new List<string>();

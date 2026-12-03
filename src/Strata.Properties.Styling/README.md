@@ -19,6 +19,13 @@ IPropertyRegistry registry = StylingProperties.CreateRegistry();
 StylingProperties.RegisterAll(registry);
 ```
 
+```csharp
+// The layout set (display, flex-*, width, position, grid-template-*, ...) is separate:
+LayoutProperties.RegisterAll(registry);
+```
+
 Feed the registry to `Cascade` and a `CssStylesheetParser`. Pair with a projection such as
 `StandardBeagle.Strata.Render.Spectre` to turn computed values into rendered output.
-See the [docs](https://github.com/standardbeagle/strata/tree/main/docs).
+
+Every property with its values, initial value, inheritance and which renderer draws it: the
+[property reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/properties.md).

@@ -161,7 +161,7 @@ public interface IPropertyValue
 public interface IPropertyRegistry
 {
     void Register(IPropertyDescriptor descriptor);
-    bool TryGet(string name, out IPropertyDescriptor descriptor);
+    bool TryGet(string name, [NotNullWhen(true)] out IPropertyDescriptor? descriptor);
     IEnumerable<IPropertyDescriptor> All { get; }
 }
 ```

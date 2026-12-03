@@ -46,6 +46,8 @@ public interface ITreeNode
     /// </summary>
     /// <param name="name">Attribute name (case-sensitive).</param>
     /// <param name="value">Attribute value, or <see langword="null"/> on miss.</param>
+    /// <returns><see langword="true"/> when the node has the attribute (its value may still be
+    /// <see langword="null"/>); otherwise <see langword="false"/>.</returns>
     bool TryGetAttribute(string name, out object? value);
 
     /// <summary>
@@ -91,5 +93,7 @@ public interface ITreeAdapter<in TSource>
     /// Wrap <paramref name="source"/> as a tree node. Implementations SHOULD return
     /// a cached wrapper for the same logical source so identity semantics hold.
     /// </summary>
+    /// <param name="source">The source object to wrap.</param>
+    /// <returns>The node for <paramref name="source"/>.</returns>
     ITreeNode Wrap(TSource source);
 }

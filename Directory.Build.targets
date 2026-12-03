@@ -1,0 +1,29 @@
+<Project>
+  <!-- Public API tracking for every packable library (IsPackable is set in each csproj body, so this
+       has to live in a .targets file, which imports after it).
+
+       Each packable project carries PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt (one pair for
+       all its target frameworks: no project's surface differs between net8.0 and net10.0). Until 1.0
+       the whole surface is in Unshipped and Shipped is empty: nothing pre-1.0 is a compatibility
+       promise. Releasing 1.0.0 moves every Unshipped line to Shipped; from then on removing or
+       changing a Shipped line is a breaking change the analyzer reports (RS0016/RS0017), and a new
+       public member must be added to Unshipped. -->
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+
+  <!-- NuGet package validation on pack: each package's net8.0 and net10.0 surfaces must agree.
+       No PackageValidationBaselineVersion yet: the pre-1.0 breaking changes in [Unreleased] would
+       only be suppressed against 0.1.0-alpha.6. Once 1.0.0 ships, set the baseline to it so a pack
+       that breaks 1.0's API fails. -->
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <!-- Tests, samples and benchmarks are not public API: no XML docs required. -->
+  <PropertyGroup Condition="'$(IsPackable)' != 'true'">
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+</Project>

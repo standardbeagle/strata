@@ -20,6 +20,17 @@ namespace Strata.JsonPath;
 /// evaluation root, so the returned matches are the same logical nodes the rest of Strata sees.
 /// </para>
 /// <para>
+/// Specificity counts name and index selectors as A, filter selectors (<c>[?…]</c>) as B, and
+/// wildcards and slices as C. A match's <see cref="MatchContext.Captures"/> hold the matched
+/// node's normalized path under <c>location</c> and each name or index segment of it under
+/// <c>$0</c>, <c>$1</c>, ….
+/// </para>
+/// <para>
+/// The selector does not implement <see cref="ISummarizedSelector"/>, so the cascade tests it
+/// against every node and re-cascades the whole tree on any change. It is immutable and may be
+/// used from several threads at once.
+/// </para>
+/// <para>
 /// Evaluation never throws because of the document: a document deeper than 256 levels, or one the
 /// path cannot be evaluated against, matches nothing.
 /// </para>
@@ -39,10 +50,15 @@ public sealed class JsonPathSelector : ISelector
     /// <inheritdoc/>
     public Specificity Specificity { get; }
 
-    /// <summary>The original JSONPath source for diagnostics.</summary>
+    /// <summary>The JSONPath text this selector was parsed from, as given.</summary>
     public string Source => _source;
 
     /// <inheritdoc/>
+    /// <remarks>The path is evaluated from the root of <paramref name="node"/>'s tree (JSONPath
+    /// always starts at <c>$</c>), once per root while a <see cref="TreeQueryScope"/> is open and
+    /// on every call otherwise. A node whose <see cref="ITreeNode.Underlying"/> is not a
+    /// <see cref="JsonNode"/>, or whose root's is not, never matches.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public bool Matches(ITreeNode node, out MatchContext context)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -113,6 +129,11 @@ public sealed class JsonPathSelector : ISelector
     }
 
     /// <inheritdoc/>
+    /// <remarks>Matches come in the order the JSONPath engine returns them; a result value that no
+    /// node of the tree wraps is skipped. A root whose <see cref="ITreeNode.Underlying"/> is not a
+    /// <see cref="JsonNode"/> yields nothing.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/> is <see langword="null"/>
+    /// (thrown when the result is first enumerated).</exception>
     public IEnumerable<Match> Find(ITreeNode root)
     {
         ArgumentNullException.ThrowIfNull(root);

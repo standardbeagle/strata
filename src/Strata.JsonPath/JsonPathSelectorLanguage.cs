@@ -7,6 +7,7 @@ namespace Strata.JsonPath;
 /// Registered alongside <c>CssSelectorLanguage</c> to demonstrate that the cascade engine is
 /// selector-language agnostic: the same rules/cascade pipeline consumes selectors from either
 /// language. See docs/04-plan.md §Phase 9.
+/// <para>Stateless: one instance may parse on several threads at once.</para>
 /// </remarks>
 public sealed class JsonPathSelectorLanguage : ISelectorLanguage
 {
@@ -14,6 +15,7 @@ public sealed class JsonPathSelectorLanguage : ISelectorLanguage
     public string Name => "jsonpath";
 
     /// <inheritdoc/>
+    /// <returns>A <see cref="JsonPathSelector"/>.</returns>
     /// <remarks>
     /// Safe for untrusted input: any text either parses or throws a
     /// <see cref="FormatException"/>. A path is rejected when it nests <c>(</c>/<c>[</c> more than

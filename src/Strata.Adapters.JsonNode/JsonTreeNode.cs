@@ -6,6 +6,16 @@ namespace Strata.Adapters.JsonNode;
 /// <see cref="ITreeNode"/> wrapping a <see cref="System.Text.Json.Nodes.JsonNode"/>
 /// (<see cref="JsonObject"/>, <see cref="JsonArray"/>, or <see cref="JsonValue"/>).
 /// </summary>
+/// <remarks>
+/// <para><see cref="Kind"/> is an object's <c>$type</c> string property when it has one, else
+/// <c>object</c>, <c>array</c> or <c>value</c>. <see cref="Id"/> is an object's <c>$id</c> string
+/// property, else <see langword="null"/>. A node has no classes and no pseudo-states.</para>
+/// <para>Attributes are an object's properties: <see cref="TryGetAttribute"/> gives a string,
+/// <see cref="bool"/>, number (<see cref="int"/> when it fits, else <see cref="long"/>,
+/// <see cref="double"/> or <see cref="decimal"/>) or <see langword="null"/> for a JSON scalar, and
+/// the <see cref="System.Text.Json.Nodes.JsonNode"/> itself for a nested object or array. Arrays
+/// and values have no attributes.</para>
+/// </remarks>
 public sealed class JsonTreeNode : ITreeNode
 {
     internal JsonTreeNode(global::System.Text.Json.Nodes.JsonNode? source, JsonTreeAdapter adapter, JsonTreeNode? parent, string? name = null)
@@ -21,7 +31,10 @@ public sealed class JsonTreeNode : ITreeNode
 
     private readonly JsonTreeAdapter _adapter;
 
-    /// <summary>The wrapped JsonNode. May be <see langword="null"/> for explicit JSON nulls.</summary>
+    /// <summary>
+    /// The wrapped JsonNode. Never <see langword="null"/> for a node the adapter creates (it skips
+    /// JSON <c>null</c> members and elements); the type allows it for a JSON <c>null</c> value.
+    /// </summary>
     public global::System.Text.Json.Nodes.JsonNode? Source { get; }
 
     /// <summary>The property name under <see cref="Parent"/>, or <see langword="null"/> at the root or inside an array.</summary>
@@ -49,6 +62,8 @@ public sealed class JsonTreeNode : ITreeNode
     public object? Underlying => Source;
 
     /// <inheritdoc/>
+    /// <remarks>Present only for a property of a JSON object (an explicit <c>null</c> is present,
+    /// with a <see langword="null"/> value); see the class remarks for the value types.</remarks>
     public bool TryGetAttribute(string name, out object? value)
     {
         ArgumentNullException.ThrowIfNull(name);

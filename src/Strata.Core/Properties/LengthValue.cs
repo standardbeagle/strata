@@ -21,6 +21,8 @@ public enum LengthUnit
 /// <summary>
 /// A length value in terminal cells, percentage, fr-units, or <c>auto</c>.
 /// </summary>
+/// <param name="Value">The amount; 0 for <see cref="LengthUnit.Auto"/>, 0–100 (not 0–1) for a percentage.</param>
+/// <param name="Unit">The unit <paramref name="Value"/> is in.</param>
 public readonly record struct LengthValue(double Value, LengthUnit Unit) : IPropertyValue
 {
     /// <summary>Auto-sized length.</summary>
@@ -52,19 +54,24 @@ public sealed class LengthPropertyDescriptor : IPropertyDescriptor
 {
     private readonly LengthSyntax _syntax;
 
-    /// <summary>Create a length descriptor that accepts every form: negative values, <c>fr</c>, <c>auto</c>.</summary>
-    public LengthPropertyDescriptor(string name, LengthValue initial, bool inherits)
-        : this(name, initial, inherits, LengthSyntax.Negative | LengthSyntax.Fr)
-    {
-    }
-
     /// <summary>
-    /// Create a length descriptor that accepts only the forms in <paramref name="syntax"/> (plus
-    /// non-negative cells, percentages and <c>auto</c>, which every length takes). A value outside
-    /// it — <c>width: -5</c>, <c>width: 1fr</c> — is rejected, so the declaration is dropped with a
-    /// diagnostic rather than applied as something else.
+    /// Create a length descriptor that accepts the forms in <paramref name="syntax"/> plus
+    /// non-negative cells, percentages and <c>auto</c>, which every length takes. A value outside
+    /// them (<c>width: -5</c>, <c>width: 1fr</c>) makes <see cref="Parse"/> throw, so a stylesheet
+    /// parser drops the declaration with a diagnostic rather than applying it as something else.
     /// </summary>
-    public LengthPropertyDescriptor(string name, LengthValue initial, bool inherits, LengthSyntax syntax)
+    /// <param name="name">The property name.</param>
+    /// <param name="initial">The initial value.</param>
+    /// <param name="inherits">Whether the property inherits.</param>
+    /// <param name="syntax">The optional forms accepted. The default,
+    /// <see cref="LengthSyntax.Negative"/> | <see cref="LengthSyntax.Fr"/>, accepts every form but
+    /// the <c>none</c> keyword.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    public LengthPropertyDescriptor(
+        string name,
+        LengthValue initial,
+        bool inherits,
+        LengthSyntax syntax = LengthSyntax.Negative | LengthSyntax.Fr)
     {
         ArgumentNullException.ThrowIfNull(name);
         Name = name;
@@ -86,6 +93,9 @@ public sealed class LengthPropertyDescriptor : IPropertyDescriptor
     public IPropertyValue Initial { get; }
 
     /// <inheritdoc/>
+    /// <exception cref="FormatException"><paramref name="source"/> is not a finite number with an
+    /// optional <c>%</c> or <c>fr</c> suffix, <c>auto</c>, or a form the descriptor's syntax excludes
+    /// (a negative value, <c>fr</c>, <c>none</c>).</exception>
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var t = source.Trim();

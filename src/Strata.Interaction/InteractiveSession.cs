@@ -25,6 +25,10 @@ namespace Strata.Interaction;
 /// input layer that feeds real keystrokes is deferred to Phase 7
 /// (<c>docs/05-interaction-redesign.md</c> / task re-scope).
 /// </para>
+/// <para>
+/// Not thread-safe: push input, and report changes, on one thread. <see cref="Recascaded"/> is
+/// raised on that thread.
+/// </para>
 /// </remarks>
 public sealed class InteractiveSession : IDisposable
 {
@@ -38,6 +42,12 @@ public sealed class InteractiveSession : IDisposable
     /// Create an interactive session over a tree, stylesheet, input source, and command registry.
     /// Computes the initial cascade and reconciles the dispatcher immediately.
     /// </summary>
+    /// <param name="cascade">The cascade engine used for the initial compute and every update.</param>
+    /// <param name="stylesheet">The stylesheet, fixed for the session's life.</param>
+    /// <param name="root">The tree's root. Pseudo-state changes must be made to this tree.</param>
+    /// <param name="input">The input source command bindings subscribe to.</param>
+    /// <param name="commands">The registry command bindings are resolved in.</param>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     public InteractiveSession(
         ICascade cascade,
         IStylesheet stylesheet,
@@ -89,6 +99,9 @@ public sealed class InteractiveSession : IDisposable
     /// must describe a mutation already applied to the session's tree (the controllers report after
     /// mutating).
     /// </summary>
+    /// <param name="change">The change already applied to the tree.</param>
+    /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="change"/> is <see langword="null"/>.</exception>
     public void OnPseudoStateChanged(TreeChange change)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -104,7 +117,8 @@ public sealed class InteractiveSession : IDisposable
         Recascaded?.Invoke(Cascade);
     }
 
-    /// <summary>Dispose the underlying dispatcher and its subscriptions.</summary>
+    /// <summary>Dispose the underlying dispatcher and its subscriptions. Later calls do nothing.
+    /// The input source is not disposed.</summary>
     public void Dispose()
     {
         if (_disposed)

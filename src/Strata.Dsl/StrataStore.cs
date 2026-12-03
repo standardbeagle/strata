@@ -9,9 +9,13 @@ namespace Strata.Dsl;
 /// the live host can re-render. Mutations address state by a dotted path (<c>$.a.b</c>);
 /// intermediate objects are created on demand.
 /// </summary>
+/// <remarks>Not thread-safe. <see cref="Changed"/> is raised synchronously on the thread that
+/// mutated the store, so a subscribed host renders on that thread: mutate from one thread (the
+/// author's loop or the UI thread), not from several at once.</remarks>
 public sealed class StrataStore
 {
-    /// <summary>The current state document. Bindings read from this via JSONPath.</summary>
+    /// <summary>The current state document. Bindings read from this via JSONPath. Changing it
+    /// directly raises no <see cref="Changed"/>; use <see cref="Set"/> and <see cref="Append"/>.</summary>
     public JsonObject State { get; }
 
     private int _batchDepth;
@@ -25,12 +29,19 @@ public sealed class StrataStore
     public event EventHandler? Changed;
 
     /// <summary>Create a store over an existing state object.</summary>
+    /// <param name="state">The state document; the store uses it directly, not a copy.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="state"/> is <see langword="null"/>.</exception>
     public StrataStore(JsonObject state)
     {
         State = state ?? throw new ArgumentNullException(nameof(state));
     }
 
     /// <summary>Create a store from a JSON object string (the PowerShell surface passes a hashtable as JSON).</summary>
+    /// <param name="json">JSON text whose root is an object.</param>
+    /// <returns>A store over the parsed object.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="json"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException">The root is not a JSON object.</exception>
+    /// <exception cref="System.Text.Json.JsonException"><paramref name="json"/> is not valid JSON.</exception>
     public static StrataStore FromJson(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -42,9 +53,17 @@ public sealed class StrataStore
         return new StrataStore(obj);
     }
 
-    /// <summary>Set the value at <paramref name="path"/>, creating intermediate objects as needed.</summary>
-    /// <exception cref="ArgumentException"><paramref name="value"/> contains itself or nests
-    /// deeper than <see cref="MaxValueDepth"/>; the store is unchanged.</exception>
+    /// <summary>Set the value at <paramref name="path"/>, creating intermediate objects as needed
+    /// (a non-object value on the way is replaced by an object). Raises <see cref="Changed"/> unless
+    /// the value is already there.</summary>
+    /// <param name="path">A dotted path such as <c>$.a.b</c>; the leading <c>$</c> or <c>$.</c> is optional.</param>
+    /// <param name="value">The value, converted to JSON: numbers, strings, booleans as themselves; dates
+    /// as ISO 8601 text; dictionaries as objects and other sequences as arrays; anything else as its
+    /// text. A <see cref="JsonNode"/> that already has a parent is copied.</param>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is <see langword="null"/>, empty or
+    /// whitespace; or <paramref name="value"/> contains itself or nests deeper than
+    /// <see cref="MaxValueDepth"/> (the store is unchanged).</exception>
+    /// <exception cref="FormatException"><paramref name="path"/> names no property (e.g. <c>$</c>).</exception>
     public void Set(string path, object? value)
     {
         var node = ToNode(value);
@@ -72,6 +91,7 @@ public sealed class StrataStore
     ///     store.Set("$.latency", ms);
     /// }
     /// </code></example>
+    /// <returns>A scope that ends the batch when disposed (a second dispose does nothing).</returns>
     public IDisposable Batch()
     {
         _batchDepth++;
@@ -102,10 +122,16 @@ public sealed class StrataStore
     /// <summary>
     /// Append <paramref name="value"/> to the array at <paramref name="path"/> (creating the array
     /// if absent). When <paramref name="cap"/> &gt; 0 and the array exceeds it, the oldest entries
-    /// are dropped from the front so a scrolling-history window stays bounded.
+    /// are dropped from the front so a scrolling-history window stays bounded. A non-array value at
+    /// <paramref name="path"/> is replaced by a new array. Always raises <see cref="Changed"/>.
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="value"/> contains itself or nests
-    /// deeper than <see cref="MaxValueDepth"/>; the store is unchanged.</exception>
+    /// <param name="path">A dotted path such as <c>$.history</c>.</param>
+    /// <param name="value">The value to append, converted to JSON as <see cref="Set"/> does.</param>
+    /// <param name="cap">The most entries to keep, or 0 (the default) for no limit.</param>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is <see langword="null"/>, empty or
+    /// whitespace; or <paramref name="value"/> contains itself or nests deeper than
+    /// <see cref="MaxValueDepth"/> (the store is unchanged).</exception>
+    /// <exception cref="FormatException"><paramref name="path"/> names no property (e.g. <c>$</c>).</exception>
     public void Append(string path, object? value, int cap = 0)
     {
         var node = ToNode(value);

@@ -1,0 +1,15 @@
+#nullable enable
+Strata.Adapters.JsonNode.JsonTreeAdapter
+Strata.Adapters.JsonNode.JsonTreeAdapter.JsonTreeAdapter() -> void
+Strata.Adapters.JsonNode.JsonTreeAdapter.Wrap(System.Text.Json.Nodes.JsonNode! source) -> Strata.ITreeNode!
+Strata.Adapters.JsonNode.JsonTreeNode
+Strata.Adapters.JsonNode.JsonTreeNode.Children.get -> System.Collections.Generic.IEnumerable<Strata.ITreeNode!>!
+Strata.Adapters.JsonNode.JsonTreeNode.Classes.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Strata.Adapters.JsonNode.JsonTreeNode.Id.get -> string?
+Strata.Adapters.JsonNode.JsonTreeNode.Kind.get -> string!
+Strata.Adapters.JsonNode.JsonTreeNode.NameInParent.get -> string?
+Strata.Adapters.JsonNode.JsonTreeNode.Parent.get -> Strata.ITreeNode?
+Strata.Adapters.JsonNode.JsonTreeNode.PseudoStates.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Strata.Adapters.JsonNode.JsonTreeNode.Source.get -> System.Text.Json.Nodes.JsonNode?
+Strata.Adapters.JsonNode.JsonTreeNode.TryGetAttribute(string! name, out object? value) -> bool
+Strata.Adapters.JsonNode.JsonTreeNode.Underlying.get -> object?

@@ -1,6 +1,7 @@
 namespace Strata.Core.Properties;
 
 /// <summary>A plain string property value.</summary>
+/// <param name="Text">The text, with one pair of surrounding quotes removed when parsed.</param>
 public readonly record struct StringValue(string Text) : IPropertyValue
 {
     /// <inheritdoc/>
@@ -10,7 +11,13 @@ public readonly record struct StringValue(string Text) : IPropertyValue
 /// <summary>Descriptor for string-valued properties.</summary>
 public sealed class StringPropertyDescriptor : IPropertyDescriptor
 {
-    /// <summary>Create a string property descriptor.</summary>
+    /// <summary>Create a string property descriptor. Parsing never fails: the value is trimmed and one
+    /// pair of matching surrounding quotes (<c>"</c> or <c>'</c>) is removed.</summary>
+    /// <param name="name">The property name.</param>
+    /// <param name="initial">The initial text.</param>
+    /// <param name="inherits">Whether the property inherits.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="initial"/> is
+    /// <see langword="null"/>.</exception>
     public StringPropertyDescriptor(string name, string initial, bool inherits)
     {
         ArgumentNullException.ThrowIfNull(name);

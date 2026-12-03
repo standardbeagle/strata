@@ -12,7 +12,16 @@ namespace Strata.Adapters.JsonNode;
 ///
 /// <para>Wrappers are cached per source <see cref="System.Text.Json.Nodes.JsonNode"/> via
 /// <see cref="ConditionalWeakTable{TKey,TValue}"/>, satisfying identity semantics without
-/// preventing GC of the wrapped node.</para>
+/// preventing GC of the wrapped node. A node wrapped on its own is the root of its own tree
+/// (no parent), separate from the wrapper a walk from the real root gives it.</para>
+///
+/// <para>A <see langword="null"/> member or element (JSON <c>null</c>) is not a child, and an
+/// object's <c>$type</c> and <c>$id</c> properties are metadata (see <see cref="JsonTreeNode"/>),
+/// not children.</para>
+///
+/// <para>Thread safety: the caches are safe to use from several threads, but a
+/// <see cref="System.Text.Json.Nodes.JsonNode"/> is not: do not change the JSON while a tree
+/// over it is being read.</para>
 /// </remarks>
 public sealed class JsonTreeAdapter : ITreeAdapter<global::System.Text.Json.Nodes.JsonNode>
 {

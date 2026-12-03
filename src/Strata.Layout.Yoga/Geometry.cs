@@ -11,10 +11,10 @@ public readonly record struct Size(int Width, int Height)
     /// <summary>An unbounded size on both axes (Yoga computes intrinsic dimensions).</summary>
     public static Size Unbounded { get; } = new(-1, -1);
 
-    /// <summary>Whether the given axis length is unbounded (negative).</summary>
+    /// <summary>Whether <see cref="Width"/> is a bound (zero or more); a negative width is unbounded.</summary>
     public bool IsWidthBounded => Width >= 0;
 
-    /// <inheritdoc cref="IsWidthBounded"/>
+    /// <summary>Whether <see cref="Height"/> is a bound (zero or more); a negative height is unbounded.</summary>
     public bool IsHeightBounded => Height >= 0;
 }
 

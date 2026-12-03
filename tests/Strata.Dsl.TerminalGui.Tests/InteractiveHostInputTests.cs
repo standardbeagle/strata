@@ -57,8 +57,8 @@ public sealed class InteractiveHostInputTests
 
         Render();
         projection.TryGetView(field, out var projected).Should().BeTrue();
-        var view = (TextField)projected;
-        view.Text.Should().Be("a");
+        var view = (TextField)projected!;
+        view!.Text.Should().Be("a");
 
         // The user types; nothing writes it back (no bind handler in this test). An unrelated
         // re-render must leave the typed text alone.

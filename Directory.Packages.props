@@ -6,11 +6,11 @@
 
   <ItemGroup>
     <!-- Test stack -->
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
-    <PackageVersion Include="xunit" Version="2.9.2" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
     <PackageVersion Include="FluentAssertions" Version="6.12.1" />
-    <PackageVersion Include="coverlet.collector" Version="6.0.2" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
 
     <!-- Property-based tests (Phase 2) -->
     <PackageVersion Include="FsCheck.Xunit" Version="3.0.0-rc3" />
@@ -57,5 +57,8 @@
 
     <!-- Build/packaging tooling -->
     <PackageVersion Include="MinVer" Version="7.0.0" />
+    <!-- Tracks every packable library's public surface in PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt
+         (wired in Directory.Build.targets). -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
   </ItemGroup>
 </Project>

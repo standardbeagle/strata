@@ -95,7 +95,7 @@ public sealed class BorderTests
         foreach (var name in new[] { "border", "border-style", "border-color" })
         {
             registry.TryGet(name, out var descriptor).Should().BeTrue();
-            descriptor.Inherits.Should().BeFalse(name);
+            descriptor!.Inherits.Should().BeFalse(name);
         }
     }
 

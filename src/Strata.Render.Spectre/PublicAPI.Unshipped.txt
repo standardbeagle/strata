@@ -1,0 +1,14 @@
+#nullable enable
+Strata.Render.Spectre.SpectreProjection
+Strata.Render.Spectre.SpectreProjection.ColorSystem.get -> Spectre.Console.ColorSystem?
+Strata.Render.Spectre.SpectreProjection.ColorSystem.init -> void
+Strata.Render.Spectre.SpectreProjection.ComputeLayout(Strata.ITreeNode! root, Strata.ICascadeResult! cascade, Strata.Layout.Yoga.Size available) -> Strata.Layout.Yoga.LayoutResult!
+Strata.Render.Spectre.SpectreProjection.DrawnText(Strata.ITreeNode! node) -> string!
+Strata.Render.Spectre.SpectreProjection.EscapeControlCharacters.get -> bool
+Strata.Render.Spectre.SpectreProjection.EscapeControlCharacters.init -> void
+Strata.Render.Spectre.SpectreProjection.Project(Strata.ITreeNode! root, Strata.ICascadeResult! cascade) -> Spectre.Console.Rendering.IRenderable!
+Strata.Render.Spectre.SpectreProjection.Project(Strata.ITreeNode! root, Strata.ICascadeResult! cascade, Strata.Layout.Yoga.LayoutResult! layout) -> Spectre.Console.Rendering.IRenderable!
+Strata.Render.Spectre.SpectreProjection.Project(Strata.ITreeNode! root, Strata.ICascadeResult! cascade, Strata.Layout.Yoga.Size available) -> Spectre.Console.Rendering.IRenderable!
+Strata.Render.Spectre.SpectreProjection.SpectreProjection() -> void
+Strata.Render.Spectre.SpectreProjection.TextSelector.get -> System.Func<Strata.ITreeNode!, string!>!
+Strata.Render.Spectre.SpectreProjection.TextSelector.init -> void
