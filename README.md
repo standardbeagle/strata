@@ -53,7 +53,8 @@ opt-in via `CssPredicates.Enable()`.
 
 PowerShell: 7.4 (.NET 8) and 7.5 (.NET 9) load the `net8.0` build; 7.6+ (.NET 10) can load either. A
 host on .NET 9 cannot load the `net10.0` build, so a PowerShell module that bundles Strata ships the
-`net8.0` assemblies unless it requires 7.6.
+`net8.0` assemblies unless it requires 7.6. The `Strata.PowerShell` module does: one build runs on
+PowerShell 7.4 and later (see [`src/Strata.PowerShell/README.md`](src/Strata.PowerShell/README.md)).
 
 ## License
 

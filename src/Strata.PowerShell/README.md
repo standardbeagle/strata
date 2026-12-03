@@ -9,8 +9,58 @@ $layout = Stack -Class 'main' {
     Text 'Ping Monitor' -Class 'h1'
     Card -Class 'host' { Text 'google.com  12ms  ▁▂▃▅▂▁' }
 }
-$layout | Show-Styled -Stylesheet ./monitor.css
+$layout | Show-StrataView -Stylesheet ./monitor.css
 ```
+
+## Install
+
+Requires **PowerShell 7.4 or later** (7.4 runs on .NET 8, 7.5 on .NET 9, 7.6 on .NET 10); the
+module's assemblies target net8.0, so one build loads on all of them. The one exception is
+`Show-StrataApp`, the full-screen Terminal.Gui host: Terminal.Gui 2.x ships net10.0 only, so it needs
+**PowerShell 7.6+** and its assemblies sit in the module's `net10.0/` subfolder, loaded on first use.
+Windows PowerShell 5.1 is not supported (`CompatiblePSEditions = 'Core'`).
+
+The module is not on the PowerShell Gallery yet. Each release tag's `publish` workflow run carries
+`Strata.PowerShell-<version>.zip`; every CI run carries the `Strata.PowerShell` artifact. Unzip the
+`Strata.PowerShell` folder into a directory on `$env:PSModulePath` (or anywhere, and import the
+`.psd1` by path):
+
+```powershell
+Expand-Archive Strata.PowerShell-0.1.0-alpha.6.zip -DestinationPath ($env:PSModulePath -split [IO.Path]::PathSeparator)[0]
+Import-Module Strata.PowerShell
+```
+
+From a checkout, `dotnet build src/Strata.PowerShell/Strata.PowerShell.csproj` lays the module out in
+`src/Strata.PowerShell/bin/Debug/net8.0/`: the manifest, this script module, `Strata.PowerShell.dll`
+(which lets PowerShell find the module's dependencies in its folder) and every assembly the module
+needs. `ModuleVersion` comes from the git tag (MinVer): tag `v0.1.0-alpha.6` gives `0.1.0` with
+`Prerelease = 'alpha6'`.
+
+A Strata build for a newer .NET than the running PowerShell's (say a net10.0 `Strata.Dsl.dll` on
+PowerShell 7.4) stops the import with a message naming both versions, instead of loading and then
+failing every command with "Unable to find type".
+
+### Publishing
+
+nuget.org is not a PowerShell module repository and the PowerShell Gallery has no trusted
+publishing, so the release workflow does not push the module. To publish a release to the Gallery,
+with a Gallery API key:
+
+```powershell
+Expand-Archive Strata.PowerShell-<version>.zip -DestinationPath ./out
+Publish-PSResource -Path ./out/Strata.PowerShell -Repository PSGallery -ApiKey $env:PSGALLERY_API_KEY
+```
+
+To automate it, add the key as a repository secret and a `Publish-PSResource` step to the
+`ps-module` job in `.github/workflows/publish.yml`.
+
+## Command names
+
+The module's verb-noun commands all carry the `Strata` noun prefix (`Show-StrataView`,
+`Start-StrataApp`, `New-StrataStore`, …). The static render command was `Show-Styled` before
+0.1.0-alpha.6; it was renamed because [ps-bash](https://github.com/standardbeagle/ps-bash) ships its
+own `Show-Styled` and `Format-Styled` (built on the Strata libraries), and importing both modules
+made one shadow the other. No alias keeps the old name.
 
 ## Functions
 
@@ -22,7 +72,7 @@ $layout | Show-Styled -Stylesheet ./monitor.css
 - `Element -Kind <name>` — generic escape hatch for any element kind.
 
 ### Static render
-- `Show-Styled -Stylesheet <path>` — cascade the layout against a CSS file and render it once.
+- `Show-StrataView -Stylesheet <path>` — cascade the layout against a CSS file and render it once.
 
 ### Reactive live dashboards
 - `New-StrataStore @{ ... }` — create a reactive state store from a hashtable.
@@ -56,7 +106,7 @@ while ($true) {
 ### Stylesheet problems
 
 A mistake in the CSS file (an unknown property, a bad value or selector) does not stop the render:
-as in a browser, that declaration or rule is dropped and the rest applies. `Show-Styled`,
+as in a browser, that declaration or rule is dropped and the rest applies. `Show-StrataView`,
 `Start-StrataApp` and `Show-StrataApp` write each problem as a warning, `path:line:column: message`,
 and a live dashboard lists them under every frame until the file is fixed.
 
@@ -67,7 +117,8 @@ and a live dashboard lists them under every frame until the file is fixed.
 - `Register-StrataCommand -Name '<name>' -Action { param($ctx) ... }` — handler for a CSS
   `command: "<name>" when "key.…"` keymap.
 - `Show-StrataApp -Layout $layout -Store $store -Stylesheet ./app.css` — blocks on the full-screen
-  Terminal.Gui loop (Tab/arrows move focus, Enter activates, Esc quits). Headless-safe.
+  Terminal.Gui loop (Tab/arrows move focus, Enter activates, Esc quits). Headless-safe. PowerShell
+  7.6+ only (Terminal.Gui 2.x is net10.0 only); on 7.4/7.5 it stops with a message saying so.
 
 See `samples/Strata.Demo.PowerShell/db-query.ps1`.
 

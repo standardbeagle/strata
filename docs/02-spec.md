@@ -485,7 +485,9 @@ inside a quoted string does not end the declaration. Values reach `IPropertyDesc
 verbatim (quotes included).
 
 Color names are case-insensitive: the 16 ANSI names (`red`, `brightred` / `bright-red`, …, plus
-`gray`/`grey`) are the terminal palette; every other CSS Color 4 keyword (`orange`, `purple`,
+`gray`/`grey`) are the terminal palette: each keeps its palette entry (`ColorValue.AnsiIndex`), which
+a projection asks the terminal for, so the terminal's theme picks the shade (the Spectre projection
+writes SGR 31 or `38;5;1` for `red`, never RGB; `#aa0000` stays RGB); every other CSS Color 4 keyword (`orange`, `purple`,
 `rebeccapurple`, …) carries its CSS value; `transparent` means "no color". The initial `color` is
 `transparent` — the terminal's own default foreground — so unstyled text emits no color. Keyword
 properties accept CSS spellings: `font-weight: 100`–`500`/`lighter` → `normal`,

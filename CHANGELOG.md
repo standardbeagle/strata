@@ -9,8 +9,32 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+### Added
+
+- **The `Strata.PowerShell` module is built and smoke-tested.** `src/Strata.PowerShell/Strata.PowerShell.csproj`
+  lays the module out in its build output: the manifest with `ModuleVersion` and `Prerelease` stamped
+  from the git tag by MinVer (`v0.1.0-alpha.6` → `0.1.0` + `alpha6`), the script module, and every
+  assembly it needs, all `net8.0`, so one build loads on PowerShell 7.4 (.NET 8), 7.5 (.NET 9) and
+  7.6+ (.NET 10). A small `Strata.PowerShell.dll` (the manifest's `NestedModules`) lets PowerShell
+  bind the Strata assemblies' dependencies from the module folder. CI builds it (`Strata.PowerShell`
+  artifact) and imports it and renders with it on pwsh 7.4, 7.5 and 7.6 (and 7.4 on Windows); a
+  release tag's `publish` run attaches `Strata.PowerShell-<version>.zip`. It is not pushed to a
+  gallery: nuget.org is not a module repository and the PowerShell Gallery needs an API key the repo
+  does not hold (the module README says how to publish by hand). The demos import the built module.
+- **ANSI color names keep their palette entry.** `ColorValue.AnsiIndex` (0–15) is set for the 16 ANSI
+  names (`red`, `brightblue`, `gray`/`grey`, …; `ColorValue.Ansi(n)` builds one), and the Spectre
+  projection hands that entry to Spectre instead of the VGA RGB, so the terminal's own theme picks
+  the shade: `color: red` on a 24-bit console was `ESC[38;2;170;0;0m` and is now `ESC[38;5;1m` (Spectre
+  writes palette colors in 8-bit form there; terminals draw entries 0–15 from their theme), and on a
+  16-color console `ESC[31m`. Hex, `rgb()` and the other CSS keywords stay RGB (`#aa0000` is still
+  `ESC[38;2;170;0;0m`). A name and its RGB value are now different `ColorValue`s (`red` ≠ `#aa0000`).
+  The Terminal.Gui projection is unchanged: Terminal.Gui v2's `Color` is RGB only.
+
 ### Changed
 
+- **`Show-Styled` is now `Show-StrataView`** (Strata.PowerShell), so every verb-noun command in the
+  module carries the `Strata` prefix. ps-bash ships its own `Show-Styled`/`Format-Styled`, and
+  importing both modules made one shadow the other. No alias keeps the old name.
 - **Absolute children in the Spectre projection overlay the content** instead of being drawn on
   lines of their own below it. With a layout, a container with `position: absolute` children is
   composed on a grid of terminal cells: its in-flow children first (inside its cell `padding`), then
@@ -37,12 +61,25 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   `ColorScheme`, `SubViews`, `MoveSubViewToEnd`, `Button.Accepted`, and a list's `Accepted` (Enter)
   instead of `OpenSelectedItem`. A projected dialog `Window` is no longer flagged `Modal` (2.x makes
   a window modal only when it is run).
+- **Strata.PowerShell keeps loading on PowerShell 7.4 and 7.5.** The module stays `net8.0`; the
+  full-screen host (`Strata.Dsl.TerminalGui`, Terminal.Gui and its dependencies, all `net10.0`) is
+  laid out in the module's `net10.0/` subfolder and loaded the first time `Show-StrataApp` runs, which
+  needs PowerShell 7.6+ and on 7.4/7.5 stops with a message saying so. The manifest's
+  `RequiredAssemblies` is `Strata.Dsl.dll` alone, and `ModuleAssemblyResolver` also probes
+  `net10.0/` on .NET 10+.
 - **`TerminalSignalGuard.Install(IApplication app)`** replaces the parameterless `Install()`, which
   stopped the static `Application`.
 - Package pins: `Wcwidth` 5.0.2 (Terminal.Gui 2.6 needs ≥ 5.0.2; `CellText` calls its `int`
   overload, which every target has), `Microsoft.Extensions.DependencyInjection.Abstractions` 11.0.0
   (Terminal.Gui 2.6 needs ≥ 11.0.0). The `System.Text.Json` 8.0.5 security pin is removed:
   Terminal.Gui 2.6 brings 11.0.0.
+
+### Fixed
+
+- **Importing Strata.PowerShell with Strata assemblies built for a newer .NET than the running
+  PowerShell's fails with a message naming both versions** (a net10.0 `Strata.Dsl.dll` on pwsh 7.4,
+  for instance). Before, the import succeeded and every command then failed with "Unable to find
+  type [Strata.Dsl…]". The manifest also declares `CompatiblePSEditions = 'Core'`.
 
 ## [0.1.0-alpha.5] — 2026-12-02
 

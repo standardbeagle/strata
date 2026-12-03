@@ -63,7 +63,7 @@ public sealed class StylesheetDiagnosticsTests
         try
         {
             var escaped = path.Replace("'", "''");
-            ModuleRunner.Run($"Stack {{ Card {{ Text 'x' }} }} | Show-Styled -Stylesheet '{escaped}'", out var warnings);
+            ModuleRunner.Run($"Stack {{ Card {{ Text 'x' }} }} | Show-StrataView -Stylesheet '{escaped}'", out var warnings);
 
             warnings.Should().ContainSingle().Which.Should().StartWith($"{path}:2:8: ").And.Contain("colr");
         }
@@ -80,7 +80,7 @@ public sealed class StylesheetDiagnosticsTests
         try
         {
             var escaped = path.Replace("'", "''");
-            ModuleRunner.Run($"Stack {{ Text 'x' }} | Show-Styled -Stylesheet '{escaped}'", out var warnings);
+            ModuleRunner.Run($"Stack {{ Text 'x' }} | Show-StrataView -Stylesheet '{escaped}'", out var warnings);
 
             warnings.Should().BeEmpty();
         }
