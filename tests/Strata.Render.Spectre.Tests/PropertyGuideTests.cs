@@ -50,7 +50,7 @@ public class PropertyGuideTests
 
         // Styling and interaction tables: | name | values | initial | inherited | renderer |.
         // Layout table: | name | values | initial | renderer |, under "None of these inherit".
-        row![2].Should().Contain(InitialText(descriptor.Initial), $"the initial value of '{name}'");
+        row![2].Should().Contain(InitialText(descriptor!.Initial), $"the initial value of '{name}'");
         if (row.Length == 5)
         {
             row[3].Trim().Should().Be(descriptor.Inherits ? "yes" : "no", $"whether '{name}' inherits");
