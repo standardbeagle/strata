@@ -428,16 +428,29 @@ A selector exposes its subject's keys by implementing the optional `ISummarizedS
 
 ### 4.3 Incremental updates
 
-`Cascade.Update(prior, changes)` takes changes that have already been applied to the tree under the prior result's root (a move is a `Removed` then an `Inserted`). What a change re-cascades depends on what the stylesheet's selectors read, `SelectorReach` (the union over all rules):
+`Cascade.Update(prior, changes)` takes changes that have already been applied to the tree under the prior result's root (a move is a `Removed` then an `Inserted`). What a change re-cascades depends on what the stylesheet's selectors read.
+
+**Dependency paths.** A selector MAY describe, in its `SelectorSummary.Paths`, every way its match reads a node other than the subject: a path starts at a node satisfying a compound (`Source`) and steps (descendant, child, next sibling, later sibling) to the subject, each step landing on a node that satisfies the next compound's kind, id and classes (`SelectorKeys`). `A > B + C` has the paths `B + C` and `A > B + C`; a selector nested in `:is()`/`:not()`/`:where()` adds its own paths, continued from the compound it sits in (`x:is(.p + *) y` has `x y` and `.p + x y`). CSS selectors describe their paths. When every rule does, the cascade merges them into one trie keyed by the source compound's kind (a node's kind never changes) and re-cascades:
 
 | Change | Re-cascade scope |
 |---|---|
-| `ClassChanged`, `PseudoStateChanged`, `AttributeChanged` on N | N; plus N's descendants if any selector reads ancestors (descendant/child combinators); plus N's later siblings (and their descendants) if any selector reads preceding siblings (`+`, `~`) |
-| `Inserted` N | N's subtree; N's later siblings as above; every child of N's parent if any selector reads sibling position (`:nth-child`, `:first-child`, `:last-child`, `:only-child`); the parent as a changed node if any selector reads child presence (`:empty`) |
-| `Removed` N | Drop the results of N's subtree; every remaining child of the old parent if any selector reads preceding siblings or sibling position (the old position is not known); the old parent as a changed node under `:empty` |
+| `ClassChanged`, `PseudoStateChanged`, `AttributeChanged` on N | N, and every node reached by following the paths whose source kind N has (or that name no kind) out of N. `A + B`: N's next sibling, if it is a `B`. `A ~ .b`: N's later siblings with class `b`. `A + B C`: the `C` descendants of N's next sibling. `A C`: N's `C` descendants. |
+| `Inserted` N | N's subtree; N's paths as for a changed node; N's next sibling as reached by every path's `+` step (its previous sibling changed); every child of N's parent under sibling position (`:nth-child`, `:first-child`, `:last-child`, `:only-child`); the parent as a changed node under child presence (`:empty`) |
+| `Removed` N | Drop the results of N's subtree. Conservative, since the old position is not known: every remaining child of the old parent that a path's `+` step admits (any source kind), or that a `+` or `~` step out of N's kind admits, is taken as reached by that step. Sibling position and child presence as for an insertion. |
 | any, when a selector's reach is unbounded | the whole tree: `:has()`, a caller-registered pseudo-class, a selector with no summary (JSONPath), or removal of the root |
 
-The cascade engine MUST not re-evaluate rules whose subjects can't be affected by the change. Inherited values need no separate invalidation: a result resolves inheritance from ancestors on read.
+Also conservative: which of a node's states a compound reads is not tracked, so a pseudo-state change on a `Pane` follows every path out of a `Pane` compound whatever its pseudo-classes. If some rule does not describe its paths, the cascade falls back to `SelectorReach` (the union over all rules): a changed N re-cascades N; plus N's descendants if any selector reads ancestors (descendant/child combinators); plus N's later siblings (and their descendants) if any selector reads preceding siblings (`+`, `~`); a removal re-cascades every remaining child of the old parent under preceding siblings or sibling position.
+
+The cascade engine MUST not re-evaluate rules whose subjects can't be affected by the change. Inherited values need no separate invalidation: a result resolves inheritance from the nearest declaring ancestor on read, memoised per result.
+
+### 4.4 Deep trees
+
+Costs that grow with depth are bounded:
+
+- **Inherited values.** A result memoises, per (ancestor, property), the nearest ancestor that declares the property, so reading a property on every node costs O(nodes) ancestor steps, not O(nodes × depth). The memo is thread-safe: a result may be read concurrently.
+- **Ancestor filter.** While cascading, the engine counts the kinds, ids and classes of the current node's ancestors. A rule whose selector needs an ancestor key none of them has (`SelectorSummary.Ancestors`: the compounds left of a descendant or child combinator) is rejected without calling `Matches`. Class keys are used only when the ancestors' class sets are ordinal `HashSet<string>`s.
+- **Descendant combinators.** Inside a cascade (a `TreeQueryScope`), "does this node or an ancestor match the rest of the selector" is memoised per node and selector position, so each descendant combinator costs O(1) amortised instead of a walk to the root per candidate.
+- **`:has()` with one compound** (`:has(.p)`): "this node or a descendant matches" is memoised per node inside a cascade, so testing every ancestor of a deep node walks the subtree once. Other relative selectors walk the subtree per anchor.
 
 ## 5. Stylesheet syntax
 

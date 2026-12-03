@@ -53,6 +53,10 @@ public sealed class CascadeIndexAndUpdateTests
 
         /// <summary>Some rules come from a language with no summary: universal, unbounded.</summary>
         WithOpaque,
+
+        /// <summary>Mostly <c>+</c> and <c>~</c> (and their mixes with descendant combinators)
+        /// on wide trees, where updates follow dependency paths rather than every later sibling.</summary>
+        Siblings,
     }
 
     [Theory]
@@ -60,6 +64,7 @@ public sealed class CascadeIndexAndUpdateTests
     [InlineData(SheetShape.Structural)]
     [InlineData(SheetShape.WithHas)]
     [InlineData(SheetShape.WithOpaque)]
+    [InlineData(SheetShape.Siblings)]
     public void Indexed_compute_equals_a_scan_of_every_rule_and_update_equals_compute(SheetShape shape)
     {
         var rnd = new Random(Seed + (int)shape);
@@ -68,7 +73,7 @@ public sealed class CascadeIndexAndUpdateTests
 
         for (var t = 0; t < 60; t++)
         {
-            var root = GenTree(rnd, rnd.Next(5, 40));
+            var root = shape == SheetShape.Siblings ? GenWideTree(rnd, rnd.Next(5, 40)) : GenTree(rnd, rnd.Next(5, 40));
             var sheet = GenSheet(rnd, shape, rnd.Next(5, 40));
             var linear = Opaque(sheet);
 
@@ -87,6 +92,8 @@ public sealed class CascadeIndexAndUpdateTests
                 var context = $"tree {t} batch {b}: {Describe(batch)}";
                 var fresh = engine.Compute(root, sheet);
                 AssertSame(fresh, current, Attached(root), context);
+                AssertMatchesAreExactlyTheMatchingRules(sheet, current, Attached(root), context);
+                AssertInheritance(current, Attached(root), context);
                 AssertSame(engine.Compute(root, linear), fresh, Attached(root), context + " (linear)");
                 foreach (var gone in detached.Where(n => !IsAttached(n, root)))
                 {
@@ -96,6 +103,52 @@ public sealed class CascadeIndexAndUpdateTests
         }
 
         _output.WriteLine($"{shape}: {batches} batches, {changes} changes");
+    }
+
+    [Theory]
+    [InlineData(SheetShape.Structural)]
+    [InlineData(SheetShape.Siblings)]
+    [InlineData(SheetShape.WithHas)]
+    public void Update_equals_compute_on_deep_trees(SheetShape shape)
+    {
+        // Depth >= 200: a spine with short side branches, so descendant combinators, inherited
+        // values and :has() all reach far, and the ancestor filter and matcher memos are used.
+        var rnd = new Random(Seed + 100 + (int)shape);
+        var engine = new Cascade(Registry());
+        for (var t = 0; t < 6; t++)
+        {
+            var root = GenDeepTree(rnd, rnd.Next(200, 260));
+            var sheet = GenSheet(rnd, shape, rnd.Next(10, 40));
+            var current = engine.Compute(root, sheet);
+            AssertMatchesAreExactlyTheMatchingRules(sheet, current, Attached(root), $"deep tree {t}");
+            AssertInheritance(current, Attached(root), $"deep tree {t}");
+
+            for (var b = 0; b < 8; b++)
+            {
+                var detached = new List<TestNode>();
+                var batch = Mutate(rnd, root, rnd.Next(1, 5), detached);
+                current = engine.Update(current, batch);
+                var context = $"deep tree {t} batch {b}: {Describe(batch)}";
+                AssertSame(engine.Compute(root, sheet), current, Attached(root), context);
+                AssertMatchesAreExactlyTheMatchingRules(sheet, current, Attached(root), context);
+                AssertInheritance(current, Attached(root), context);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("a", "", "")]
+    [InlineData("a + b", "a + b", "")]
+    [InlineData("a > b + c", "b + c | a > b + c", "a")]
+    [InlineData("x:is(.p + *) y", "x y | .p + x y", "x")]
+    [InlineData("a ~ b:not(c > d)", "a ~ b | c > b", "")]
+    [InlineData("a > b + c .d", "c .d | b + c .d | a > b + c .d", "c a")]
+    [InlineData(".p ~ *", ".p ~ *", "")]
+    public void Css_selectors_describe_their_dependency_paths(string source, string paths, string ancestors)
+    {
+        var summary = ((ISummarizedSelector)Css.Parse(source)).Summary;
+        string.Join(" | ", summary.Paths!.Select(p => p.ToString())).Should().Be(paths);
+        string.Join(" ", summary.Ancestors.Select(k => k.Kind ?? string.Join(".", k.Classes))).Should().Be(ancestors);
     }
 
     [Fact]
@@ -232,10 +285,11 @@ public sealed class CascadeIndexAndUpdateTests
     }
 
     // Independent of the engine: the matched rules are exactly those whose selector matches,
-    // ordered by specificity then source order (both descending).
+    // ordered by specificity then source order (both descending). No TreeQueryScope is open, so
+    // the matcher runs without its memos and walks ancestors and subtrees itself.
     private static void AssertMatchesAreExactlyTheMatchingRules(IStylesheet sheet, ICascadeResult result, IEnumerable<TestNode> nodes, string context)
     {
-        using var scope = TreeQueryScope.Begin();
+        TreeQueryScope.Current.Should().BeNull();
         foreach (var node in nodes)
         {
             var expected = sheet.Rules
@@ -248,7 +302,72 @@ public sealed class CascadeIndexAndUpdateTests
         }
     }
 
+    // Independent of the engine's memo: an inherited value is the nearest ancestor's declared one,
+    // found by walking up and asking each ancestor whether it declares the property itself.
+    private static void AssertInheritance(ICascadeResult result, IEnumerable<TestNode> nodes, string context)
+    {
+        foreach (var node in nodes)
+        {
+            if (result.GetOrigin(node, "color").Kind == OriginKind.Declared)
+            {
+                continue;
+            }
+
+            ITreeNode? from = null;
+            for (var cursor = node.Parent; cursor is not null; cursor = cursor.Parent)
+            {
+                if (result.GetOrigin(cursor, "color").Kind == OriginKind.Declared)
+                {
+                    from = cursor;
+                    break;
+                }
+            }
+
+            var origin = result.GetOrigin(node, "color");
+            origin.InheritedFrom.Should().BeSameAs(from, $"{context}: color of {Path(node)} comes from the nearest declaring ancestor");
+            result.GetComputed<StringValue>(node, "color").Text.Should().Be(
+                from is null ? "black" : result.GetComputed<StringValue>(from, "color").Text,
+                $"{context}: inherited color of {Path(node)}");
+        }
+    }
+
     // ---- generators -------------------------------------------------------------------------
+
+    // Wide: most nodes are children of the root or of one of its first few children.
+    private static TestNode GenWideTree(Random rnd, int size)
+    {
+        var root = NewNode(rnd);
+        var all = new List<TestNode> { root };
+        for (var i = 1; i < size; i++)
+        {
+            var parent = rnd.Next(4) == 0 ? all[rnd.Next(all.Count)] : all[rnd.Next(Math.Min(all.Count, 3))];
+            var node = NewNode(rnd);
+            parent.Insert(rnd.Next(parent.ChildNodes.Count + 1), node);
+            all.Add(node);
+        }
+
+        return root;
+    }
+
+    // A spine of the given depth with a few short side branches.
+    private static TestNode GenDeepTree(Random rnd, int depth)
+    {
+        var root = NewNode(rnd);
+        var cursor = root;
+        for (var d = 0; d < depth; d++)
+        {
+            var next = NewNode(rnd);
+            cursor.Add(next);
+            if (rnd.Next(5) == 0)
+            {
+                cursor.Insert(rnd.Next(cursor.ChildNodes.Count + 1), GenTree(rnd, rnd.Next(1, 4)));
+            }
+
+            cursor = next;
+        }
+
+        return root;
+    }
 
     private static PropertyRegistry Registry()
     {
@@ -338,9 +457,12 @@ public sealed class CascadeIndexAndUpdateTests
             return sb.ToString();
         }
 
-        for (var n = rnd.Next(3); n > 0; n--)
+        var siblings = shape == SheetShape.Siblings;
+        for (var n = siblings ? rnd.Next(1, 4) : rnd.Next(3); n > 0; n--)
         {
-            sb.Append(rnd.Next(4) switch { 0 => " ", 1 => " > ", 2 => " + ", _ => " ~ " });
+            sb.Append(siblings
+                ? rnd.Next(6) switch { 0 => " ", 1 => " > ", 2 or 3 => " + ", _ => " ~ " }
+                : rnd.Next(4) switch { 0 => " ", 1 => " > ", 2 => " + ", _ => " ~ " });
             sb.Append(GenCompound(rnd, allowHas));
         }
 

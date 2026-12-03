@@ -9,6 +9,34 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+### Added
+
+- **`SelectorSummary.Paths` and `SelectorSummary.Ancestors` (Strata.Abstractions)**, with
+  `SelectorPath`, `SelectorStep`, `SelectorCombinator` and `SelectorKeys`. A selector can say how
+  its match reads other nodes (from a node satisfying a compound, steps by descendant, child, next
+  sibling or later sibling to the subject, each landing on a node with the next compound's kind, id
+  and classes) and which keys its subject's ancestors must carry. `CssSelector` describes both. The
+  existing four-argument constructor is unchanged and describes neither.
+
+### Changed
+
+- **`Cascade.Update` follows dependency paths** (spec §4.3). A change re-cascades the changed node
+  and the nodes its selectors' paths reach, instead of every later sibling and its subtree whenever
+  the sheet has a sibling combinator. Toggling `:focused` on row 10 of a 51-row table under
+  `Row:focused + Row` re-matches rows 10 and 11 (7 `Matches` calls) where it re-matched every row
+  from 10 on (220 of a compute's 277); `.a ~ .b` re-matches only the later `.b` siblings; `A + B C`
+  only the `C` cells under the next sibling. Insertions also re-cascade the next sibling; removals,
+  whose old position is not known, every remaining child a path's first sibling step admits. A sheet
+  with a rule that does not describe its paths keeps the reach-based update. Results equal a fresh
+  compute.
+- **Deep trees cost O(nodes), not O(nodes × depth)** (spec §4.4), counted in ancestor steps and
+  `Matches` calls: a result memoises inherited-value lookups per (ancestor, property), thread-safely;
+  the cascade keeps an exact ancestor filter of kinds, ids and classes and skips a rule like
+  `.absent .x` without matching; inside a cascade the CSS matcher memoises "an ancestor matches the
+  rest of the selector" for descendant combinators, and "a descendant matches" for a one-compound
+  `:has(x)`. On a 1001-node chain, reading an inherited value on every node takes 2,000 ancestor
+  steps instead of about 500,000.
+
 ## [0.1.0-alpha.5] — 2026-12-02
 
 Layout measures text, and the cascade indexes rules and updates incrementally. Projections lay out

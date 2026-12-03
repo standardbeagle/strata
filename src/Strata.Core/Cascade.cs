@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 
 namespace Strata.Core;
@@ -18,31 +19,51 @@ namespace Strata.Core;
 /// gives. The index is built once per stylesheet and cached against the stylesheet reference and
 /// its <see cref="IStylesheet.Version"/>.</para>
 ///
+/// <para><b>Ancestor filter.</b> While walking the tree the engine counts the kinds, ids and
+/// classes of the current node's ancestors (<see cref="AncestorFilter"/>). A rule whose selector
+/// needs an ancestor key that no ancestor carries (<see cref="SelectorSummary.Ancestors"/>, e.g.
+/// <c>.dialog</c> in <c>.dialog Button</c>) is skipped without calling
+/// <see cref="ISelector.Matches"/>.</para>
+///
 /// <para><b>Incremental update.</b> <see cref="Update"/> applies a batch of
 /// <see cref="TreeChange"/>s that have already happened to the tree, recomputing only the nodes a
-/// change can affect given what the stylesheet's selectors read (<see cref="SelectorReach"/>, the
-/// union over all rules):</para>
+/// change can affect. When every rule describes its dependency paths
+/// (<see cref="SelectorSummary.Paths"/>; CSS selectors do), they are merged into one trie and a
+/// changed node N re-cascades N plus the nodes its paths reach:</para>
 /// <list type="bullet">
-/// <item>A change to node N's classes, pseudo-states or attributes affects N; with
+/// <item>Paths start only at a node whose kind the read compound names (or at any node, for a
+/// compound with no type). Each step lands only on nodes that satisfy the next compound's kind, id
+/// and classes, the last step on the subject's. <c>A + B</c> reaches N's next sibling if it is a
+/// <c>B</c>; <c>A ~ .b</c> reaches the later siblings with class <c>b</c>; <c>A + B C</c> the
+/// <c>C</c> descendants of the next sibling; <c>A C</c> the <c>C</c> descendants of N.</item>
+/// <item>A selector nested in <c>:is()</c>, <c>:not()</c> or <c>:where()</c> adds its own paths,
+/// continued by the outer selector's path from the compound it sits in.</item>
+/// <item>An inserted node is computed with its whole subtree, and its paths are followed as for a
+/// changed node (which covers the sibling it now precedes). Under
+/// <see cref="SelectorReach.SiblingPosition"/> every child of the parent counts as changed; under
+/// <see cref="SelectorReach.ChildPresence"/> the parent does.</item>
+/// <item>A removed node's results are dropped (its subtree as it now stands). <b>Conservative:</b>
+/// its old position is not known, so every remaining child of the old parent that a path's first
+/// sibling step admits is taken as the sibling that step reached. Sibling position and child
+/// presence are handled as for an insertion.</item>
+/// <item><b>Conservative:</b> which of a node's states a compound reads is not tracked, so a
+/// pseudo-state change on a <c>Pane</c> follows every path out of a <c>Pane</c> compound, whatever
+/// that compound's pseudo-classes.</item>
+/// </list>
+/// <para>If some rule does not describe its paths, the reach-based closure is used instead
+/// (<see cref="SelectorReach"/>, the union over all rules): N; with
 /// <see cref="SelectorReach.Ancestors"/> also N's descendants; with
 /// <see cref="SelectorReach.PrecedingSiblings"/> also N's later siblings (and, with ancestors,
-/// their descendants). That set is exactly the nodes that can reach N by parent and
-/// previous-sibling steps.</item>
-/// <item>An inserted node is computed with its whole subtree, and affects its later siblings as a
-/// class change would. Under <see cref="SelectorReach.SiblingPosition"/> every child of the parent
-/// is treated as changed; under <see cref="SelectorReach.ChildPresence"/> the parent is.</item>
-/// <item>A removed node's results are dropped (its subtree as it now stands). Since its old
-/// position is not known, sibling combinators or sibling positions treat every remaining child
-/// of the old parent as changed (conservative); child presence treats the old parent as
-/// changed.</item>
-/// <item>Conservative fallbacks to a full recompute: any rule whose selector gives no summary or
-/// reports <see cref="SelectorReach.Unbounded"/> (<c>:has()</c>, a caller-registered
-/// pseudo-class, JSONPath), removal of the root, and a changed stylesheet.</item>
-/// </list>
+/// their descendants), and on removal every remaining child of the old parent. Conservative
+/// fallbacks to a full recompute: any rule whose selector gives no summary or reports
+/// <see cref="SelectorReach.Unbounded"/> (<c>:has()</c>, a caller-registered pseudo-class,
+/// JSONPath), removal of the root, and a changed stylesheet.</para>
 /// <para>Inherited values need no invalidation: a result stores only each node's own winning
-/// declarations and resolves inheritance by walking ancestors on read, so a recomputed ancestor is
-/// seen by every descendant. The updated result copies the prior per-node table (O(nodes) cheap
-/// copies) and never mutates the prior result.</para>
+/// declarations and resolves inheritance on read from the nearest declaring ancestor, memoised per
+/// (ancestor, property) for the life of that result (a thread-safe memo: results may be read
+/// concurrently), so a recomputed ancestor is seen by every descendant of the new result. The
+/// updated result copies the prior per-node table (O(nodes) cheap copies) and never mutates the
+/// prior result. Read a result only while the tree has the shape it was computed for.</para>
 /// </remarks>
 public sealed class Cascade : ICascade
 {
@@ -113,7 +134,10 @@ public sealed class Cascade : ICascade
             return Compute(cr.Root, nextSheet);
         }
 
-        var plan = new Invalidation(cr, reach);
+        // The tree already has its new shape, so one scope serves the plan's sibling lookups and
+        // the re-cascade.
+        using var scope = TreeQueryScope.Begin();
+        var plan = new Invalidation(cr, reach, index.Paths);
         foreach (var change in treeChanges)
         {
             ArgumentNullException.ThrowIfNull(change, nameof(treeChanges));
@@ -130,7 +154,6 @@ public sealed class Cascade : ICascade
             Forget(removed, byNode);
         }
 
-        using (TreeQueryScope.Begin())
         {
             var walk = new SubtreeWalk(index, byNode);
             foreach (var (node, subtree) in plan.Roots)
@@ -184,7 +207,7 @@ public sealed class Cascade : ICascade
         }
     }
 
-    internal static NodeResult ComputeNode(ITreeNode node, RuleIndex index, List<int> candidates)
+    internal static NodeResult ComputeNode(ITreeNode node, ITreeNode? parent, RuleIndex index, List<int> candidates, AncestorFilter? ancestors)
     {
         var matched = new List<MatchedRule>();
 
@@ -192,9 +215,18 @@ public sealed class Cascade : ICascade
         // below) sees rules in the same order a scan of every rule would.
         index.Candidates(node, candidates);
         var rules = index.Rules;
+        var required = index.Ancestors;
         foreach (var i in candidates)
         {
             var rule = rules[i];
+
+            // A rule whose selector needs an ancestor with a kind, id or class that no ancestor
+            // has cannot match: skip it without walking the ancestors.
+            if (ancestors is not null && required[i] is { } keys && !ancestors.MayContain(keys))
+            {
+                continue;
+            }
+
             if (rule.Selector.Matches(node, out var context))
             {
                 matched.Add(new MatchedRule(rule, rule.Selector.Specificity, rule.SourceOrder, context));
@@ -225,22 +257,30 @@ public sealed class Cascade : ICascade
             }
         }
 
-        return new NodeResult(node.Parent, matched, winning);
+        return new NodeResult(parent, matched, winning);
     }
 
     /// <summary>Computes nodes into a table, each at most once per walk.</summary>
+    /// <remarks>Keeps an <see cref="AncestorFilter"/> of the current node's ancestors: a pre-order
+    /// walk adds a node before its children and drops nodes as it leaves their subtrees, so the
+    /// filter costs O(1) amortised per node; a single node elsewhere rebuilds it
+    /// from its ancestors (O(depth)), and siblings computed one after another share it.</remarks>
     private sealed class SubtreeWalk(RuleIndex index, Dictionary<ITreeNode, NodeResult> byNode)
     {
         private readonly HashSet<ITreeNode> _computed = new();
         private readonly HashSet<ITreeNode> _walked = new();
         private readonly Stack<ITreeNode> _pending = new();
         private readonly List<int> _candidates = new();
+        private readonly AncestorFilter? _filter = index.HasAncestorKeys ? new AncestorFilter() : null;
 
-        public void Single(ITreeNode node)
+        public void Single(ITreeNode node) => Single(node, node.Parent);
+
+        private void Single(ITreeNode node, ITreeNode? parent)
         {
+            _filter?.Align(parent);
             if (_computed.Add(node))
             {
-                byNode[node] = ComputeNode(node, index, _candidates);
+                byNode[node] = ComputeNode(node, parent, index, _candidates, _filter);
             }
         }
 
@@ -257,9 +297,18 @@ public sealed class Cascade : ICascade
                     continue; // its whole subtree was (or is being) walked already
                 }
 
-                Single(node);
+                Single(node, node.Parent);
+
+                var pushed = false;
                 foreach (var child in node.Children)
                 {
+                    if (!pushed)
+                    {
+                        // The filter is aligned to node's parent: add node for its children.
+                        _filter?.Enter(node);
+                        pushed = true;
+                    }
+
                     _pending.Push(child);
                 }
             }
@@ -267,17 +316,28 @@ public sealed class Cascade : ICascade
     }
 
     /// <summary>Turns a batch of tree changes into the nodes to recompute and forget.</summary>
+    /// <remarks>With dependency paths (every rule's <see cref="SelectorSummary.Paths"/>, merged in
+    /// a <see cref="PathTrie"/>), a changed node re-cascades only the nodes its paths reach, each
+    /// step filtered by the keys of the compound it lands on. Without them (some rule does not
+    /// describe its paths), the reach-based closure is used: every node that reaches the changed
+    /// node by parent and previous-sibling steps.</remarks>
     private sealed class Invalidation
     {
         private readonly CascadeResult _prior;
+        private readonly PathTrie? _paths;
         private readonly bool _ancestors;
         private readonly bool _precedingSiblings;
         private readonly bool _siblingPosition;
         private readonly bool _childPresence;
+        private readonly HashSet<(ITreeNode Node, PathTrie.Node State)> _visited = new();
+        private readonly Stack<(ITreeNode Node, PathTrie.Node State)> _work = new();
+        private readonly Stack<ITreeNode> _descend = new();
+        private readonly List<PathTrie.Node> _starts = new();
 
-        public Invalidation(CascadeResult prior, SelectorReach reach)
+        public Invalidation(CascadeResult prior, SelectorReach reach, PathTrie? paths)
         {
             _prior = prior;
+            _paths = paths;
             _ancestors = (reach & SelectorReach.Ancestors) != 0;
             _precedingSiblings = (reach & SelectorReach.PrecedingSiblings) != 0;
             _siblingPosition = (reach & SelectorReach.SiblingPosition) != 0;
@@ -325,10 +385,41 @@ public sealed class Cascade : ICascade
         {
             Roots.Add((node, true)); // new to the cascade, with everything under it
             Affected(node);
+            if (_paths is not null)
+            {
+                NewPreviousSibling(node);
+            }
+
             if (node.Parent is { } parent)
             {
                 ParentChildrenChanged(parent);
             }
+        }
+
+        // The node now stands between two siblings that were adjacent: its next sibling has a
+        // new previous sibling, so every path's '+' step that reached it from its old previous
+        // sibling (whatever that one's kind) may now fail. Later siblings stay later ('~'), and
+        // paths through the new node itself were followed as a change of it.
+        private void NewPreviousSibling(ITreeNode node)
+        {
+            if (!TreeQueryScope.TryLocate(node, out var siblings, out var index) || index + 1 >= siblings.Count)
+            {
+                return;
+            }
+
+            var next = siblings[index + 1];
+            foreach (var start in _paths!.AllStarts)
+            {
+                foreach (var edge in start.Edges)
+                {
+                    if (edge.Combinator == SelectorCombinator.NextSibling)
+                    {
+                        Land(next, edge);
+                    }
+                }
+            }
+
+            Drain();
         }
 
         private void Removed(ITreeNode node)
@@ -360,7 +451,11 @@ public sealed class Cascade : ICascade
             if (IsAttached(oldParent))
             {
                 ParentChildrenChanged(oldParent);
-                if (_precedingSiblings)
+                if (_paths is not null)
+                {
+                    LostSibling(node, oldParent);
+                }
+                else if (_precedingSiblings)
                 {
                     // The removed node's later siblings lost an earlier sibling; where it stood
                     // is no longer known, so treat every remaining child as changed.
@@ -394,11 +489,25 @@ public sealed class Cascade : ICascade
             }
         }
 
-        // Node's own state changed: recompute every node whose match can read it, i.e. every node
-        // that reaches it by parent steps (descendants, under Ancestors) and previous-sibling
-        // steps (later siblings, under PrecedingSiblings), in any mix.
+        // Node's own state changed: recompute every node whose match can read it.
         private void Affected(ITreeNode node)
         {
+            if (_paths is not null)
+            {
+                Roots.Add((node, false));
+                _paths.Starts(node, _starts);
+                foreach (var start in _starts)
+                {
+                    _work.Push((node, start));
+                }
+
+                Drain();
+                return;
+            }
+
+            // No paths: every node that reaches it by parent steps (descendants, under
+            // Ancestors) and previous-sibling steps (later siblings, under PrecedingSiblings),
+            // in any mix.
             Roots.Add((node, _ancestors));
             if (!_precedingSiblings || node.Parent is not { } parent)
             {
@@ -417,6 +526,155 @@ public sealed class Cascade : ICascade
                     after = true;
                 }
             }
+        }
+
+        // A node left parent's children from a position no longer known. Its old next sibling
+        // now follows its old previous sibling, so a '+' step from any node may now reach it; and
+        // a path out of the removed node by '+' or '~' reached its next or a later sibling. Any
+        // remaining child may be that one, so each remaining child a step admits continues the
+        // path. A path whose first step goes down went into the removed subtree, which left.
+        private void LostSibling(ITreeNode removed, ITreeNode parent)
+        {
+            foreach (var start in _paths!.AllStarts)
+            {
+                foreach (var edge in start.Edges)
+                {
+                    if (edge.Combinator == SelectorCombinator.NextSibling)
+                    {
+                        LandOnEveryChild(parent, edge);
+                    }
+                }
+            }
+
+            _paths.Starts(removed, _starts);
+            foreach (var start in _starts)
+            {
+                foreach (var edge in start.Edges)
+                {
+                    if (edge.Combinator == SelectorCombinator.SubsequentSibling)
+                    {
+                        LandOnEveryChild(parent, edge);
+                    }
+                }
+            }
+
+            Drain();
+        }
+
+        private void LandOnEveryChild(ITreeNode parent, PathTrie.Edge edge)
+        {
+            foreach (var child in parent.Children)
+            {
+                Land(child, edge);
+            }
+        }
+
+        private void Drain()
+        {
+            while (_work.Count > 0)
+            {
+                var (node, state) = _work.Pop();
+                foreach (var edge in state.Edges)
+                {
+                    switch (edge.Combinator)
+                    {
+                        case SelectorCombinator.Child:
+                            foreach (var child in node.Children)
+                            {
+                                Land(child, edge);
+                            }
+
+                            break;
+
+                        case SelectorCombinator.Descendant:
+                            Descendants(node, edge);
+                            break;
+
+                        case SelectorCombinator.NextSibling:
+                            if (TreeQueryScope.TryLocate(node, out var siblings, out var index)
+                                && index + 1 < siblings.Count)
+                            {
+                                Land(siblings[index + 1], edge);
+                            }
+
+                            break;
+
+                        case SelectorCombinator.SubsequentSibling:
+                            if (TreeQueryScope.TryLocate(node, out var later, out var at))
+                            {
+                                for (var i = at + 1; i < later.Count; i++)
+                                {
+                                    // Already reached by this edge from an earlier sibling, which
+                                    // went on through every sibling after this one.
+                                    if (Land(later[i], edge) == Landing.Known)
+                                    {
+                                        break;
+                                    }
+                                }
+                            }
+
+                            break;
+                    }
+                }
+            }
+        }
+
+        private void Descendants(ITreeNode node, PathTrie.Edge edge)
+        {
+            foreach (var child in node.Children)
+            {
+                _descend.Push(child);
+            }
+
+            while (_descend.Count > 0)
+            {
+                var next = _descend.Pop();
+
+                // Already reached by this edge from an ancestor, which went on through its whole
+                // subtree: skip the subtree.
+                if (Land(next, edge) == Landing.Known)
+                {
+                    continue;
+                }
+
+                foreach (var child in next.Children)
+                {
+                    _descend.Push(child);
+                }
+            }
+        }
+
+        private enum Landing
+        {
+            Rejected,
+            Known,
+            New,
+        }
+
+        private Landing Land(ITreeNode node, PathTrie.Edge edge)
+        {
+            if (!edge.Target.AdmitsNode(node))
+            {
+                return Landing.Rejected;
+            }
+
+            var state = edge.Next;
+            if (!_visited.Add((node, state)))
+            {
+                return Landing.Known;
+            }
+
+            if (state.IsSubject)
+            {
+                Roots.Add((node, false));
+            }
+
+            if (state.Edges.Count > 0)
+            {
+                _work.Push((node, state));
+            }
+
+            return Landing.New;
         }
 
         private bool IsAttached(ITreeNode node)
@@ -492,20 +750,11 @@ internal sealed class CascadeResult : ICascadeResult
             return (TValue)rd.Value;
         }
 
-        // 2. Inheritance walk (if descriptor inherits) — iterative, not recursive.
-        if (_properties.TryGet(property, out var descriptor) && descriptor.Inherits)
+        // 2. Inherited from the nearest ancestor that declares it (if descriptor inherits).
+        if (_properties.TryGet(property, out var descriptor) && descriptor.Inherits
+            && NearestDeclaring(node, property) is { Declaration: { } inherited })
         {
-            var cursor = node.Parent;
-            while (cursor is not null)
-            {
-                if (_byNode.TryGetValue(cursor, out var ancestor)
-                    && ancestor.WinningByProperty.TryGetValue(property, out var inherited))
-                {
-                    return (TValue)inherited.Value;
-                }
-
-                cursor = cursor.Parent;
-            }
+            return (TValue)inherited.Value;
         }
 
         // 3. Initial value.
@@ -534,6 +783,67 @@ internal sealed class CascadeResult : ICascadeResult
 
         value = default!;
         return false;
+    }
+
+    /// <summary>
+    /// The nearest proper ancestor of <paramref name="node"/> with a winning declaration for
+    /// <paramref name="property"/>, or <see cref="Inherited.None"/>.
+    /// </summary>
+    /// <remarks>Memoised per (ancestor, property) for the life of this result, so reading a
+    /// property on every node of a tree of depth d costs O(nodes) ancestor steps in all, not
+    /// O(nodes × d). The result is immutable and may be read from several threads: the memo is a
+    /// concurrent dictionary, and a race only computes the same entry twice.</remarks>
+    private Inherited NearestDeclaring(ITreeNode node, string property)
+    {
+        var memo = _inherited;
+        if (memo is null)
+        {
+            Interlocked.CompareExchange(ref _inherited, new ConcurrentDictionary<(ITreeNode, string), Inherited>(), null);
+            memo = _inherited;
+        }
+
+        // memo[(x, p)]: the nearest of x and its ancestors that declares p.
+        List<ITreeNode>? unresolved = null;
+        var found = Inherited.None;
+        for (var cursor = node.Parent; cursor is not null; cursor = cursor.Parent)
+        {
+            if (_byNode.TryGetValue(cursor, out var ancestor)
+                && ancestor.WinningByProperty.TryGetValue(property, out var declared))
+            {
+                found = new Inherited(cursor, declared);
+                break;
+            }
+
+            if (memo.TryGetValue((cursor, property), out var known))
+            {
+                found = known;
+                break;
+            }
+
+            (unresolved ??= new List<ITreeNode>()).Add(cursor);
+        }
+
+        if (unresolved is not null)
+        {
+            foreach (var n in unresolved)
+            {
+                memo.TryAdd((n, property), found);
+            }
+        }
+
+        return found;
+    }
+
+    private ConcurrentDictionary<(ITreeNode, string), Inherited>? _inherited;
+
+    /// <summary>Where an inherited value comes from: the ancestor and its declaration.</summary>
+    private sealed class Inherited(ITreeNode? from, ResolvedDeclaration? declaration)
+    {
+        public static readonly Inherited None = new(null, null);
+
+        public ITreeNode? From { get; } = from;
+
+        public ResolvedDeclaration? Declaration { get; } = declaration;
     }
 
     public IReadOnlyList<RuleApplication> GetMatchedRules(ITreeNode node)
@@ -565,19 +875,10 @@ internal sealed class CascadeResult : ICascadeResult
             return new PropertyOrigin(OriginKind.Declared, rd.Rule, null);
         }
 
-        if (_properties.TryGet(property, out var descriptor) && descriptor.Inherits)
+        if (_properties.TryGet(property, out var descriptor) && descriptor.Inherits
+            && NearestDeclaring(node, property) is { From: { } from })
         {
-            var cursor = node.Parent;
-            while (cursor is not null)
-            {
-                if (_byNode.TryGetValue(cursor, out var ancestor)
-                    && ancestor.WinningByProperty.ContainsKey(property))
-                {
-                    return new PropertyOrigin(OriginKind.Inherited, null, cursor);
-                }
-
-                cursor = cursor.Parent;
-            }
+            return new PropertyOrigin(OriginKind.Inherited, null, from);
         }
 
         return new PropertyOrigin(OriginKind.Initial, null, null);
