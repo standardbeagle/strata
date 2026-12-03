@@ -76,15 +76,15 @@ public sealed class InteractiveSessionUpdateTests
     }
 
     [Fact]
-    public void A_sibling_combinator_widens_the_update_to_the_following_siblings_only()
+    public void A_sibling_combinator_widens_the_update_to_the_next_sibling_only()
     {
         // "Row:focused + Row" reads the previous sibling, so a change re-matches the row and the
-        // rows after it; rows before it keep their prior results.
+        // row after it; every other row keeps its prior results.
         var (compute, early) = CountToggle(RowCss, row: 10);
         var (_, late) = CountToggle(RowCss, row: RowCount - 2);
         _output.WriteLine($"sibling sheet: Compute {compute} Matches calls; toggle on row 10: {early}; on row {RowCount - 2}: {late}");
 
-        early.Should().BeLessThan(compute);
+        early.Should().BeLessThan(compute / 10);
         late.Should().BeLessThan(compute / 10);
     }
 
