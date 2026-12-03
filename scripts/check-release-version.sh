@@ -39,6 +39,8 @@ done
 [[ -n "$(ls "$OUT"/nupkg/*."$version".snupkg 2>/dev/null)" ]] || fail "no symbol packages for $version"
 
 echo "== module manifest"
+# dotnet pack skips projects that are not packable, so the module is built on its own.
+dotnet build "$ROOT/src/Strata.PowerShell/Strata.PowerShell.csproj" -c Release -p:MinVerVersionOverride="$version"
 psd1="$ROOT/src/Strata.PowerShell/bin/Release/net8.0/Strata.PowerShell.psd1"
 [[ -f "$psd1" ]] || fail "$psd1 was not built"
 grep -q "ModuleVersion        = '$core'" "$psd1" || fail "ModuleVersion is not '$core': $(grep ModuleVersion "$psd1")"
