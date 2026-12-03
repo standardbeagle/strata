@@ -22,22 +22,23 @@ public sealed class EnumPropertyDescriptor : IPropertyDescriptor
     private readonly string[] _allowedInOrder;
 
     /// <summary>Create an enum descriptor.</summary>
-    public EnumPropertyDescriptor(
-        string name,
-        string initial,
-        bool inherits,
-        IEnumerable<string> allowedValues)
-        : this(name, initial, inherits, allowedValues, aliases: null)
-    {
-    }
-
-    /// <summary>Create an enum descriptor that also accepts <paramref name="aliases"/> (alias → allowed value).</summary>
+    /// <param name="name">The property name.</param>
+    /// <param name="initial">The initial value: an allowed value or an alias of one, in any case.</param>
+    /// <param name="inherits">Whether the property inherits.</param>
+    /// <param name="allowedValues">The allowed values, compared ASCII case-insensitively. The first
+    /// spelling of each is the one a parsed value carries.</param>
+    /// <param name="aliases">Other spellings the parser accepts, each mapped to an allowed value
+    /// (e.g. <c>700</c> → <c>bold</c>), or <see langword="null"/> for none.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/>, <paramref name="initial"/> or
+    /// <paramref name="allowedValues"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">An alias targets a value that is not allowed, or
+    /// <paramref name="initial"/> is neither an allowed value nor an alias of one.</exception>
     public EnumPropertyDescriptor(
         string name,
         string initial,
         bool inherits,
         IEnumerable<string> allowedValues,
-        IReadOnlyDictionary<string, string>? aliases)
+        IReadOnlyDictionary<string, string>? aliases = null)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(initial);

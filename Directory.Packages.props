@@ -57,5 +57,8 @@
 
     <!-- Build/packaging tooling -->
     <PackageVersion Include="MinVer" Version="7.0.0" />
+    <!-- Tracks every packable library's public surface in PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt
+         (wired in Directory.Build.targets). -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
   </ItemGroup>
 </Project>

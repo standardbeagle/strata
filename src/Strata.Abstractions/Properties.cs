@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Strata;
 
 /// <summary>
@@ -44,7 +46,7 @@ public interface IPropertyRegistry
     void Register(IPropertyDescriptor descriptor);
 
     /// <summary>Look up a descriptor by property name.</summary>
-    bool TryGet(string name, out IPropertyDescriptor descriptor);
+    bool TryGet(string name, [NotNullWhen(true)] out IPropertyDescriptor? descriptor);
 
     /// <summary>All registered descriptors.</summary>
     IEnumerable<IPropertyDescriptor> All { get; }
@@ -109,7 +111,7 @@ public sealed class CascadeKeywordValue : IPropertyValue
     /// Read <paramref name="source"/> as a CSS-wide keyword (ASCII case-insensitive, surrounding
     /// whitespace ignored).
     /// </summary>
-    public static bool TryParse(ReadOnlySpan<char> source, out CascadeKeywordValue value)
+    public static bool TryParse(ReadOnlySpan<char> source, [NotNullWhen(true)] out CascadeKeywordValue? value)
     {
         var t = source.Trim();
         foreach (var candidate in All)
@@ -121,7 +123,7 @@ public sealed class CascadeKeywordValue : IPropertyValue
             }
         }
 
-        value = null!;
+        value = null;
         return false;
     }
 

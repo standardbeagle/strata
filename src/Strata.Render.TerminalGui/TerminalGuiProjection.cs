@@ -8,6 +8,7 @@ using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
 using TgAttribute = Terminal.Gui.Drawing.Attribute;
 using TgColor = Terminal.Gui.Drawing.Color;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Strata.Render.TerminalGui;
 
@@ -88,10 +89,10 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
     /// Look up the live view backing <paramref name="node"/>, if the node has been projected. A host
     /// uses this to drive Terminal.Gui focus onto the node its <c>FocusController</c> just focused.
     /// </summary>
-    public bool TryGetView(ITreeNode node, out View view)
+    public bool TryGetView(ITreeNode node, [NotNullWhen(true)] out View? view)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return _viewByNode.TryGetValue(node, out view!);
+        return _viewByNode.TryGetValue(node, out view);
     }
 
     /// <summary>

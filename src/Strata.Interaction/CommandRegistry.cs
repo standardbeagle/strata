@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Strata.Interaction;
 
 /// <summary>
@@ -32,7 +34,7 @@ public interface ICommandRegistry
     void Register(string commandName, CommandHandler handler);
 
     /// <summary>Look up a registered handler by command name.</summary>
-    bool TryGet(string commandName, out CommandHandler handler);
+    bool TryGet(string commandName, [NotNullWhen(true)] out CommandHandler? handler);
 }
 
 /// <summary>
@@ -61,9 +63,9 @@ public sealed class CommandRegistry : ICommandRegistry
     }
 
     /// <inheritdoc/>
-    public bool TryGet(string commandName, out CommandHandler handler)
+    public bool TryGet(string commandName, [NotNullWhen(true)] out CommandHandler? handler)
     {
         ArgumentNullException.ThrowIfNull(commandName);
-        return _handlers.TryGetValue(commandName, out handler!);
+        return _handlers.TryGetValue(commandName, out handler);
     }
 }

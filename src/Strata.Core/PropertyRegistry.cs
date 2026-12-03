@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Strata.Core;
 
 /// <summary>
@@ -17,10 +19,10 @@ public sealed class PropertyRegistry : IPropertyRegistry
     }
 
     /// <inheritdoc/>
-    public bool TryGet(string name, out IPropertyDescriptor descriptor)
+    public bool TryGet(string name, [NotNullWhen(true)] out IPropertyDescriptor? descriptor)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return _byName.TryGetValue(name, out descriptor!);
+        return _byName.TryGetValue(name, out descriptor);
     }
 
     /// <inheritdoc/>

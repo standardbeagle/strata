@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Strata.Interaction;
 
 /// <summary>
@@ -57,9 +59,9 @@ public sealed class KeyBindingMap
     }
 
     /// <summary>Look up the command bound to <paramref name="eventName"/>, if any.</summary>
-    public bool TryGetCommand(string eventName, out string command)
+    public bool TryGetCommand(string eventName, [NotNullWhen(true)] out string? command)
     {
         ArgumentNullException.ThrowIfNull(eventName);
-        return _byEvent.TryGetValue(eventName, out command!);
+        return _byEvent.TryGetValue(eventName, out command);
     }
 }

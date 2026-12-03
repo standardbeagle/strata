@@ -47,14 +47,18 @@ public sealed class CssStylesheetParser
     private readonly CssParseOptions _options;
     private readonly HashSet<string>? _ignored;
 
-    /// <summary>Create a stylesheet parser using a CSS selector language and a property registry.</summary>
-    public CssStylesheetParser(CssSelectorLanguage selectors, IPropertyRegistry properties)
-        : this(selectors, properties, null)
-    {
-    }
-
-    /// <summary>Create a stylesheet parser with explicit <paramref name="options"/>.</summary>
-    public CssStylesheetParser(CssSelectorLanguage selectors, IPropertyRegistry properties, CssParseOptions? options)
+    /// <summary>Create a stylesheet parser.</summary>
+    /// <param name="selectors">The selector language each rule's selector is parsed with.</param>
+    /// <param name="properties">The registry each declaration's property is looked up in. The
+    /// parser reads it on every <c>Parse</c> call, so properties registered later are seen.</param>
+    /// <param name="options">Parse options, or <see langword="null"/> for
+    /// <see cref="CssParseOptions.Default"/> (error recovery, nothing ignored). The ignored-property
+    /// set is copied here.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="selectors"/> or
+    /// <paramref name="properties"/> is <see langword="null"/>.</exception>
+    /// <remarks>A parser keeps no state between calls; one instance may parse on several threads
+    /// at once if its registry is not being changed.</remarks>
+    public CssStylesheetParser(CssSelectorLanguage selectors, IPropertyRegistry properties, CssParseOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(selectors);
         ArgumentNullException.ThrowIfNull(properties);

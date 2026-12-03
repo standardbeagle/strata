@@ -32,17 +32,8 @@ public sealed class SelectorSummary
     /// <param name="kind">A type name the node must have, either as <see cref="ITreeNode.Kind"/> or
     /// in its <see cref="IKindHierarchy.KindHierarchy"/> (ordinal), or <see langword="null"/>.</param>
     /// <param name="id">The <see cref="ITreeNode.Id"/> the node must have (ordinal), or <see langword="null"/>.</param>
-    /// <param name="classes">Classes the node's <see cref="ITreeNode.Classes"/> must all contain.</param>
-    /// <param name="reach">The other nodes whose state a match may read.</param>
-    public SelectorSummary(string? kind, string? id, IReadOnlyList<string>? classes, SelectorReach reach)
-        : this(kind, id, classes, reach, paths: null, ancestors: null)
-    {
-    }
-
-    /// <summary>Create a summary that also describes how a match reads other nodes.</summary>
-    /// <param name="kind">A type name the node must have, or <see langword="null"/>.</param>
-    /// <param name="id">The id the node must have, or <see langword="null"/>.</param>
-    /// <param name="classes">Classes the node must all contain.</param>
+    /// <param name="classes">Classes the node's <see cref="ITreeNode.Classes"/> must all contain, or
+    /// <see langword="null"/> for none. The list is kept, not copied: do not change it afterwards.</param>
     /// <param name="reach">The other nodes whose state a match may read.</param>
     /// <param name="paths">Every way a match reads another node's state (see <see cref="Paths"/>),
     /// or <see langword="null"/> if not described.</param>
@@ -53,8 +44,8 @@ public sealed class SelectorSummary
         string? id,
         IReadOnlyList<string>? classes,
         SelectorReach reach,
-        IReadOnlyList<SelectorPath>? paths,
-        IReadOnlyList<SelectorKeys>? ancestors)
+        IReadOnlyList<SelectorPath>? paths = null,
+        IReadOnlyList<SelectorKeys>? ancestors = null)
     {
         Kind = kind;
         Id = id;

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Strata.Core;
 
@@ -869,7 +870,7 @@ internal sealed class CascadeResult : ICascadeResult
         public IPropertyValue? Value { get; } = value;
     }
 
-    public bool TryGetComputed<TValue>(ITreeNode node, string property, out TValue value)
+    public bool TryGetComputed<TValue>(ITreeNode node, string property, [MaybeNullWhen(false)] out TValue value)
         where TValue : IPropertyValue
     {
         ArgumentNullException.ThrowIfNull(node);

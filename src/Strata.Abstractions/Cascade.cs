@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Strata;
 
 /// <summary>
@@ -43,7 +45,7 @@ public interface ICascadeResult
     /// projection read optional layout properties (e.g. <c>position</c>, <c>z-index</c>) without
     /// requiring the host to have registered the layout descriptor set.
     /// </summary>
-    bool TryGetComputed<TValue>(ITreeNode node, string property, out TValue value)
+    bool TryGetComputed<TValue>(ITreeNode node, string property, [MaybeNullWhen(false)] out TValue value)
         where TValue : IPropertyValue;
 
     /// <summary>
