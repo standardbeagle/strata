@@ -1,0 +1,32 @@
+version: 2
+updates:
+  # NuGet: central versions in Directory.Packages.props. Minor/patch bumps come as one weekly PR (the test stack
+  # in its own); majors come one per package, since they need reading.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      test-stack:
+        patterns:
+          - Microsoft.NET.Test.Sdk
+          - xunit*
+          - FluentAssertions
+          - coverlet.*
+          - FsCheck*
+      nuget-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: chore(deps)
+
+  # Workflow actions are pinned by major version (actions/checkout@v4, ...).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ['*']
+    commit-message:
+      prefix: chore(ci)

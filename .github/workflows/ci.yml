@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -95,8 +95,31 @@ jobs:
           ./aot-out/Strata.Demo.Spectre > aot-run.txt
           grep -q chrome aot-run.txt
 
+  version-check:
+    # Dry-runs a release's versioning with no tag: MinVerVersionOverride stands in for tag v<version>.
+    # Every nupkg must carry the version, and the module manifest the matching ModuleVersion and
+    # Prerelease (none for a stable version). Nothing is published.
+    name: version check (${{ matrix.version }})
+    runs-on: ubuntu-latest
+    needs: build-test
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['1.0.0', '1.0.0-rc.1']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Pack + check
+        run: scripts/check-release-version.sh "${{ matrix.version }}"
+
   ps-module:
-    # Builds the Strata.PowerShell module folder (net8.0 assemblies + stamped manifest).
+    # Builds the Strata.PowerShell module folder (net8.0 assemblies + stamped manifest) and packs it
+    # into the .nupkg the PowerShell Gallery would serve (Publish-PSResource to a local repository).
     name: powershell module
     runs-on: ubuntu-latest
     steps:
@@ -117,16 +140,23 @@ jobs:
           mkdir -p module
           cp -r src/Strata.PowerShell/bin/Release/net8.0 module/Strata.PowerShell
 
+      - name: Pack module (Gallery package)
+        shell: pwsh
+        run: ./scripts/New-StrataModulePackage.ps1 -ModulePath module/Strata.PowerShell -OutputPath nupkg
+
       - name: Upload module
         uses: actions/upload-artifact@v4
         with:
           name: Strata.PowerShell
-          path: module/
+          path: |
+            module/
+            nupkg/
 
   ps-module-smoke:
-    # Imports the built module and renders with it on every PowerShell it supports. Each pwsh is
-    # the PowerShell .NET tool pinned to its minor version, so it runs on its own .NET: 7.4 on .NET 8,
-    # 7.5 on .NET 9, 7.6 on .NET 10 (the script checks the runtime it got).
+    # Installs the module from its Gallery package (Save-PSResource) and imports + renders with it on
+    # every PowerShell it supports. Each pwsh is the PowerShell .NET tool pinned to its minor version,
+    # so it runs on its own .NET: 7.4 on .NET 8, 7.5 on .NET 9, 7.6 on .NET 10 (the script checks the
+    # runtime it got).
     name: powershell ${{ matrix.pwsh }} smoke (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     needs: ps-module
@@ -138,6 +168,7 @@ jobs:
           - { os: ubuntu-latest, pwsh: '7.5', dotnet: '9.0.x', runtime: 9 }
           - { os: ubuntu-latest, pwsh: '7.6', dotnet: '10.0.x', runtime: 10 }
           - { os: windows-latest, pwsh: '7.4', dotnet: '8.0.x', runtime: 8 }
+          - { os: windows-latest, pwsh: '7.6', dotnet: '10.0.x', runtime: 10 }
     steps:
       - uses: actions/checkout@v4
 
@@ -156,13 +187,20 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: Strata.PowerShell
-          path: module/
+          path: .
+
+      - name: Install from package
+        id: install
+        shell: pwsh
+        run: |
+          $path = ./scripts/Install-StrataModulePackage.ps1 -PackagePath nupkg -Destination installed
+          "path=$path" >> $env:GITHUB_OUTPUT
 
       - name: Import + render
         shell: bash
         run: |
           set -eo pipefail
           "$RUNNER_TEMP/pwsh/pwsh" -NoProfile -NonInteractive -File scripts/Test-StrataModule.ps1 \
-            -ModulePath module/Strata.PowerShell -ExpectedPowerShell "${{ matrix.pwsh }}" \
+            -ModulePath "${{ steps.install.outputs.path }}" -ExpectedPowerShell "${{ matrix.pwsh }}" \
             -ExpectedRuntimeMajor ${{ matrix.runtime }} | tee smoke.txt
           grep -q strata-smoke-ok smoke.txt

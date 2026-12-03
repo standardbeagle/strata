@@ -9,6 +9,25 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+### Added
+
+- **Strata.PowerShell on the PowerShell Gallery.** `publish.yml` packs the module with
+  `Publish-PSResource`, installs that package and smoke-tests it on PowerShell 7.4, 7.5 and 7.6 (Linux
+  and Windows), then pushes it to the Gallery when the `PSGALLERY_API_KEY` secret is set (otherwise it
+  skips with a notice). The manifest's `ReleaseNotes` points at the tag's CHANGELOG, `LicenseUri` at the
+  repository's LICENSE, and it carries more search tags.
+- **Release versioning dry run**: `scripts/check-release-version.sh <version>` packs everything with
+  `MinVerVersionOverride` and checks the NuGet versions and the module's `ModuleVersion`/`Prerelease`;
+  CI runs it for `1.0.0` (stable, no prerelease) and `1.0.0-rc.1` (module prerelease `rc1`).
+- `SECURITY.md` (private reporting through GitHub security advisories), `CONTRIBUTING.md`, Dependabot
+  (NuGet and GitHub Actions, weekly, grouped), issue and pull request templates.
+
+### Changed
+
+- CI builds and tests on macOS as well as Linux and Windows, and smoke-tests the module on Windows
+  PowerShell 7.6 too. The module smoke jobs now install the Gallery package instead of importing the
+  build output.
+
 ## [0.1.0-alpha.6] — 2026-12-02
 
 CSS-wide keywords, of-type selectors, box shorthands, borders and flex-wrap; faster cascade updates on

@@ -22,9 +22,10 @@
     PrivateData          = @{
         PSData = @{
             # Prerelease = ''
-            Tags         = @('strata', 'tui', 'terminal', 'css', 'PSEdition_Core', 'Windows', 'Linux', 'MacOS')
-            LicenseUri   = 'https://opensource.org/licenses/MIT'
+            Tags         = @('strata', 'tui', 'terminal', 'console', 'cli', 'dashboard', 'css', 'layout', 'PSEdition_Core', 'Windows', 'Linux', 'MacOS')
+            LicenseUri   = 'https://github.com/standardbeagle/strata/blob/main/LICENSE'
             ProjectUri   = 'https://github.com/standardbeagle/strata'
+            # A release build points this at the tag's CHANGELOG (StrataModuleReleaseNotes in the csproj).
             ReleaseNotes = 'https://github.com/standardbeagle/strata/blob/main/CHANGELOG.md'
         }
     }
