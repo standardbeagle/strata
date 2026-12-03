@@ -28,7 +28,7 @@
     <!-- 11.0.0: Terminal.Gui 2.6.0 needs >= 11.0.0 (through Microsoft.Extensions.Options), and
          transitive pinning makes a lower central version a downgrade error. -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
-    <PackageVersion Include="System.Reactive" Version="6.0.1" />
+    <PackageVersion Include="System.Reactive" Version="7.0.0" />
 
     <!-- Layout (Phase 4): Chenrensong's pure-managed Yoga port. Namespace is Facebook.Yoga;
          package id is Yoga.Net. 3.2.x carries CSS Grid support (Display.Grid, grid templates). -->
