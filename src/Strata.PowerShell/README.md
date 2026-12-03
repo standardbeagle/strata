@@ -17,7 +17,9 @@ $layout | Show-StrataView -Stylesheet ./monitor.css
 Requires **PowerShell 7.4 or later** (7.4 runs on .NET 8, 7.5 on .NET 9, 7.6 on .NET 10); the
 module's assemblies target net8.0, so one build loads on all of them. The one exception is
 `Show-StrataApp`, the full-screen Terminal.Gui host: Terminal.Gui 2.x ships net10.0 only, so it needs
-**PowerShell 7.6+** and its assemblies sit in the module's `net10.0/` subfolder, loaded on first use.
+**PowerShell 7.6+** and its assemblies sit in the module's `net10.0/` subfolder, loaded on first use
+into a load context of their own (Terminal.Gui 2.6 is built against System.Text.Json 11, newer than
+the one PowerShell 7.6 runs with).
 Windows PowerShell 5.1 is not supported (`CompatiblePSEditions = 'Core'`).
 
 The module is not on the PowerShell Gallery yet. Each release tag's `publish` workflow run carries

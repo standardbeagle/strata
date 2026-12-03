@@ -23,39 +23,22 @@ foreach ($assemblyName in @('Strata.Dsl')) {
 }
 
 # The full-screen host. Terminal.Gui 2.x ships a net10.0 build only, so Strata.Dsl.TerminalGui and
-# its dependencies sit in the module's net10.0/ subfolder (beside the manifest when the host process
-# already references them, as the tests do) and load the first time Show-StrataApp runs.
+# its dependencies sit in the module's net10.0/ subfolder and load, into a load context of their own
+# (ModuleAssemblyResolver.LoadTerminalGuiHost), the first time Show-StrataApp runs. Returns the host
+# assembly: its types are looked up on it by name, since a [type] literal does not search that
+# context.
 function script:Import-StrataTerminalGui {
-    if ([System.AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'Strata.Dsl.TerminalGui' }) {
-        return
-    }
     if ([System.Environment]::Version.Major -lt 10) {
         throw ("Strata.PowerShell: Show-StrataApp needs PowerShell 7.6 or later (.NET 10): Terminal.Gui 2.x " +
             "has no build for .NET $([System.Environment]::Version.ToString(2)), which PowerShell $($PSVersionTable.PSVersion) runs on. " +
             "Show-StrataView and Start-StrataApp work on this PowerShell.")
     }
-    foreach ($dir in (Join-Path $PSScriptRoot 'net10.0'), $PSScriptRoot) {
-        $candidate = Join-Path $dir 'Strata.Dsl.TerminalGui.dll'
-        if (Test-Path -LiteralPath $candidate) {
-            $hostAssembly = [System.Reflection.Assembly]::LoadFrom($candidate)
-            # Loading the host binds none of its references (they bind when code using them first
-            # runs, possibly on Terminal.Gui's own threads). Bind every reference shipped beside it
-            # now, by name, through the default load context and ModuleAssemblyResolver, so a
-            # missing or unloadable dependency fails here with its name, not mid-app.
-            $pending = [System.Collections.Generic.Queue[System.Reflection.Assembly]]::new()
-            $pending.Enqueue($hostAssembly)
-            $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-            while ($pending.Count -gt 0) {
-                foreach ($reference in $pending.Dequeue().GetReferencedAssemblies()) {
-                    if ($seen.Add($reference.Name) -and (Test-Path -LiteralPath (Join-Path $dir "$($reference.Name).dll"))) {
-                        $pending.Enqueue([System.Reflection.Assembly]::Load($reference))
-                    }
-                }
-            }
-            return
-        }
+    try {
+        [Strata.PSModule.ModuleAssemblyResolver]::LoadTerminalGuiHost()
     }
-    throw "Strata.PowerShell: Strata.Dsl.TerminalGui.dll is not in $(Join-Path $PSScriptRoot 'net10.0'). Import the built module (Strata.PowerShell.csproj's output)."
+    catch [System.IO.FileNotFoundException] {
+        throw "Strata.PowerShell: $($_.Exception.GetBaseException().Message) Import the built module (Strata.PowerShell.csproj's output)."
+    }
 }
 
 $script:StrataHandlers = [System.Collections.Generic.Dictionary[string, scriptblock]]::new()
@@ -259,7 +242,9 @@ function Show-StrataApp {
         [Parameter(Mandatory)][Strata.Dsl.StrataStore]$Store,
         [Parameter(Mandatory)][string]$Stylesheet
     )
-    Import-StrataTerminalGui
+    $hostAssembly = Import-StrataTerminalGui
+    $hostType = $hostAssembly.GetType('Strata.Dsl.TerminalGui.StrataInteractiveHost', $true)
+    $eventType = $hostAssembly.GetType('Strata.Dsl.TerminalGui.StrataUiEvent', $true)
     $path = (Resolve-Path -LiteralPath $Stylesheet).ProviderPath
     Write-StylesheetWarnings $path
     $handlers = $script:StrataHandlers
@@ -270,9 +255,9 @@ function Show-StrataApp {
             & $block $ev
         }
     }.GetNewClosure()
-    $action = [System.Action[string, Strata.Dsl.TerminalGui.StrataUiEvent]]$dispatch
+    $action = $dispatch -as [System.Action[string, object]].GetGenericTypeDefinition().MakeGenericType([string], $eventType)
     $commandNames = [string[]]@($script:StrataHandlers.Keys | Where-Object { $_ -like 'cmd:*' } | ForEach-Object { $_.Substring(4) })
-    [Strata.Dsl.TerminalGui.StrataInteractiveHost]::Run($Layout, $path, $Store, $action, $commandNames)
+    $hostType::Run($Layout, $path, $Store, $action, $commandNames)
 }
 
 Export-ModuleMember -Function Element, Stack, Card, Text, Graph, Button, TextField, List, Show-StrataView, New-StrataStore, Update-StrataStore, Start-StrataApp, Register-StrataCommand, Show-StrataApp
