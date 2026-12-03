@@ -42,17 +42,16 @@ public sealed class ModuleAssemblyResolver : IModuleAssemblyInitializer
             return null;
         }
 
-        var candidate = Path.Combine(ModuleDirectory, name.Name + ".dll");
-        if (File.Exists(candidate))
+        // On .NET 10+ the full-screen host's folder comes first: it holds the net10.0 builds of the
+        // shared dependencies, which Terminal.Gui needs (Wcwidth's net10.0 build has the Rune
+        // overloads its netstandard2.0 build in the module root lacks) and which are supersets of
+        // the root copies the net8.0 Strata assemblies were built against.
+        var directories = Environment.Version.Major >= 10
+            ? new[] { Path.Combine(ModuleDirectory, "net10.0"), ModuleDirectory }
+            : new[] { ModuleDirectory };
+        foreach (var directory in directories)
         {
-            return context.LoadFromAssemblyPath(candidate);
-        }
-
-        // The full-screen host's dependencies (Terminal.Gui, Microsoft.Extensions.*) are net10.0
-        // only and sit in net10.0/; only a .NET 10+ PowerShell loads that host.
-        if (Environment.Version.Major >= 10)
-        {
-            candidate = Path.Combine(ModuleDirectory, "net10.0", name.Name + ".dll");
+            var candidate = Path.Combine(directory, name.Name + ".dll");
             if (File.Exists(candidate))
             {
                 return context.LoadFromAssemblyPath(candidate);
