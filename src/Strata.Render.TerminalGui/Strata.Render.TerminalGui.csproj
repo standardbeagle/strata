@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework />
-    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <!-- net10.0 only: Terminal.Gui 2.6 ships no net8.0 build. -->
     <IsPackable>true</IsPackable>
     <PackageId>StandardBeagle.Strata.Render.TerminalGui</PackageId>
     <Description>Terminal.Gui v2 projection for Strata: reconciles a styled tree into a full-screen View tree, sharing the cascade engine with the Spectre projection.</Description>

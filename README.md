@@ -46,7 +46,8 @@ dotnet add package StandardBeagle.Strata.Adapters.PSObject --prerelease
 
 ## Target framework
 
-Libraries target `net8.0` and `net10.0` and are
+Libraries target `net8.0` and `net10.0` (the two Terminal.Gui packages, `net10.0` only: Terminal.Gui 2.6
+ships no `net8.0` build) and are
 Native AOT / trim compatible. The one exception is `[expr]` typed predicates, which use reflection and are
 opt-in via `CssPredicates.Enable()`.
 

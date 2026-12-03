@@ -5,7 +5,13 @@
 
        net8.0 only: a net8.0 assembly loads on PowerShell 7.4 (.NET 8), 7.5 (.NET 9) and 7.6+
        (.NET 10), and every Strata library the module uses multi-targets net8.0. A net10.0 build
-       would not load on 7.4/7.5. -->
+       would not load on 7.4/7.5.
+
+       The exception is the full-screen host: Terminal.Gui 2.x ships net10.0 only, so
+       Strata.Dsl.TerminalGui is net10.0 only. Its build output (with Terminal.Gui and the rest of
+       its dependencies) is laid out in the module's net10.0/ subfolder, and the script module loads
+       it the first time Show-StrataApp runs, on PowerShell 7.6+ (.NET 10). Everything else works on
+       7.4 and 7.5 as before. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <IsPackable>false</IsPackable>
@@ -22,7 +28,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Strata.Dsl\Strata.Dsl.csproj" />
-    <ProjectReference Include="..\Strata.Dsl.TerminalGui\Strata.Dsl.TerminalGui.csproj" />
+    <!-- Build order only (net10.0 cannot be referenced from net8.0): LayOutTerminalGuiHost copies
+         its output into net10.0/. -->
+    <ProjectReference Include="..\Strata.Dsl.TerminalGui\Strata.Dsl.TerminalGui.csproj"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Private="false" />
     <!-- Compile-only: the hosting PowerShell supplies System.Management.Automation. ExcludeAssets=runtime
          keeps the 5.1 reference assembly out of the module folder (CopyLocalLockFileAssemblies would
          otherwise copy it). -->
@@ -65,5 +74,12 @@
   <Target Name="LayOutModule" AfterTargets="Build" DependsOnTargets="MinVer">
     <StampModuleManifest Source="$(MSBuildProjectDirectory)/Strata.PowerShell.psd1" Destination="$(OutDir)Strata.PowerShell.psd1" Version="$(MinVerMajor).$(MinVerMinor).$(MinVerPatch)" Prerelease="$(MinVerPreRelease)" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)/Strata.PowerShell.psm1;$(MSBuildProjectDirectory)/README.md;$(MSBuildThisFileDirectory)../../LICENSE" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="LayOutTerminalGuiHost" AfterTargets="Build">
+    <ItemGroup>
+      <_StrataTuiFile Include="$(MSBuildThisFileDirectory)../Strata.Dsl.TerminalGui/bin/$(Configuration)/net10.0/**/*" />
+    </ItemGroup>
+    <Error Condition="'@(_StrataTuiFile)' == ''" Text="Strata.Dsl.TerminalGui has no net10.0 build output under ../Strata.Dsl.TerminalGui/bin/$(Configuration)/net10.0/." />
+    <Copy SourceFiles="@(_StrataTuiFile)" DestinationFiles="@(_StrataTuiFile->'$(OutDir)net10.0/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 </Project>

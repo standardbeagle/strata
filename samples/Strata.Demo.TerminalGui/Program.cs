@@ -4,7 +4,10 @@ using Strata.Css;
 using Strata.Interaction;
 using Strata.Properties.Styling;
 using Strata.Render.TerminalGui;
-using Terminal.Gui;
+using Terminal.Gui.App;
+using Terminal.Gui.Drivers;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
 using ITreeNode = Strata.ITreeNode;
 
 // Show-Processes: a full-screen process explorer driven entirely by a stylesheet, sharing the
@@ -69,16 +72,15 @@ if (Console.IsOutputRedirected || Console.IsInputRedirected)
     var view = projection.Project(table, result);
     Console.WriteLine(
         $"Show-Processes (headless): projected {projection.LiveViewCount} views, " +
-        $"root has {view.Subviews.Count} rows. Run in a real terminal for the interactive UI.");
+        $"root has {view.SubViews.Count} rows. Run in a real terminal for the interactive UI.");
     projection.Dispose();
     return;
 }
 
-Application.Init();
+var app = Application.Create().Init();
 try
 {
-    var top = new Toplevel();
-    var window = new Window
+    using var window = new Window
     {
         Title = "Show-Processes — Strata + Terminal.Gui (q to quit, j/k or arrows to move)",
         X = 0,
@@ -86,7 +88,6 @@ try
         Width = Dim.Fill(),
         Height = Dim.Fill(),
     };
-    top.Add(window);
 
     // Live input source: Terminal.Gui keystrokes feed the same IInputSource the interaction layer
     // already speaks. The dispatcher routes them to the FocusController via the command: bindings.
@@ -112,7 +113,7 @@ try
             focusedView.SetFocus();
         }
 
-        window.SetNeedsDisplay();
+        window.SetNeedsDraw();
     }
 
     focus = new FocusController(rows, onChange: OnFocusChanged);
@@ -126,7 +127,7 @@ try
     {
         if (key.KeyCode == KeyCode.Q || key.KeyCode == KeyCode.Esc)
         {
-            Application.RequestStop(top);
+            app.RequestStop(window);
             key.Handled = true;
             return;
         }
@@ -140,18 +141,16 @@ try
         }
     };
 
-    // kill/SIGTERM/a closed terminal: leave the loop so Shutdown restores the terminal.
-    using (TerminalSignalGuard.Install())
+    // kill/SIGTERM/a closed terminal: leave the loop so disposing the app restores the terminal.
+    using (TerminalSignalGuard.Install(app))
     {
-        Application.Run(top);
+        app.Run(window);
     }
-
-    top.Dispose();
 }
 finally
 {
     projection.Dispose();
-    Application.Shutdown();
+    app.Dispose();
 }
 
 // A process row as a Strata tree node. Reference identity (so the projection's reconciliation map

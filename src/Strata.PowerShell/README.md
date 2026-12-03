@@ -15,8 +15,12 @@ $layout | Show-StrataView -Stylesheet ./monitor.css
 ## Install
 
 Requires **PowerShell 7.4 or later** (7.4 runs on .NET 8, 7.5 on .NET 9, 7.6 on .NET 10); the
-module's assemblies target net8.0, so one build loads on all of them. Windows PowerShell 5.1 is not
-supported (`CompatiblePSEditions = 'Core'`).
+module's assemblies target net8.0, so one build loads on all of them. The one exception is
+`Show-StrataApp`, the full-screen Terminal.Gui host: Terminal.Gui 2.x ships net10.0 only, so it needs
+**PowerShell 7.6+** and its assemblies sit in the module's `net10.0/` subfolder, loaded on first use
+into a load context of their own (Terminal.Gui 2.6 is built against System.Text.Json 11, newer than
+the one PowerShell 7.6 runs with).
+Windows PowerShell 5.1 is not supported (`CompatiblePSEditions = 'Core'`).
 
 The module is not on the PowerShell Gallery yet. Each release tag's `publish` workflow run carries
 `Strata.PowerShell-<version>.zip`; every CI run carries the `Strata.PowerShell` artifact. Unzip the
@@ -115,7 +119,8 @@ and a live dashboard lists them under every frame until the file is fixed.
 - `Register-StrataCommand -Name '<name>' -Action { param($ctx) ... }` — handler for a CSS
   `command: "<name>" when "key.…"` keymap.
 - `Show-StrataApp -Layout $layout -Store $store -Stylesheet ./app.css` — blocks on the full-screen
-  Terminal.Gui loop (Tab/arrows move focus, Enter activates, Esc quits). Headless-safe.
+  Terminal.Gui loop (Tab/arrows move focus, Enter activates, Esc quits). Headless-safe. PowerShell
+  7.6+ only (Terminal.Gui 2.x is net10.0 only); on 7.4/7.5 it stops with a message saying so.
 
 See `samples/Strata.Demo.PowerShell/db-query.ps1`.
 

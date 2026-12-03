@@ -65,8 +65,49 @@ try {
     Update-StrataStore $store -Append '$.history' -Value 12 -Cap 4
     Update-StrataStore $store -Set '$.latency' -Value 12
 
-    # Strata.Dsl.TerminalGui and Terminal.Gui load without starting the full-screen loop.
-    $null = [Strata.Dsl.TerminalGui.StrataUiEvent]
+    # The full-screen host (net10.0/: Terminal.Gui 2.x is net10.0 only) loads on .NET 10, into a
+    # load context of its own, without starting the loop; on an older .NET, Show-StrataApp says it
+    # needs PowerShell 7.6. Types are looked up by name on the loaded assemblies: a [type] literal
+    # does not search the host's context.
+    $loadHost = { Import-StrataTerminalGui }
+    if ([System.Environment]::Version.Major -ge 10) {
+        $hostAssembly = & $module $loadHost
+        $context = [System.Runtime.Loader.AssemblyLoadContext]::GetLoadContext($hostAssembly)
+        $hostDir = [System.IO.Path]::GetFullPath((Join-Path $module.ModuleBase 'net10.0'))
+        $loaded = @{}
+        foreach ($assembly in $context.Assemblies) { $loaded[$assembly.GetName().Name] = $assembly }
+        foreach ($name in 'Strata.Dsl.TerminalGui', 'Strata.Render.TerminalGui', 'Terminal.Gui', 'Wcwidth') {
+            if (-not $loaded.ContainsKey($name)) { throw "$name was not loaded into the host's context ($($context.Name))." }
+            if (-not $loaded[$name].Location.StartsWith($hostDir, [System.StringComparison]::Ordinal)) {
+                throw "$name loaded from $($loaded[$name].Location), not the module's net10.0 folder."
+            }
+            Write-Host "$name $($loaded[$name].GetName().Version) from $($loaded[$name].Location)"
+        }
+        # Shared with the module: Strata.Dsl (the host's API takes its element and store) and the
+        # framework's System.Text.Json (the store's state), whatever version Terminal.Gui references.
+        $shared = @{ 'Strata.Dsl' = [Strata.Dsl.StrataConsole].Assembly; 'System.Text.Json' = [System.Text.Json.Nodes.JsonObject].Assembly }
+        foreach ($name in $shared.Keys) {
+            if ($context.LoadFromAssemblyName([System.Reflection.AssemblyName]::new($name)) -ne $shared[$name]) {
+                throw "$name is not shared between the host's context and the module's."
+            }
+        }
+        if (-not $loaded['Terminal.Gui'].GetType('Terminal.Gui.Views.Window', $true)) { throw 'Terminal.Gui.Views.Window did not resolve.' }
+        if (-not $hostAssembly.GetType('Strata.Dsl.TerminalGui.StrataInteractiveHost', $true)) { throw 'StrataInteractiveHost did not resolve.' }
+
+        # With stdio redirected (CI) Show-StrataApp projects the app into Terminal.Gui views once and
+        # returns, without entering the full-screen loop: proof the host runs, not just loads.
+        if ([Console]::IsOutputRedirected -or [Console]::IsInputRedirected) {
+            $app = Stack -Class 'root' { Text 'strata-host-ok'; Button 'Go' -OnSelect { } }
+            $summary = Show-StrataApp -Layout $app -Store $store -Stylesheet $css
+            Write-Host $summary
+            if ("$summary" -notlike 'Strata interactive (headless): projected * views*') { throw "Show-StrataApp returned '$summary'." }
+        }
+    }
+    else {
+        $refused = $false
+        try { & $module $loadHost } catch { $refused = "$_" -like '*PowerShell 7.6*' }
+        if (-not $refused) { throw 'Show-StrataApp should refuse to load Terminal.Gui on .NET < 10 with a message naming PowerShell 7.6.' }
+    }
 }
 finally {
     Remove-Item -LiteralPath $css -ErrorAction SilentlyContinue

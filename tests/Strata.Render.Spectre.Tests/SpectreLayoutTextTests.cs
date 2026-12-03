@@ -28,7 +28,7 @@ public sealed class SpectreLayoutTextTests
         // An absolute label with auto size anchored to the bottom-right corner of a 30x4 panel.
         // Unmeasured (the layout pass without a text selector) it is 0x0, so its corner sits on
         // the panel's corner and the text spills past it: "NEW" drawn at column 30, row 4.
-        // Measured it is 3x1 and ends at the corner: column 27, row 3.
+        // Measured it is 3x1 and ends at the corner: column 27, row 3, painted on the panel's rows.
         var root = new Node("Panel", "panel")
             .Add(new Node("Body", text: "body"))
             .Add(new Node("Badge", "badge", text: "NEW"));
@@ -49,8 +49,8 @@ public sealed class SpectreLayoutTextTests
 
         unmeasured.GetRect(badge).Should().Be(new Rect(30, 4, 0, 0));
         measured.GetRect(badge).Should().Be(new Rect(27, 3, 3, 1));
-        Lines(before).Should().Equal("body", "", "", "", "", new string(' ', 30) + "NEW");
-        Lines(after).Should().Equal("body", "", "", "", new string(' ', 27) + "NEW");
+        Lines(before).Should().Equal("body", "", "", "", new string(' ', 30) + "NEW");
+        Lines(after).Should().Equal("body", "", "", new string(' ', 27) + "NEW");
     }
 
     [Fact]

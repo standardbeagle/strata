@@ -1,7 +1,11 @@
 using Strata.Core;
 using Strata.Css;
 using Strata.Properties.Styling;
-using Terminal.Gui;
+using Terminal.Gui.Drawing;
+using Terminal.Gui.Drivers;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
 
 namespace Strata.Render.TerminalGui.Tests;
 
@@ -51,7 +55,7 @@ public sealed class TerminalGuiProjectionTests
         var view = projection.Project(table, cascade.Compute(table, sheet));
 
         view.Should().NotBeOfType<Label>();
-        view.Subviews.Should().HaveCount(rows.Length);
+        view.SubViews.Should().HaveCount(rows.Length);
         projection.LiveViewCount.Should().Be(rows.Length + 1); // table + rows
     }
 
@@ -64,14 +68,14 @@ public sealed class TerminalGuiProjectionTests
 
         var result = cascade.Compute(table, sheet);
         var first = projection.Project(table, result);
-        var firstRowView = first.Subviews[0];
+        var firstRowView = first.SubViews.ElementAt(0);
 
         // Re-project against an equivalent cascade: the row's view object must be reused, not rebuilt,
         // so any focus living on it survives the re-cascade.
         var second = projection.Project(table, cascade.Compute(table, sheet));
 
         second.Should().BeSameAs(first);
-        second.Subviews[0].Should().BeSameAs(firstRowView);
+        second.SubViews.ElementAt(0).Should().BeSameAs(firstRowView);
     }
 
     [Fact]
@@ -87,7 +91,7 @@ public sealed class TerminalGuiProjectionTests
         table.Add(added);
         var view = projection.Project(table, cascade.Compute(table, sheet));
 
-        view.Subviews.Should().HaveCount(3);
+        view.SubViews.Should().HaveCount(3);
         projection.LiveViewCount.Should().Be(4); // table + 3 rows
     }
 
@@ -99,13 +103,13 @@ public sealed class TerminalGuiProjectionTests
         using var projection = new TerminalGuiProjection();
 
         var first = projection.Project(table, cascade.Compute(table, sheet));
-        var removedView = first.Subviews[2];
+        var removedView = first.SubViews.ElementAt(2);
 
         table.Remove(rows[2]);
         var view = projection.Project(table, cascade.Compute(table, sheet));
 
-        view.Subviews.Should().HaveCount(2);
-        view.Subviews.Should().NotContain(removedView);
+        view.SubViews.Should().HaveCount(2);
+        view.SubViews.Should().NotContain(removedView);
         projection.LiveViewCount.Should().Be(3); // table + 2 surviving rows
     }
 
@@ -135,7 +139,7 @@ public sealed class TerminalGuiProjectionTests
 
         var view = projection.Project(leaf, cascade.Compute(leaf, sheet));
 
-        view.ColorScheme.Normal.Foreground.Should().Be(new Terminal.Gui.Color(255, 0, 0));
+        view.GetScheme().Normal.Foreground.Should().Be(new Terminal.Gui.Drawing.Color(255, 0, 0));
     }
 
     [Fact]
@@ -149,14 +153,14 @@ public sealed class TerminalGuiProjectionTests
         using var projection = new TerminalGuiProjection();
 
         var first = projection.Project(table, cascade.Compute(table, sheet));
-        var rowView = first.Subviews[0];
-        rowView.ColorScheme.Normal.Foreground.Should().Be(new Terminal.Gui.Color(170, 170, 170)); // white
+        var rowView = first.SubViews.ElementAt(0);
+        rowView.GetScheme().Normal.Foreground.Should().Be(new Terminal.Gui.Drawing.Color(170, 170, 170)); // white
 
         rows[0].AddPseudoState("focused");
         var second = projection.Project(table, cascade.Compute(table, sheet));
 
-        second.Subviews[0].Should().BeSameAs(rowView);
-        rowView.ColorScheme.Normal.Foreground.Should().Be(new Terminal.Gui.Color(0, 255, 0));
+        second.SubViews.ElementAt(0).Should().BeSameAs(rowView);
+        rowView.GetScheme().Normal.Foreground.Should().Be(new Terminal.Gui.Drawing.Color(0, 255, 0));
     }
 
     [Fact]
@@ -207,7 +211,7 @@ public sealed class TerminalGuiProjectionTests
     // ---- Popup / modal / dialog ----
 
     [Fact]
-    public void Dialog_kind_projects_to_a_modal_titled_window()
+    public void Dialog_kind_projects_to_a_focusable_titled_window()
     {
         var dialog = new RenderTestNode(
             "Dialog",
@@ -219,7 +223,9 @@ public sealed class TerminalGuiProjectionTests
         var view = projection.Project(dialog, cascade.Compute(dialog, sheet));
 
         view.Should().BeOfType<Window>();
-        ((Window)view).Modal.Should().BeTrue("a dialog routes input to itself until dismissed");
+        // Terminal.Gui 2.x has no Modal flag on a subview window (a window is modal only when run);
+        // the dialog still takes focus, so Tab and keys reach it.
+        view.CanFocus.Should().BeTrue();
         ((Window)view).Title?.ToString().Should().Contain("Confirm");
     }
 
@@ -241,8 +247,8 @@ public sealed class TerminalGuiProjectionTests
 
         var lowView = ((RenderTestNode)low).Let(projection);
         var highView = ((RenderTestNode)high).Let(projection);
-        var lowZ = view.Subviews.IndexOf(lowView);
-        var highZ = view.Subviews.IndexOf(highView);
+        var lowZ = view.SubViews.ToList().IndexOf(lowView);
+        var highZ = view.SubViews.ToList().IndexOf(highView);
         lowZ.Should().BeGreaterThan(highZ, "the higher z-index sits frontmost in the subview order");
     }
 

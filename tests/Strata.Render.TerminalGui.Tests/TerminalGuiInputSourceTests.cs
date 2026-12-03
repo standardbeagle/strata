@@ -1,7 +1,11 @@
 using Strata.Core;
 using Strata.Css;
 using Strata.Interaction;
-using Terminal.Gui;
+using Terminal.Gui.Drawing;
+using Terminal.Gui.Drivers;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
 
 namespace Strata.Render.TerminalGui.Tests;
 

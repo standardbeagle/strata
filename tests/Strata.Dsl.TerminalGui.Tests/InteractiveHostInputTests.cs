@@ -5,7 +5,11 @@ using Strata.Dsl;
 using Strata.Dsl.TerminalGui;
 using Strata.Interaction;
 using Strata.Render.TerminalGui;
-using Terminal.Gui;
+using Terminal.Gui.Drawing;
+using Terminal.Gui.Drivers;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
 using Xunit;
 
 namespace Strata.Dsl.TerminalGui.Tests;

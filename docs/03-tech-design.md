@@ -329,8 +329,8 @@ Layout is optional. If no node declares `display`, padding, margin, or a positio
 
 1. Walks the styled+laid-out tree depth-first.
 2. For leaf-like nodes, emits `Markup` or `Text` with cascaded color/decoration.
-3. For container nodes with `display: grid`, emits a Spectre `Grid` or, when absolute positioning is in play, a `Canvas`.
-4. Borders, panels, padding from `Panel` widget.
+3. For container nodes with `display: grid`, emits a Spectre `Grid`; when absolute positioning is in play, composes the container on a grid of cells (`CellCanvas`): in-flow content first, then each absolute child painted over it at its layout rect in `z-index` order (later sibling on top among equals). Painting splits text by Unicode scalar with the layout pass's `CellText` widths and never leaves half a wide character.
+4. Dialogs (`Dialog`/`Modal`/`Popup`) draw as a rounded `Panel` with the title in the top border. With a layout the panel is the size of the dialog's box, with a blank cell inside the border on every side; `ComputeLayout` reserves that frame (2 cells per edge, plus declared padding; a CSS `border` on a dialog is the frame's border cell, not an extra one) and a minimum width of the title plus 4, so the measured box is the drawn one.
 5. Color values resolve through Spectre's `Color` (we don't roll our own — we adopt Spectre's color value and downgrade logic wholesale).
 
 The projection is stateless. Given the same `cascade + layout`, it emits the same `IRenderable`. ps-bash invokes `AnsiConsole.Write(renderable)` and is done.

@@ -7,7 +7,7 @@ Set-StrictMode -Version Latest
 # net10.0 build loads by path on PowerShell 7.4 (.NET 8) without complaint, but none of its types
 # resolve, so every command later fails with "Unable to find type [Strata.Dsl...]". Say so now.
 # (Reads the System.Runtime reference from metadata: nothing in the assembly has to bind.)
-foreach ($assemblyName in 'Strata.Dsl', 'Strata.Dsl.TerminalGui') {
+foreach ($assemblyName in @('Strata.Dsl')) {
     $assembly = [System.AppDomain]::CurrentDomain.GetAssemblies() |
         Where-Object { $_.GetName().Name -eq $assemblyName } | Select-Object -First 1
     if (-not $assembly) {
@@ -19,6 +19,25 @@ foreach ($assemblyName in 'Strata.Dsl', 'Strata.Dsl.TerminalGui') {
             "but PowerShell $($PSVersionTable.PSVersion) runs on .NET $([System.Environment]::Version.ToString(2)). " +
             "Use the packaged module (its assemblies target net8.0 and load on PowerShell 7.4 and later), " +
             "or a PowerShell whose .NET is $($runtimeRef.Version.Major) or newer.")
+    }
+}
+
+# The full-screen host. Terminal.Gui 2.x ships a net10.0 build only, so Strata.Dsl.TerminalGui and
+# its dependencies sit in the module's net10.0/ subfolder and load, into a load context of their own
+# (ModuleAssemblyResolver.LoadTerminalGuiHost), the first time Show-StrataApp runs. Returns the host
+# assembly: its types are looked up on it by name, since a [type] literal does not search that
+# context.
+function script:Import-StrataTerminalGui {
+    if ([System.Environment]::Version.Major -lt 10) {
+        throw ("Strata.PowerShell: Show-StrataApp needs PowerShell 7.6 or later (.NET 10): Terminal.Gui 2.x " +
+            "has no build for .NET $([System.Environment]::Version.ToString(2)), which PowerShell $($PSVersionTable.PSVersion) runs on. " +
+            "Show-StrataView and Start-StrataApp work on this PowerShell.")
+    }
+    try {
+        [Strata.PSModule.ModuleAssemblyResolver]::LoadTerminalGuiHost()
+    }
+    catch [System.IO.FileNotFoundException] {
+        throw "Strata.PowerShell: $($_.Exception.GetBaseException().Message) Import the built module (Strata.PowerShell.csproj's output)."
     }
 }
 
@@ -223,6 +242,9 @@ function Show-StrataApp {
         [Parameter(Mandatory)][Strata.Dsl.StrataStore]$Store,
         [Parameter(Mandatory)][string]$Stylesheet
     )
+    $hostAssembly = Import-StrataTerminalGui
+    $hostType = $hostAssembly.GetType('Strata.Dsl.TerminalGui.StrataInteractiveHost', $true)
+    $eventType = $hostAssembly.GetType('Strata.Dsl.TerminalGui.StrataUiEvent', $true)
     $path = (Resolve-Path -LiteralPath $Stylesheet).ProviderPath
     Write-StylesheetWarnings $path
     $handlers = $script:StrataHandlers
@@ -233,9 +255,9 @@ function Show-StrataApp {
             & $block $ev
         }
     }.GetNewClosure()
-    $action = [System.Action[string, Strata.Dsl.TerminalGui.StrataUiEvent]]$dispatch
+    $action = $dispatch -as [System.Action[string, object]].GetGenericTypeDefinition().MakeGenericType([string], $eventType)
     $commandNames = [string[]]@($script:StrataHandlers.Keys | Where-Object { $_ -like 'cmd:*' } | ForEach-Object { $_.Substring(4) })
-    [Strata.Dsl.TerminalGui.StrataInteractiveHost]::Run($Layout, $path, $Store, $action, $commandNames)
+    $hostType::Run($Layout, $path, $Store, $action, $commandNames)
 }
 
 Export-ModuleMember -Function Element, Stack, Card, Text, Graph, Button, TextField, List, Show-StrataView, New-StrataStore, Update-StrataStore, Start-StrataApp, Register-StrataCommand, Show-StrataApp

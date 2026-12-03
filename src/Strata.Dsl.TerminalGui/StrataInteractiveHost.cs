@@ -5,7 +5,11 @@ using Strata.Css;
 using Strata.Interaction;
 using Strata.Properties.Styling;
 using Strata.Render.TerminalGui;
-using Terminal.Gui;
+using Terminal.Gui.App;
+using Terminal.Gui.Drivers;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
 
 namespace Strata.Dsl.TerminalGui;
 
@@ -178,7 +182,7 @@ public sealed class StrataInteractiveHost
             Rebind();
             var view = projection.Project(root, cascade.Compute(root, stylesheet));
             return $"Strata interactive (headless): projected {projection.LiveViewCount} views, " +
-                   $"root has {view.Subviews.Count} children. Run in a real terminal for the UI.";
+                   $"root has {view.SubViews.Count} children. Run in a real terminal for the UI.";
         }
 
         return host.RunLoop(stylesheet, cascade, projection, Rebind);
@@ -191,12 +195,10 @@ public sealed class StrataInteractiveHost
         Action rebind)
     {
         EventHandler? onStoreChanged = null;
-        Application.Init();
+        var app = Application.Create().Init();
         try
         {
-            var top = new Toplevel();
-            var window = new Window { Width = Dim.Fill(), Height = Dim.Fill() };
-            top.Add(window);
+            using var window = new Window { Width = Dim.Fill(), Height = Dim.Fill() };
 
             using var input = new TerminalGuiInputSource();
             var commands = new CommandRegistry();
@@ -217,10 +219,10 @@ public sealed class StrataInteractiveHost
                 projection.Project(_root, current);
                 interaction.Reconcile(_root, current);
                 WireWidgetEvents(projection);
-                window.SetNeedsDisplay();
+                window.SetNeedsDraw();
             }
 
-            onStoreChanged = (_, _) => Application.Invoke(Render);
+            onStoreChanged = (_, _) => app.Invoke(Render);
             _store.Changed += onStoreChanged;
 
             rebind();
@@ -234,7 +236,7 @@ public sealed class StrataInteractiveHost
             {
                 if (key.KeyCode == KeyCode.Esc)
                 {
-                    Application.RequestStop(top);
+                    app.RequestStop(window);
                     key.Handled = true;
                     return;
                 }
@@ -247,14 +249,13 @@ public sealed class StrataInteractiveHost
                 }
             };
 
-            // A stop signal (kill, a closed terminal) ends the loop so Shutdown below restores the
+            // A stop signal (kill, a closed terminal) ends the loop so disposing the app below restores the
             // terminal, instead of leaving it in the alternate screen with echo off.
-            using (TerminalSignalGuard.Install())
+            using (TerminalSignalGuard.Install(app))
             {
-                Application.Run(top);
+                app.Run(window);
             }
 
-            top.Dispose();
             return "ok";
         }
         finally
@@ -264,8 +265,21 @@ public sealed class StrataInteractiveHost
                 _store.Changed -= onStoreChanged;
             }
 
-            Application.Shutdown();
+            app.Dispose();
         }
+    }
+
+    /// <summary>
+    /// The item on <paramref name="list"/>'s selected row, or <see langword="null"/> with none
+    /// selected: what an <c>on-enter</c> handler receives when Enter accepts the list.
+    /// </summary>
+    public static object? SelectedItem(ListView list)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        var source = list.Source;
+        return list.SelectedItem is int row && source is not null && row >= 0 && row < source.Count
+            ? source.ToList()[row]
+            : null;
     }
 
     // Views whose widget events are wired, keyed by the view (weakly): a view rebuilt for the same
@@ -281,7 +295,7 @@ public sealed class StrataInteractiveHost
             switch (view)
             {
                 case Button button when element.TryGetAttribute("on-select", out var id) && id is string sid:
-                    button.Accept += (_, _) => _invokeHandler(sid, new StrataUiEvent(_store, element, null));
+                    button.Accepted += (_, _) => _invokeHandler(sid, new StrataUiEvent(_store, element, null));
                     _wired.Add(view, element);
                     break;
                 case TextField field when element.TryGetAttribute("bind-value", out _) || element.TryGetAttribute("on-change", out _):
@@ -298,7 +312,8 @@ public sealed class StrataInteractiveHost
                     _wired.Add(view, element);
                     break;
                 case ListView list when element.TryGetAttribute("on-enter", out var id) && id is string lid:
-                    list.OpenSelectedItem += (_, args) => _invokeHandler(lid, new StrataUiEvent(_store, element, args.Value));
+                    // Enter (or a double click) on a row accepts the list; the event carries the row's item.
+                    list.Accepted += (_, _) => _invokeHandler(lid, new StrataUiEvent(_store, element, SelectedItem(list)));
                     _wired.Add(view, element);
                     break;
             }

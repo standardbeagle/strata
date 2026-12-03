@@ -103,6 +103,53 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 - **`Show-Styled` is now `Show-StrataView`** (Strata.PowerShell), so every verb-noun command in the
   module carries the `Strata` prefix. ps-bash ships its own `Show-Styled`/`Format-Styled`, and
   importing both modules made one shadow the other. No alias keeps the old name.
+- **Absolute children in the Spectre projection overlay the content** instead of being drawn on
+  lines of their own below it. With a layout, a container with `position: absolute` children is
+  composed on a grid of terminal cells: its in-flow children first (inside its cell `padding`), then
+  each absolute child painted over them at its layout rect, in ascending `z-index` (the later
+  sibling on top among equals). A badge at `top: 1; left: 5` now replaces the cells of row 1 from
+  column 5; a popup dialog covers the rows under it. Cells are split by Unicode scalar with
+  `CellText` widths, and painting over half of a wide character blanks its other half. Text is
+  sanitised before it is painted, so control and bidi characters stay replaced. The grid is at least
+  as tall as the container's box. In a container with a CSS `border` the grid is its padding box:
+  absolute children overlay inside the border (`top`/`left` count from it) and the box is drawn the
+  width the layout gave it.
+- **A dialog's measured box is the panel drawn for it.** `SpectreProjection.ComputeLayout` reserves
+  a `Dialog`/`Modal`/`Popup` node's frame: 2 cells on every edge (the border and a blank cell inside
+  it) on top of any declared cell padding (per side), and a `min-width` of the title's width plus 4 so the
+  title is not cut. Before, a dialog leaf was measured by its text alone, so `Delete file?` laid out
+  12×1 while the panel drew 16×3 over the next sibling. With a layout the panel is drawn the size of
+  the box (its `Width`), with the blank cell inside the border on every side and its content where
+  the layout put it. A stylesheet that declares no layout property still gets a trivial layout and
+  the unchanged document-order rendering. Pass `Project` the layout from `ComputeLayout`; a layout
+  from `YogaLayoutPass` directly has no room for the frame. A CSS `border` on a dialog is not
+  another ring: the layout pass's border cell is where the frame is drawn, so only the blank cell is
+  added on top of it, and the frame stays rounded.
+- **Terminal.Gui 2.6.0** (latest stable, MIT) replaces the `2.0.0-prealpha.216` pin. It ships
+  `net10.0` only, so `Strata.Render.TerminalGui` and `Strata.Dsl.TerminalGui` now target `net10.0`
+  only (PowerShell 7.6+). API moves: the instance application model (`Application.Create().Init()`,
+  `app.Run(window)`, `app.RequestStop`, `app.Invoke`, `app.Dispose()` instead of
+  `Application.Init/Run/Shutdown` and `Toplevel`), `Scheme` via `View.SetScheme` instead of
+  `ColorScheme`, `SubViews`, `MoveSubViewToEnd`, `Button.Accepted`, and a list's `Accepted` (Enter)
+  instead of `OpenSelectedItem`. A projected dialog `Window` is no longer flagged `Modal` (2.x makes
+  a window modal only when it is run).
+- **Strata.PowerShell keeps loading on PowerShell 7.4 and 7.5.** The module stays `net8.0`; the
+  full-screen host (`Strata.Dsl.TerminalGui`, Terminal.Gui and its dependencies, all `net10.0`) is
+  laid out in the module's `net10.0/` subfolder and loaded the first time `Show-StrataApp` runs,
+  which needs PowerShell 7.6+ and on 7.4/7.5 stops with a message saying so. The host loads into an
+  `AssemblyLoadContext` of its own (`ModuleAssemblyResolver.LoadTerminalGuiHost`), with every
+  dependency bound up front: Terminal.Gui 2.6 references System.Text.Json and
+  Microsoft.Extensions.* 11.0 and Wcwidth's net10.0 build, and PowerShell 7.6's default context
+  holds the framework's System.Text.Json 10.0 and refuses an 11.0 reference. Strata's own
+  assemblies and the framework's are shared with the module (the host takes Strata.Dsl's element
+  and store, whose state is a `JsonObject`); the rest come from `net10.0/`. The manifest's
+  `RequiredAssemblies` is `Strata.Dsl.dll` alone.
+- **`TerminalSignalGuard.Install(IApplication app)`** replaces the parameterless `Install()`, which
+  stopped the static `Application`.
+- Package pins: `Wcwidth` 5.0.2 (Terminal.Gui 2.6 needs ≥ 5.0.2; `CellText` calls its `int`
+  overload, which every target has), `Microsoft.Extensions.DependencyInjection.Abstractions` 11.0.0
+  (Terminal.Gui 2.6 needs ≥ 11.0.0). The `System.Text.Json` 8.0.5 security pin is removed:
+  Terminal.Gui 2.6 brings 11.0.0.
 
 ### Fixed
 

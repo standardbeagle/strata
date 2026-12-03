@@ -19,10 +19,11 @@ namespace Strata.Render.Spectre;
 /// <para>When a <see cref="LayoutResult"/> is supplied (the Phase 4 overload
 /// <see cref="Project(ITreeNode, ICascadeResult, LayoutResult)"/>), layout is honored:
 /// a <c>display: grid</c> container emits a Spectre <see cref="Grid"/> sized to its
-/// <c>grid-template-columns</c>, and a container holding absolutely-positioned children
-/// emits a <see cref="Canvas"/>-free composition that places each child at its computed
-/// rect origin via a <see cref="Layout"/>-style absolute layer (built with
-/// <see cref="Grid"/> padding). The no-layout overload renders in document order.
+/// <c>grid-template-columns</c>, and a container holding absolutely-positioned children is
+/// composed on a grid of cells: its in-flow content first, then each absolute child painted over
+/// it at its computed rect, in ascending <c>z-index</c> (document order among equals), so an
+/// overlay covers the content under it. A dialog is drawn the size of its box. The no-layout
+/// overload renders in document order.
 /// <see cref="Project(ITreeNode, ICascadeResult, Strata.Layout.Yoga.Size)"/> computes the layout itself
 /// (<see cref="ComputeLayout"/>), measuring each leaf by the text this projection draws
 /// (<see cref="DrawnText"/>).</para>
@@ -82,14 +83,30 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     /// <summary>
     /// Compute the layout this projection should draw with: <see cref="YogaLayoutPass"/> over
     /// <paramref name="available"/> cells, measuring each <c>auto</c>-sized leaf by
-    /// <see cref="DrawnText"/>, so a box is as large as the text drawn in it. Prefer this to calling
-    /// <see cref="YogaLayoutPass"/> yourself, which measures no text unless handed a selector.
+    /// <see cref="DrawnText"/>, so a box is as large as the text drawn in it. A dialog's box also
+    /// holds the frame drawn around it: its rounded border and one blank cell inside it on every
+    /// side (2 cells per edge, added to any declared <c>padding</c>; a CSS <c>border</c> on a dialog is
+    /// that border cell, not another one), and it is at least as wide as
+    /// its title needs (the title's width plus 4). Prefer this to calling
+    /// <see cref="YogaLayoutPass"/> yourself, which measures no text and no frame.
     /// </summary>
+    /// <remarks>
+    /// The frame is layout the projection adds, not layout the stylesheet asked for: a tree whose
+    /// stylesheet declares no layout property still gets <see cref="LayoutResult.TrivialResult"/>
+    /// and renders in document order.
+    /// </remarks>
     public LayoutResult ComputeLayout(ITreeNode root, ICascadeResult cascade, Strata.Layout.Yoga.Size available)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(cascade);
-        return YogaLayoutPass.Compute(root, cascade, available, DrawnText);
+        var layout = YogaLayoutPass.Compute(root, cascade, available, DrawnText);
+        if (layout.Trivial || !ContainsDialog(root))
+        {
+            return layout;
+        }
+
+        var framed = new DialogChromeCascade(cascade, IsDialog, DrawnTitleWidth);
+        return YogaLayoutPass.Compute(root, framed, available, DrawnText);
     }
 
     /// <summary>
@@ -104,7 +121,7 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     /// The text this projection draws for a leaf node, the way the layout pass should measure it:
     /// <see cref="TextSelector"/>'s text with tabs expanded, control characters replaced when
     /// <see cref="EscapeControlCharacters"/> is set, and a <c>Button</c>'s <c>[ … ]</c> chrome.
-    /// A dialog's border and title are not included.
+    /// A dialog's frame is not text: <see cref="ComputeLayout"/> reserves it around the dialog's box.
     /// </summary>
     public string DrawnText(ITreeNode node)
     {
@@ -125,12 +142,41 @@ public sealed class SpectreProjection : IProjection<IRenderable>
 
         // A Dialog/Modal/Popup node floats its content inside a bordered, titled box — the static
         // equivalent of the Terminal.Gui Window the interactive projection raises for the same kind.
-        if (IsDialog(node))
+        if (!IsDialog(node))
         {
-            return WrapDialog(node, content);
+            if (BorderOf(node, cascade) is not { } border)
+            {
+                return content;
+            }
+
+            // A bordered container composed on a canvas is drawn the width of its box, like a
+            // dialog: the canvas only spans what was painted on it.
+            var boxWidth = layout is not null && IsOverlay(node, cascade) ? layout.GetRect(node).Width : (int?)null;
+            return WrapBorder(node, cascade, content, border, boxWidth);
         }
 
-        return BorderOf(node, cascade) is { } border ? WrapBorder(node, cascade, content, border) : content;
+        if (layout is null)
+        {
+            return WrapDialog(node, content, width: null);
+        }
+
+        // With a layout the panel is drawn the size of the dialog's box: its border on the box's
+        // edge, a blank cell inside it on every side, and the content where the layout put it
+        // (inside any declared padding). ComputeLayout reserves exactly that frame. A box laid out
+        // without it (a layout from YogaLayoutPass directly) still gets the blank row below.
+        var rect = layout.GetRect(node);
+        // A CSS border on a dialog is drawn as the dialog's own frame, in the cell it takes.
+        var overlay = IsOverlay(node, cascade);
+        var inner = new CellCanvas
+        {
+            MinHeight = Math.Max(0, rect.Height - 2),
+            BottomMargin = 1 + (overlay ? 0 : CellPadding(node, cascade, StylingProperties.PaddingBottom)),
+        };
+        inner.Paint(
+            content,
+            overlay ? 0 : CellPadding(node, cascade, StylingProperties.PaddingLeft),
+            1 + (overlay ? 0 : CellPadding(node, cascade, StylingProperties.PaddingTop)));
+        return WrapDialog(node, inner, rect.Width);
     }
 
     /// <summary>
@@ -157,10 +203,11 @@ public sealed class SpectreProjection : IProjection<IRenderable>
 
     /// <summary>
     /// Draw a CSS border around <paramref name="content"/>: one cell on each side, as the layout
-    /// pass reserves, with no padding of its own. An unset (<c>transparent</c>) <c>border-color</c>
+    /// pass reserves, with no padding of its own, at least <paramref name="width"/> cells wide when
+    /// one is given. An unset (<c>transparent</c>) <c>border-color</c>
     /// draws in the node's <c>color</c>, CSS's <c>currentcolor</c>.
     /// </summary>
-    private Panel WrapBorder(ITreeNode node, ICascadeResult cascade, IRenderable content, BoxBorder border)
+    private Panel WrapBorder(ITreeNode node, ICascadeResult cascade, IRenderable content, BoxBorder border, int? width = null)
     {
         var color = cascade.TryGetComputed<ColorValue>(node, StylingProperties.BorderColor, out var borderColor)
             ? SpectreColorMap.ToSpectre(borderColor, ColorSystem)
@@ -171,6 +218,7 @@ public sealed class SpectreProjection : IProjection<IRenderable>
             Border = border,
             BorderStyle = new Style(foreground: color),
             Padding = new Padding(0, 0, 0, 0),
+            Width = width,
         };
     }
 
@@ -192,7 +240,7 @@ public sealed class SpectreProjection : IProjection<IRenderable>
 
             if (children.Any(c => Position(c, cascade) == "absolute"))
             {
-                return RenderAbsolute(children, cascade, layout);
+                return RenderAbsolute(node, children, cascade, layout);
             }
         }
 
@@ -315,26 +363,38 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     }
 
     /// <summary>
-    /// Render a container with absolutely-positioned children onto a <see cref="Canvas"/>-style
-    /// layer: in-flow children stack as rows, and each absolute child is overlaid at its computed
-    /// rect using leading blank lines and left padding so the annotation lands at (X, Y).
+    /// Compose a container with absolutely-positioned children on a <see cref="CellCanvas"/> the
+    /// size of its box: the in-flow children stack as rows inside its padding, then each absolute
+    /// child is painted over them at its computed rect, so it overlays the content it covers
+    /// instead of taking lines of its own. A dialog's canvas is its content area, inside the frame
+    /// its panel draws.
     /// </summary>
-    private Rows RenderAbsolute(
+    private CellCanvas RenderAbsolute(
+        ITreeNode node,
         List<ITreeNode> children,
         ICascadeResult cascade,
         LayoutResult layout)
     {
-        var layers = new List<IRenderable>();
+        var box = layout.GetRect(node);
+        // The canvas is the content area: inside a dialog's frame (border and blank cell), or
+        // inside a CSS border, the padding box absolute children are positioned in.
+        var frame = IsDialog(node) ? DialogChromeCascade.Inset : BorderOf(node, cascade) is not null ? 1 : 0;
+        var originX = box.X + frame;
+        var originY = box.Y + frame;
+        var canvas = new CellCanvas { MinHeight = Math.Max(0, box.Height - (2 * frame)) };
 
         var flow = children.Where(c => Position(c, cascade) != "absolute").ToList();
         if (flow.Count > 0)
         {
-            layers.Add(new Rows(flow.Select(c => Render(c, cascade, layout))));
+            canvas.Paint(
+                new Rows(flow.Select(c => Render(c, cascade, layout))),
+                CellPadding(node, cascade, StylingProperties.PaddingLeft),
+                CellPadding(node, cascade, StylingProperties.PaddingTop));
         }
 
-        // Absolutely-positioned children compose on top in ascending z-index order: a higher
-        // z-index paints later, so its layer lands last and reads as the frontmost overlay.
-        // OrderBy is stable, so equal z-indexes keep document order — the prior behavior.
+        // Absolutely-positioned children paint in ascending z-index order: a higher z-index paints
+        // later, over whatever it overlaps. OrderBy is stable, so equal z-indexes keep document
+        // order and the later sibling is on top.
         var absolute = children
             .Where(c => Position(c, cascade) == "absolute")
             .OrderBy(c => ZIndex(c, cascade));
@@ -342,13 +402,24 @@ public sealed class SpectreProjection : IProjection<IRenderable>
         foreach (var child in absolute)
         {
             var rect = layout.GetRect(child);
-            var inner = Render(child, cascade, layout);
-            var placed = new Padder(inner).PadLeft(Math.Max(0, rect.X)).PadTop(Math.Max(0, rect.Y));
-            layers.Add(placed);
+            canvas.Paint(Render(child, cascade, layout), rect.X - originX, rect.Y - originY, rect.Width > 0 ? rect.Width : null);
         }
 
-        return new Rows(layers);
+        return canvas;
     }
+
+    /// <summary>
+    /// True when, with a layout, <paramref name="node"/> composes its children on a canvas: it is
+    /// not a grid and has an absolutely-positioned child (see <see cref="RenderContent"/>).
+    /// </summary>
+    private static bool IsOverlay(ITreeNode node, ICascadeResult cascade)
+        => Display(node, cascade) != "grid" && node.Children.Any(c => Position(c, cascade) == "absolute");
+
+    /// <summary>The cells a padding longhand (<paramref name="side"/>) declares; 0 for a percentage.</summary>
+    private static int CellPadding(ITreeNode node, ICascadeResult cascade, string side)
+        => cascade.TryGetComputed<LengthValue>(node, side, out var p) && p.Unit == LengthUnit.Cells
+            ? Math.Max(0, (int)p.Value)
+            : 0;
 
     private Text RenderLeaf(ITreeNode node, ICascadeResult cascade)
     {
@@ -366,23 +437,53 @@ public sealed class SpectreProjection : IProjection<IRenderable>
         return new Text(text, style);
     }
 
-    /// <summary>Wrap dialog content in a bordered, titled panel — a floating dialog box.</summary>
-    private Panel WrapDialog(ITreeNode node, IRenderable content)
+    /// <summary>
+    /// Wrap dialog content in a bordered, titled panel — a floating dialog box — at least
+    /// <paramref name="width"/> cells wide when one is given.
+    /// </summary>
+    private Panel WrapDialog(ITreeNode node, IRenderable content, int? width)
     {
         // The title is data (a Title attribute), but PanelHeader parses its text as Spectre markup:
         // escape it so "[red]" or a stray '[' is shown, not interpreted or thrown on.
-        var title = ExpandTabs(DialogTitle(node));
-        if (EscapeControlCharacters)
-        {
-            title = EscapeControls(title);
-        }
-
         var panel = new Panel(content)
         {
             Border = BoxBorder.Rounded,
-            Header = new PanelHeader(Markup.Escape(title)),
+            Header = new PanelHeader(Markup.Escape(DrawnTitle(node))),
+            Width = width,
         };
         return panel;
+    }
+
+    /// <summary>A dialog's title as drawn: tabs expanded and, when escaping, control characters replaced.</summary>
+    private string DrawnTitle(ITreeNode node)
+    {
+        var title = ExpandTabs(DialogTitle(node));
+        return EscapeControlCharacters ? EscapeControls(title) : title;
+    }
+
+    /// <summary>The cells the drawn title takes in the panel's top border (Spectre draws it on one line, trimmed).</summary>
+    private int DrawnTitleWidth(ITreeNode node)
+        => CellText.Width(DrawnTitle(node).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\n', ' ').Trim());
+
+    private static bool ContainsDialog(ITreeNode root)
+    {
+        var pending = new Stack<ITreeNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (IsDialog(node))
+            {
+                return true;
+            }
+
+            foreach (var child in node.Children)
+            {
+                pending.Push(child);
+            }
+        }
+
+        return false;
     }
 
     private static string DialogTitle(ITreeNode node)

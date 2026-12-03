@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework />
-    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <!-- net10.0 only: Terminal.Gui 2.6 ships no net8.0 build. -->
     <IsPackable>true</IsPackable>
     <PackageId>StandardBeagle.Strata.Dsl.TerminalGui</PackageId>
     <Description>Interactive Terminal.Gui host for the Strata PowerShell DSL: full-screen apps with focusable widgets, text input, and lists bound to the reactive store.</Description>

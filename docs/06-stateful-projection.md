@@ -117,12 +117,18 @@ Nothing in `Strata.Core`, `Strata.Css`, `Strata.Properties.Styling`, or `Strata.
 
 ## 7. AOT / trim exception
 
-The rest of the Strata engine (`Strata.Core`, `Strata.Css`, `Strata.Layout.Yoga`, `Strata.Render.Spectre`) is AOT- and trim-compatible. **`Strata.Render.TerminalGui` is the documented exception.** Terminal.Gui v2 (prealpha) pulls in `System.IO.Abstractions` and `System.Text.Json` reflection paths that are not trim/AOT clean, so the package sets `IsAotCompatible=false` / `IsTrimmable=false`. Hosts that need AOT use the Spectre projection; the full-screen projection runs JIT.
+The rest of the Strata engine (`Strata.Core`, `Strata.Css`, `Strata.Layout.Yoga`, `Strata.Render.Spectre`) is AOT- and trim-compatible. **`Strata.Render.TerminalGui` is the documented exception.** Terminal.Gui v2 pulls in `System.IO.Abstractions`, `Microsoft.Extensions.Configuration` and `System.Text.Json` reflection paths that are not trim/AOT clean, so the package sets `IsAotCompatible=false` / `IsTrimmable=false`. Hosts that need AOT use the Spectre projection; the full-screen projection runs JIT.
 
 ## 8. Version pin and security note
 
-- **Terminal.Gui** is pinned to `2.0.0-prealpha.216`. The plan named `2.0.0-prealpha.4`, but that build is not published on nuget.org; `.216` is the lowest restorable v2 prealpha and is the tested build.
-- Terminal.Gui's transitive `System.Text.Json 8.0.4` carries advisory **GHSA-8g4q-xg66-9fp4**. A central transitive pin bumps it to the patched `8.0.5` (still inside Terminal.Gui's `[8.0.4, 9.0.0)` range).
+- **Terminal.Gui** is pinned to `2.6.0`, the latest stable v2 on nuget.org (MIT). Before 0.1.0-alpha.6 it was the `2.0.0-prealpha.216` build.
+- Terminal.Gui 2.6 ships a `net10.0` build only, so `Strata.Render.TerminalGui` and `Strata.Dsl.TerminalGui` target `net10.0` only (the rest of Strata keeps `net8.0;net10.0`). A PowerShell host that loads them needs PowerShell 7.6+.
+- It pulls `Microsoft.Extensions.*` 11.0.0, so the central `Microsoft.Extensions.DependencyInjection.Abstractions` pin is 11.0.0 (a central pin below a dependency's minimum is a restore error under transitive pinning), and `System.Text.Json` 11.0.0 through `Microsoft.Extensions.Configuration.Json`. The old `System.Text.Json 8.0.5` pin (advisory **GHSA-8g4q-xg66-9fp4** in the prealpha's 8.0.4) is gone.
+- It needs `Wcwidth` ≥ 5.0.2, which `Strata.Layout.Yoga` also uses for `CellText`, so the `Wcwidth` pin is 5.0.2: one copy in the graph.
+
+### Terminal.Gui 2.x API in use
+
+The projection and hosts use the instance application model: `Application.Create().Init()` returns an `IApplication`; `app.Run(window)` runs a `Window` (a `Runnable`), `app.RequestStop(...)`, `app.Invoke(...)`, and `app.Dispose()` restores the terminal. `TerminalSignalGuard.Install(app)` stops that app's loop. Views carry a `Scheme` (`SetScheme` / `GetScheme`) instead of a `ColorScheme`, subviews are `SubViews`, z-order uses `MoveSubViewToEnd`, a button raises `Accepted`, and a list raises `Accepted` on Enter (its row is `SelectedItem`). Types live in `Terminal.Gui.App`, `.ViewBase`, `.Views`, `.Drawing`, `.Input` and `.Drivers`.
 
 ## 9. What is and isn't tested
 
@@ -131,8 +137,8 @@ Terminal.Gui rendering needs a real terminal driver, so the tests cover the **pr
 - leaf → `Label`, container → `View` with one subview per child;
 - view-instance preservation across re-cascade (the focus-survival guarantee);
 - add / remove / in-place-update reconciliation;
-- color scheme reflects the cascade; `:focused` re-styles the same view;
+- the scheme reflects the cascade; `:focused` re-styles the same view;
 - key-name mapping (`key.j`, `key.ArrowDown`, `key.ctrl+c`, caps-folding, unmappable → null);
 - end-to-end: a live `Key` drives `FocusController` through the dispatcher.
 
-`View`/`Label` construction and `Add`/`Remove`/`Text`/`ColorScheme`/`Dispose` all work headless (no `Application.Init`), which is what makes the reconciliation tests possible. The `Show-Processes` sample's headless branch builds the view tree and exits when output is redirected, so it is safe to run in CI.
+`View`/`Label` construction and `Add`/`Remove`/`Text`/`SetScheme`/`Dispose` all work headless (no `IApplication`), which is what makes the reconciliation tests possible. The `Show-Processes` sample's headless branch builds the view tree and exits when output is redirected, so it is safe to run in CI.

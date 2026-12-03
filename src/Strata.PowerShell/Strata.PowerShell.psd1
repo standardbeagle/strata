@@ -11,7 +11,8 @@
     # 7.4 is the oldest PowerShell whose .NET (8) loads the module's net8.0 assemblies.
     PowerShellVersion    = '7.4'
     CompatiblePSEditions = @('Core')
-    RequiredAssemblies   = @('Strata.Dsl.dll', 'Strata.Dsl.TerminalGui.dll')
+    # Strata.Dsl.TerminalGui (net10.0 only, in net10.0/) is loaded by Show-StrataApp on PowerShell 7.6+.
+    RequiredAssemblies   = @('Strata.Dsl.dll')
     # Binds the assemblies above to their dependencies in the module folder (ModuleAssemblyResolver).
     NestedModules        = @('Strata.PowerShell.dll')
     FunctionsToExport    = @('Element', 'Stack', 'Card', 'Text', 'Graph', 'Button', 'TextField', 'List', 'Show-StrataView', 'New-StrataStore', 'Update-StrataStore', 'Start-StrataApp', 'Register-StrataCommand', 'Show-StrataApp')
