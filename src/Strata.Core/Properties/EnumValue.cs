@@ -1,6 +1,7 @@
 namespace Strata.Core.Properties;
 
 /// <summary>An enum-string property value (e.g. <c>display: flex</c>, <c>display: grid</c>).</summary>
+/// <param name="Value">The keyword, in the allowed value's own spelling (compare ordinally).</param>
 public readonly record struct EnumValue(string Value) : IPropertyValue
 {
     /// <inheritdoc/>
@@ -88,6 +89,7 @@ public sealed class EnumPropertyDescriptor : IPropertyDescriptor
     public IPropertyValue Initial { get; }
 
     /// <inheritdoc/>
+    /// <exception cref="FormatException"><paramref name="source"/> is neither an allowed value nor an alias.</exception>
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var t = source.Trim().ToString();

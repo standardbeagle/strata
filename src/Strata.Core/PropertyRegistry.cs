@@ -7,11 +7,14 @@ namespace Strata.Core;
 /// keyed by case-sensitive property name. Later <see cref="Register"/> calls overwrite earlier
 /// ones — callers are responsible for warning on conflicts.
 /// </summary>
+/// <remarks>Concurrent reads are safe once registration is finished; a <see cref="Register"/> call
+/// must not overlap any other call.</remarks>
 public sealed class PropertyRegistry : IPropertyRegistry
 {
     private readonly Dictionary<string, IPropertyDescriptor> _byName = new(StringComparer.Ordinal);
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="descriptor"/> is <see langword="null"/>.</exception>
     public void Register(IPropertyDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
@@ -19,6 +22,7 @@ public sealed class PropertyRegistry : IPropertyRegistry
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public bool TryGet(string name, [NotNullWhen(true)] out IPropertyDescriptor? descriptor)
     {
         ArgumentNullException.ThrowIfNull(name);

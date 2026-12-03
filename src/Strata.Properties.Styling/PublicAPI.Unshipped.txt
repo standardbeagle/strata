@@ -1,1 +1,93 @@
 #nullable enable
+Strata.Properties.Styling.BorderShorthandPropertyDescriptor
+Strata.Properties.Styling.BorderShorthandPropertyDescriptor.BorderShorthandPropertyDescriptor(string! name, Strata.IPropertyDescriptor! style, Strata.IPropertyDescriptor! color) -> void
+Strata.Properties.Styling.BorderShorthandPropertyDescriptor.Expand(System.ReadOnlySpan<char> source) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, Strata.IPropertyValue!>>!
+Strata.Properties.Styling.BorderShorthandPropertyDescriptor.Inherits.get -> bool
+Strata.Properties.Styling.BorderShorthandPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.Properties.Styling.BorderShorthandPropertyDescriptor.Longhands.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Strata.Properties.Styling.BorderShorthandPropertyDescriptor.Name.get -> string!
+Strata.Properties.Styling.BorderShorthandPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.Properties.Styling.BorderShorthandPropertyDescriptor.ValueType.get -> System.Type!
+Strata.Properties.Styling.ColorPropertyDescriptor
+Strata.Properties.Styling.ColorPropertyDescriptor.ColorPropertyDescriptor(string! name, Strata.Properties.Styling.ColorValue initial, bool inherits) -> void
+Strata.Properties.Styling.ColorPropertyDescriptor.Inherits.get -> bool
+Strata.Properties.Styling.ColorPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.Properties.Styling.ColorPropertyDescriptor.Name.get -> string!
+Strata.Properties.Styling.ColorPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.Properties.Styling.ColorPropertyDescriptor.ValueType.get -> System.Type!
+Strata.Properties.Styling.ColorValue
+Strata.Properties.Styling.ColorValue.A.get -> byte
+Strata.Properties.Styling.ColorValue.A.init -> void
+Strata.Properties.Styling.ColorValue.AnsiIndex.get -> int?
+Strata.Properties.Styling.ColorValue.B.get -> byte
+Strata.Properties.Styling.ColorValue.B.init -> void
+Strata.Properties.Styling.ColorValue.ColorValue() -> void
+Strata.Properties.Styling.ColorValue.ColorValue(byte R, byte G, byte B, byte A = 255) -> void
+Strata.Properties.Styling.ColorValue.Deconstruct(out byte R, out byte G, out byte B, out byte A) -> void
+Strata.Properties.Styling.ColorValue.Equals(Strata.Properties.Styling.ColorValue other) -> bool
+Strata.Properties.Styling.ColorValue.G.get -> byte
+Strata.Properties.Styling.ColorValue.G.init -> void
+Strata.Properties.Styling.ColorValue.IsOpaque.get -> bool
+Strata.Properties.Styling.ColorValue.R.get -> byte
+Strata.Properties.Styling.ColorValue.R.init -> void
+Strata.Properties.Styling.ColorValue.Type.get -> System.Type!
+Strata.Properties.Styling.LayoutProperties
+Strata.Properties.Styling.StylingProperties
+const Strata.Properties.Styling.LayoutProperties.AlignItems = "align-items" -> string!
+const Strata.Properties.Styling.LayoutProperties.Bottom = "bottom" -> string!
+const Strata.Properties.Styling.LayoutProperties.ColumnGap = "column-gap" -> string!
+const Strata.Properties.Styling.LayoutProperties.Display = "display" -> string!
+const Strata.Properties.Styling.LayoutProperties.FlexBasis = "flex-basis" -> string!
+const Strata.Properties.Styling.LayoutProperties.FlexDirection = "flex-direction" -> string!
+const Strata.Properties.Styling.LayoutProperties.FlexGrow = "flex-grow" -> string!
+const Strata.Properties.Styling.LayoutProperties.FlexShrink = "flex-shrink" -> string!
+const Strata.Properties.Styling.LayoutProperties.FlexWrap = "flex-wrap" -> string!
+const Strata.Properties.Styling.LayoutProperties.Gap = "gap" -> string!
+const Strata.Properties.Styling.LayoutProperties.GridTemplateColumns = "grid-template-columns" -> string!
+const Strata.Properties.Styling.LayoutProperties.GridTemplateRows = "grid-template-rows" -> string!
+const Strata.Properties.Styling.LayoutProperties.Height = "height" -> string!
+const Strata.Properties.Styling.LayoutProperties.JustifyContent = "justify-content" -> string!
+const Strata.Properties.Styling.LayoutProperties.Left = "left" -> string!
+const Strata.Properties.Styling.LayoutProperties.MaxHeight = "max-height" -> string!
+const Strata.Properties.Styling.LayoutProperties.MaxWidth = "max-width" -> string!
+const Strata.Properties.Styling.LayoutProperties.MinHeight = "min-height" -> string!
+const Strata.Properties.Styling.LayoutProperties.MinWidth = "min-width" -> string!
+const Strata.Properties.Styling.LayoutProperties.Position = "position" -> string!
+const Strata.Properties.Styling.LayoutProperties.Right = "right" -> string!
+const Strata.Properties.Styling.LayoutProperties.RowGap = "row-gap" -> string!
+const Strata.Properties.Styling.LayoutProperties.Top = "top" -> string!
+const Strata.Properties.Styling.LayoutProperties.Width = "width" -> string!
+const Strata.Properties.Styling.LayoutProperties.ZIndex = "z-index" -> string!
+const Strata.Properties.Styling.StylingProperties.Background = "background" -> string!
+const Strata.Properties.Styling.StylingProperties.Border = "border" -> string!
+const Strata.Properties.Styling.StylingProperties.BorderColor = "border-color" -> string!
+const Strata.Properties.Styling.StylingProperties.BorderStyle = "border-style" -> string!
+const Strata.Properties.Styling.StylingProperties.Color = "color" -> string!
+const Strata.Properties.Styling.StylingProperties.FontStyle = "font-style" -> string!
+const Strata.Properties.Styling.StylingProperties.FontWeight = "font-weight" -> string!
+const Strata.Properties.Styling.StylingProperties.Margin = "margin" -> string!
+const Strata.Properties.Styling.StylingProperties.MarginBottom = "margin-bottom" -> string!
+const Strata.Properties.Styling.StylingProperties.MarginLeft = "margin-left" -> string!
+const Strata.Properties.Styling.StylingProperties.MarginRight = "margin-right" -> string!
+const Strata.Properties.Styling.StylingProperties.MarginTop = "margin-top" -> string!
+const Strata.Properties.Styling.StylingProperties.Overflow = "overflow" -> string!
+const Strata.Properties.Styling.StylingProperties.Padding = "padding" -> string!
+const Strata.Properties.Styling.StylingProperties.PaddingBottom = "padding-bottom" -> string!
+const Strata.Properties.Styling.StylingProperties.PaddingLeft = "padding-left" -> string!
+const Strata.Properties.Styling.StylingProperties.PaddingRight = "padding-right" -> string!
+const Strata.Properties.Styling.StylingProperties.PaddingTop = "padding-top" -> string!
+const Strata.Properties.Styling.StylingProperties.TextAlign = "text-align" -> string!
+const Strata.Properties.Styling.StylingProperties.TextDecoration = "text-decoration" -> string!
+const Strata.Properties.Styling.StylingProperties.Wrap = "wrap" -> string!
+override Strata.Properties.Styling.ColorValue.GetHashCode() -> int
+static Strata.Properties.Styling.ColorValue.Ansi(int index) -> Strata.Properties.Styling.ColorValue
+static Strata.Properties.Styling.ColorValue.Parse(System.ReadOnlySpan<char> source) -> Strata.Properties.Styling.ColorValue
+static Strata.Properties.Styling.ColorValue.Transparent.get -> Strata.Properties.Styling.ColorValue
+static Strata.Properties.Styling.ColorValue.operator !=(Strata.Properties.Styling.ColorValue left, Strata.Properties.Styling.ColorValue right) -> bool
+static Strata.Properties.Styling.ColorValue.operator ==(Strata.Properties.Styling.ColorValue left, Strata.Properties.Styling.ColorValue right) -> bool
+static Strata.Properties.Styling.LayoutProperties.RegisterAll(Strata.IPropertyRegistry! registry) -> void
+static Strata.Properties.Styling.StylingProperties.BorderStyles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Strata.Properties.Styling.StylingProperties.CreateRegistry() -> Strata.IPropertyRegistry!
+static Strata.Properties.Styling.StylingProperties.RegisterAll(Strata.IPropertyRegistry! registry) -> void
+~override Strata.Properties.Styling.ColorValue.Equals(object obj) -> bool
+~override Strata.Properties.Styling.ColorValue.ToString() -> string

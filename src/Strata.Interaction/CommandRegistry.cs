@@ -31,9 +31,18 @@ public interface ICommandRegistry
     /// Register a handler invoked when a stylesheet <c>command:</c> line for
     /// <paramref name="commandName"/> fires. Registering the same name twice throws.
     /// </summary>
+    /// <param name="commandName">The command name, as a stylesheet's <c>command:</c> declaration spells it (ordinal).</param>
+    /// <param name="handler">The handler to run when the command fires.</param>
+    /// <exception cref="ArgumentException"><paramref name="commandName"/> is <see langword="null"/> or empty.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="commandName"/> already has a handler.</exception>
     void Register(string commandName, CommandHandler handler);
 
     /// <summary>Look up a registered handler by command name.</summary>
+    /// <param name="commandName">The command name (ordinal).</param>
+    /// <param name="handler">The handler, or <see langword="null"/> when none is registered.</param>
+    /// <returns><see langword="true"/> if <paramref name="commandName"/> has a handler.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="commandName"/> is <see langword="null"/>.</exception>
     bool TryGet(string commandName, [NotNullWhen(true)] out CommandHandler? handler);
 }
 
@@ -42,6 +51,8 @@ public interface ICommandRegistry
 /// enforcement. The second registration for a name loses with a clear error
 /// (per the redesign's handler-lookup contract).
 /// </summary>
+/// <remarks>Not thread-safe: register handlers before dispatch starts, or from the thread that
+/// dispatches. Concurrent lookups with no registration in progress are safe.</remarks>
 public sealed class CommandRegistry : ICommandRegistry
 {
     private readonly Dictionary<string, CommandHandler> _handlers = new(StringComparer.Ordinal);

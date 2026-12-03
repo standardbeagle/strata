@@ -36,6 +36,10 @@ namespace Strata.Render.TerminalGui;
 /// Further named keys: <c>backspace</c>, <c>delete</c>, <c>insert</c>, <c>home</c>, <c>end</c>,
 /// <c>pageup</c>, <c>pagedown</c>, <c>f1</c>–<c>f12</c>.
 /// </para>
+/// <para>
+/// Subscribers run synchronously inside <see cref="HandleKey"/>; call it on the Terminal.Gui
+/// application's thread (where key events arrive), one call at a time.
+/// </para>
 /// </remarks>
 public sealed class TerminalGuiInputSource : IInputSource, IDisposable
 {
@@ -49,6 +53,10 @@ public sealed class TerminalGuiInputSource : IInputSource, IDisposable
     /// the input stream. Returns the event name pushed (e.g. <c>key.j</c>), or <see langword="null"/>
     /// if the key carried no mappable token (in which case nothing is pushed).
     /// </summary>
+    /// <param name="key">The Terminal.Gui key, as a <see cref="View.KeyDown"/> handler receives it.</param>
+    /// <returns>The event name pushed, or <see langword="null"/> when nothing was pushed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The source has been disposed.</exception>
     public string? HandleKey(Key key)
     {
         ArgumentNullException.ThrowIfNull(key);

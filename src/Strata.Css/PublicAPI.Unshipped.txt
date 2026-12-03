@@ -1,1 +1,93 @@
 #nullable enable
+Strata.Css.CssDiagnostic
+Strata.Css.CssDiagnostic.<Clone>$() -> Strata.Css.CssDiagnostic!
+Strata.Css.CssDiagnostic.Column.get -> int
+Strata.Css.CssDiagnostic.Column.init -> void
+Strata.Css.CssDiagnostic.CssDiagnostic(string? Source, int Line, int Column, int Offset, int Length, Strata.Css.CssDiagnosticSeverity Severity, string! Message, string? Recovery) -> void
+Strata.Css.CssDiagnostic.Deconstruct(out string? Source, out int Line, out int Column, out int Offset, out int Length, out Strata.Css.CssDiagnosticSeverity Severity, out string! Message, out string? Recovery) -> void
+Strata.Css.CssDiagnostic.Equals(Strata.Css.CssDiagnostic? other) -> bool
+Strata.Css.CssDiagnostic.Length.get -> int
+Strata.Css.CssDiagnostic.Length.init -> void
+Strata.Css.CssDiagnostic.Line.get -> int
+Strata.Css.CssDiagnostic.Line.init -> void
+Strata.Css.CssDiagnostic.Message.get -> string!
+Strata.Css.CssDiagnostic.Message.init -> void
+Strata.Css.CssDiagnostic.Offset.get -> int
+Strata.Css.CssDiagnostic.Offset.init -> void
+Strata.Css.CssDiagnostic.Recovery.get -> string?
+Strata.Css.CssDiagnostic.Recovery.init -> void
+Strata.Css.CssDiagnostic.Severity.get -> Strata.Css.CssDiagnosticSeverity
+Strata.Css.CssDiagnostic.Severity.init -> void
+Strata.Css.CssDiagnostic.Source.get -> string?
+Strata.Css.CssDiagnostic.Source.init -> void
+Strata.Css.CssDiagnosticSeverity
+Strata.Css.CssDiagnosticSeverity.Error = 0 -> Strata.Css.CssDiagnosticSeverity
+Strata.Css.CssDiagnosticSeverity.Warning = 1 -> Strata.Css.CssDiagnosticSeverity
+Strata.Css.CssParseException
+Strata.Css.CssParseException.Column.get -> int
+Strata.Css.CssParseException.CssParseException(Strata.Css.CssDiagnostic! diagnostic) -> void
+Strata.Css.CssParseException.Diagnostic.get -> Strata.Css.CssDiagnostic!
+Strata.Css.CssParseException.Line.get -> int
+Strata.Css.CssParseException.Position.get -> int
+Strata.Css.CssParseException.Reason.get -> string!
+Strata.Css.CssParseOptions
+Strata.Css.CssParseOptions.CssParseOptions() -> void
+Strata.Css.CssParseOptions.IgnoredProperties.get -> System.Collections.Generic.IReadOnlySet<string!>?
+Strata.Css.CssParseOptions.IgnoredProperties.init -> void
+Strata.Css.CssParseOptions.Strict.get -> bool
+Strata.Css.CssParseOptions.Strict.init -> void
+Strata.Css.CssParseResult
+Strata.Css.CssParseResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Strata.Css.CssDiagnostic!>!
+Strata.Css.CssParseResult.HasErrors.get -> bool
+Strata.Css.CssParseResult.Stylesheet.get -> Strata.IStylesheet!
+Strata.Css.CssParseResult.ThrowIfErrors() -> Strata.IStylesheet!
+Strata.Css.CssPredicates
+Strata.Css.CssSelector
+Strata.Css.CssSelector.Find(Strata.ITreeNode! root) -> System.Collections.Generic.IEnumerable<Strata.Match>!
+Strata.Css.CssSelector.Matches(Strata.ITreeNode! node, out Strata.MatchContext context) -> bool
+Strata.Css.CssSelector.Source.get -> string!
+Strata.Css.CssSelector.Specificity.get -> Strata.Specificity
+Strata.Css.CssSelector.Summary.get -> Strata.SelectorSummary!
+Strata.Css.CssSelectorLanguage
+Strata.Css.CssSelectorLanguage.CssSelectorLanguage() -> void
+Strata.Css.CssSelectorLanguage.CssSelectorLanguage(Strata.Css.IPseudoClassRegistry! pseudos) -> void
+Strata.Css.CssSelectorLanguage.Name.get -> string!
+Strata.Css.CssSelectorLanguage.Parse(string! source) -> Strata.ISelector!
+Strata.Css.CssSelectorLanguage.ParseList(string! source) -> System.Collections.Generic.IReadOnlyList<Strata.ISelector!>!
+Strata.Css.CssSelectorLanguage.PseudoClasses.get -> Strata.Css.IPseudoClassRegistry!
+Strata.Css.CssSource
+Strata.Css.CssSource.<Clone>$() -> Strata.Css.CssSource!
+Strata.Css.CssSource.CssSource(string! Text, string? Name = null) -> void
+Strata.Css.CssSource.Deconstruct(out string! Text, out string? Name) -> void
+Strata.Css.CssSource.Equals(Strata.Css.CssSource? other) -> bool
+Strata.Css.CssSource.Name.get -> string?
+Strata.Css.CssSource.Name.init -> void
+Strata.Css.CssSource.Text.get -> string!
+Strata.Css.CssSource.Text.init -> void
+Strata.Css.CssStylesheetParser
+Strata.Css.CssStylesheetParser.CssStylesheetParser(Strata.Css.CssSelectorLanguage! selectors, Strata.IPropertyRegistry! properties, Strata.Css.CssParseOptions? options = null) -> void
+Strata.Css.CssStylesheetParser.Parse(System.Collections.Generic.IEnumerable<Strata.Css.CssSource!>! sources) -> Strata.Css.CssParseResult!
+Strata.Css.CssStylesheetParser.Parse(string! css, string? sourceName = null) -> Strata.Css.CssParseResult!
+Strata.Css.IPseudoClassRegistry
+Strata.Css.IPseudoClassRegistry.Contains(string! name) -> bool
+Strata.Css.IPseudoClassRegistry.Register(string! name, System.Func<Strata.ITreeNode!, bool>! predicate) -> void
+Strata.Css.IPseudoClassRegistry.Test(string! name, Strata.ITreeNode! node) -> bool
+Strata.Css.PseudoClassRegistry
+Strata.Css.PseudoClassRegistry.Contains(string! name) -> bool
+Strata.Css.PseudoClassRegistry.PseudoClassRegistry() -> void
+Strata.Css.PseudoClassRegistry.Register(string! name, System.Func<Strata.ITreeNode!, bool>! predicate) -> void
+Strata.Css.PseudoClassRegistry.Test(string! name, Strata.ITreeNode! node) -> bool
+override Strata.Css.CssDiagnostic.Equals(object? obj) -> bool
+override Strata.Css.CssDiagnostic.GetHashCode() -> int
+override Strata.Css.CssDiagnostic.ToString() -> string!
+override Strata.Css.CssSource.Equals(object? obj) -> bool
+override Strata.Css.CssSource.GetHashCode() -> int
+override Strata.Css.CssSource.ToString() -> string!
+static Strata.Css.CssDiagnostic.operator !=(Strata.Css.CssDiagnostic? left, Strata.Css.CssDiagnostic? right) -> bool
+static Strata.Css.CssDiagnostic.operator ==(Strata.Css.CssDiagnostic? left, Strata.Css.CssDiagnostic? right) -> bool
+static Strata.Css.CssParseOptions.Default.get -> Strata.Css.CssParseOptions!
+static Strata.Css.CssPredicates.Enable() -> void
+static Strata.Css.CssPredicates.IsEnabled.get -> bool
+static Strata.Css.CssSource.operator !=(Strata.Css.CssSource? left, Strata.Css.CssSource? right) -> bool
+static Strata.Css.CssSource.operator ==(Strata.Css.CssSource? left, Strata.Css.CssSource? right) -> bool
+static Strata.Css.PseudoClassRegistry.CreateDefault() -> Strata.Css.PseudoClassRegistry!

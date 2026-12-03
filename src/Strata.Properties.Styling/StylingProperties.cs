@@ -21,58 +21,68 @@ namespace Strata.Properties.Styling;
 /// </remarks>
 public static class StylingProperties
 {
-    /// <summary>Property name constants.</summary>
+    /// <summary><c>color</c>: the text (foreground) color, a <see cref="ColorValue"/>. Inherits; initial
+    /// <c>transparent</c>, which leaves the terminal's default foreground.</summary>
     public const string Color = "color";
 
-    /// <inheritdoc cref="Color"/>
+    /// <summary><c>background</c>: the background color, a <see cref="ColorValue"/>. Does not inherit;
+    /// initial <c>transparent</c> (no background drawn).</summary>
     public const string Background = "background";
 
-    /// <inheritdoc cref="Color"/>
+    /// <summary><c>font-weight</c>: <c>normal</c> (initial) or <c>bold</c>; CSS numbers 100–500 and
+    /// <c>lighter</c> read as <c>normal</c>, 600–900 and <c>bolder</c> as <c>bold</c>. Inherits.</summary>
     public const string FontWeight = "font-weight";
 
-    /// <inheritdoc cref="Color"/>
+    /// <summary><c>font-style</c>: <c>normal</c> (initial) or <c>italic</c> (<c>oblique</c> reads as
+    /// <c>italic</c>). Inherits.</summary>
     public const string FontStyle = "font-style";
 
-    /// <inheritdoc cref="Color"/>
+    /// <summary><c>text-decoration</c>: <c>none</c> (initial), <c>underline</c> or <c>strikethrough</c>
+    /// (<c>line-through</c> reads as <c>strikethrough</c>). Inherits, unlike CSS (see the class remarks).</summary>
     public const string TextDecoration = "text-decoration";
 
-    /// <inheritdoc cref="Color"/>
+    /// <summary><c>text-align</c>: <c>left</c> (initial), <c>right</c> or <c>center</c>. Inherits.</summary>
     public const string TextAlign = "text-align";
 
-    /// <inheritdoc cref="Color"/>
+    /// <summary><c>wrap</c>: <c>wrap</c> (initial) wraps text at whitespace to the width available;
+    /// <c>nowrap</c> keeps one line per line break. Inherits.</summary>
     public const string Wrap = "wrap";
 
-    /// <inheritdoc cref="Color"/>
+    /// <summary><c>overflow</c>: <c>visible</c> (initial), <c>hidden</c> or <c>ellipsis</c>. Does not inherit.</summary>
     public const string Overflow = "overflow";
 
-    /// <inheritdoc cref="Color"/>
+    /// <summary><c>padding</c>: shorthand for the four <c>padding-*</c> longhands, 1 to 4 non-negative
+    /// lengths in CSS order. The cascade stores only the longhands.</summary>
     public const string Padding = "padding";
 
-    /// <inheritdoc cref="Color"/>
+    /// <summary><c>margin</c>: shorthand for the four <c>margin-*</c> longhands, 1 to 4 lengths (negative
+    /// allowed) in CSS order. The cascade stores only the longhands.</summary>
     public const string Margin = "margin";
 
-    /// <summary>The <c>padding</c> longhands, one per side. <c>padding</c> is their shorthand.</summary>
+    /// <summary><c>padding-top</c>: non-negative inner spacing on the top side, in cells or percent.
+    /// Initial 0; does not inherit. Set by the <see cref="Padding"/> shorthand.</summary>
     public const string PaddingTop = "padding-top";
 
-    /// <inheritdoc cref="PaddingTop"/>
+    /// <summary><c>padding-right</c>: as <see cref="PaddingTop"/>, for the right side.</summary>
     public const string PaddingRight = "padding-right";
 
-    /// <inheritdoc cref="PaddingTop"/>
+    /// <summary><c>padding-bottom</c>: as <see cref="PaddingTop"/>, for the bottom side.</summary>
     public const string PaddingBottom = "padding-bottom";
 
-    /// <inheritdoc cref="PaddingTop"/>
+    /// <summary><c>padding-left</c>: as <see cref="PaddingTop"/>, for the left side.</summary>
     public const string PaddingLeft = "padding-left";
 
-    /// <summary>The <c>margin</c> longhands, one per side. <c>margin</c> is their shorthand.</summary>
+    /// <summary><c>margin-top</c>: outer spacing on the top side, in cells or percent; may be negative.
+    /// Initial 0; does not inherit. Set by the <see cref="Margin"/> shorthand.</summary>
     public const string MarginTop = "margin-top";
 
-    /// <inheritdoc cref="MarginTop"/>
+    /// <summary><c>margin-right</c>: as <see cref="MarginTop"/>, for the right side.</summary>
     public const string MarginRight = "margin-right";
 
-    /// <inheritdoc cref="MarginTop"/>
+    /// <summary><c>margin-bottom</c>: as <see cref="MarginTop"/>, for the bottom side.</summary>
     public const string MarginBottom = "margin-bottom";
 
-    /// <inheritdoc cref="MarginTop"/>
+    /// <summary><c>margin-left</c>: as <see cref="MarginTop"/>, for the left side.</summary>
     public const string MarginLeft = "margin-left";
 
     /// <summary>
@@ -133,7 +143,12 @@ public static class StylingProperties
     private static readonly string[] WrapValues = ["wrap", "nowrap"];
     private static readonly string[] OverflowValues = ["visible", "hidden", "ellipsis"];
 
-    /// <summary>Register all styling descriptors into <paramref name="registry"/>.</summary>
+    /// <summary>
+    /// Register every styling descriptor (the properties named by this class's constants) into
+    /// <paramref name="registry"/>, replacing any already registered under the same names.
+    /// </summary>
+    /// <param name="registry">The registry to add to.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registry"/> is <see langword="null"/>.</exception>
     public static void RegisterAll(IPropertyRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
@@ -186,6 +201,8 @@ public static class StylingProperties
     }
 
     /// <summary>Create a fresh registry pre-populated with every styling descriptor.</summary>
+    /// <returns>A new <see cref="PropertyRegistry"/> holding the styling properties only (not
+    /// <see cref="LayoutProperties"/>).</returns>
     public static IPropertyRegistry CreateRegistry()
     {
         var registry = new PropertyRegistry();

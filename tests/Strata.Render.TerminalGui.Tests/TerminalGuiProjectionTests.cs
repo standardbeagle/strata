@@ -265,7 +265,7 @@ public sealed class TerminalGuiProjectionTests
         projection.Project(root, cascade.Compute(root, sheet));
 
         projection.TryGetView(floatable, out var view).Should().BeTrue();
-        view.X.Should().Be(Pos.Absolute(2));
+        view!.X.Should().Be(Pos.Absolute(2));
         view.Y.Should().Be(Pos.Absolute(3));
     }
 

@@ -146,6 +146,8 @@ public enum SelectorCombinator
 /// Necessary conditions a compound selector puts on the node it matches: a node that fails any
 /// non-null key cannot match the compound.
 /// </summary>
+/// <remarks>Immutable once built (do not change the classes list passed in). Equality is by value,
+/// with the classes compared in order.</remarks>
 public sealed class SelectorKeys : IEquatable<SelectorKeys>
 {
     /// <summary>Create keys.</summary>
@@ -176,6 +178,9 @@ public sealed class SelectorKeys : IEquatable<SelectorKeys>
 
     /// <summary>Does <paramref name="node"/> satisfy every key? Classes are tested through the
     /// node's own set, as a selector matcher does.</summary>
+    /// <param name="node">The node to test.</param>
+    /// <returns><see langword="true"/> when the node satisfies every non-null key.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public bool AdmitsNode(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -288,6 +293,9 @@ public sealed class SelectorPath
     /// <see cref="SelectorKeys.Kind"/> to choose paths, since a node's kind does not change while
     /// it is in the tree but its classes and attributes may be what changed.</param>
     /// <param name="steps">The steps from the read node to the subject; not empty.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="steps"/> is
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="steps"/> is empty.</exception>
     public SelectorPath(SelectorKeys source, IReadOnlyList<SelectorStep> steps)
     {
         ArgumentNullException.ThrowIfNull(source);

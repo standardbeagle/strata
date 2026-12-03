@@ -21,6 +21,8 @@ public enum LengthUnit
 /// <summary>
 /// A length value in terminal cells, percentage, fr-units, or <c>auto</c>.
 /// </summary>
+/// <param name="Value">The amount; 0 for <see cref="LengthUnit.Auto"/>, 0–100 (not 0–1) for a percentage.</param>
+/// <param name="Unit">The unit <paramref name="Value"/> is in.</param>
 public readonly record struct LengthValue(double Value, LengthUnit Unit) : IPropertyValue
 {
     /// <summary>Auto-sized length.</summary>
@@ -91,6 +93,9 @@ public sealed class LengthPropertyDescriptor : IPropertyDescriptor
     public IPropertyValue Initial { get; }
 
     /// <inheritdoc/>
+    /// <exception cref="FormatException"><paramref name="source"/> is not a finite number with an
+    /// optional <c>%</c> or <c>fr</c> suffix, <c>auto</c>, or a form the descriptor's syntax excludes
+    /// (a negative value, <c>fr</c>, <c>none</c>).</exception>
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var t = source.Trim();

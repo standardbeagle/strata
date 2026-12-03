@@ -22,7 +22,9 @@ public static class CellText
     /// <summary>The tab stop interval in cells.</summary>
     public const int TabSize = 8;
 
-    /// <summary>The number of cells <paramref name="rune"/> occupies: 0, 1 or 2.</summary>
+    /// <summary>The number of cells <paramref name="rune"/> occupies.</summary>
+    /// <param name="rune">The Unicode scalar.</param>
+    /// <returns>0, 1 or 2. A C0 or C1 control character is 1 (its drawn stand-in).</returns>
     public static int Width(Rune rune)
     {
         if (rune.Value < 0x20 || (rune.Value >= 0x7F && rune.Value <= 0x9F))
@@ -38,6 +40,8 @@ public static class CellText
     /// The number of cells <paramref name="text"/> occupies on one line: the sum of its scalars'
     /// widths. Unpaired surrogates count as U+FFFD (1 cell). Newlines are not interpreted.
     /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The total width in cells.</returns>
     public static int Width(ReadOnlySpan<char> text)
     {
         var width = 0;
@@ -54,6 +58,10 @@ public static class CellText
     /// line. A terminal jumps a tab to its next stop, but a renderer that measures a tab as zero
     /// cells would push the rest of the line (and any border after it) out of alignment.
     /// </summary>
+    /// <param name="text">The text; columns count in cells (<see cref="Width(Rune)"/>).</param>
+    /// <returns>The text with each tab replaced by 1 to <see cref="TabSize"/> spaces, or
+    /// <paramref name="text"/> itself when it has no tab.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     public static string ExpandTabs(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -97,7 +105,10 @@ public static class CellText
     /// single character is.
     /// </summary>
     /// <param name="text">The text.</param>
-    /// <param name="wrapWidth">The line width to wrap to, or <see langword="null"/> not to wrap.</param>
+    /// <param name="wrapWidth">The line width to wrap to (values below 1 act as 1), or
+    /// <see langword="null"/> not to wrap.</param>
+    /// <returns>The block's width in cells and its line count; (0, 0) for empty text.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
     public static (int Width, int Height) Measure(string text, int? wrapWidth)
     {
         ArgumentNullException.ThrowIfNull(text);

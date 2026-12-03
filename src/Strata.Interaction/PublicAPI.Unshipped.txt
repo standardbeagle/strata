@@ -1,1 +1,196 @@
 #nullable enable
+Strata.Interaction.CommandBinding
+Strata.Interaction.CommandBinding.Command.get -> string!
+Strata.Interaction.CommandBinding.Command.init -> void
+Strata.Interaction.CommandBinding.CommandBinding() -> void
+Strata.Interaction.CommandBinding.CommandBinding(string! Command, string! Event) -> void
+Strata.Interaction.CommandBinding.Deconstruct(out string! Command, out string! Event) -> void
+Strata.Interaction.CommandBinding.Equals(Strata.Interaction.CommandBinding other) -> bool
+Strata.Interaction.CommandBinding.Event.get -> string!
+Strata.Interaction.CommandBinding.Event.init -> void
+Strata.Interaction.CommandContext
+Strata.Interaction.CommandContext.Cascade.get -> Strata.ICascadeResult!
+Strata.Interaction.CommandContext.Cascade.init -> void
+Strata.Interaction.CommandContext.CommandContext() -> void
+Strata.Interaction.CommandContext.CommandContext(Strata.ITreeNode! Node, Strata.Interaction.HostEvent! Event, Strata.ICascadeResult! Cascade) -> void
+Strata.Interaction.CommandContext.Deconstruct(out Strata.ITreeNode! Node, out Strata.Interaction.HostEvent! Event, out Strata.ICascadeResult! Cascade) -> void
+Strata.Interaction.CommandContext.Equals(Strata.Interaction.CommandContext other) -> bool
+Strata.Interaction.CommandContext.Event.get -> Strata.Interaction.HostEvent!
+Strata.Interaction.CommandContext.Event.init -> void
+Strata.Interaction.CommandContext.Node.get -> Strata.ITreeNode!
+Strata.Interaction.CommandContext.Node.init -> void
+Strata.Interaction.CommandHandler
+Strata.Interaction.CommandPropertyDescriptor
+Strata.Interaction.CommandPropertyDescriptor.CommandPropertyDescriptor() -> void
+Strata.Interaction.CommandPropertyDescriptor.Inherits.get -> bool
+Strata.Interaction.CommandPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
+Strata.Interaction.CommandPropertyDescriptor.Name.get -> string!
+Strata.Interaction.CommandPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
+Strata.Interaction.CommandPropertyDescriptor.ValueType.get -> System.Type!
+Strata.Interaction.CommandRegistry
+Strata.Interaction.CommandRegistry.CommandRegistry() -> void
+Strata.Interaction.CommandRegistry.Register(string! commandName, Strata.Interaction.CommandHandler! handler) -> void
+Strata.Interaction.CommandRegistry.TryGet(string! commandName, out Strata.Interaction.CommandHandler? handler) -> bool
+Strata.Interaction.CommandValue
+Strata.Interaction.CommandValue.Bindings.get -> System.Collections.Immutable.ImmutableArray<Strata.Interaction.CommandBinding>
+Strata.Interaction.CommandValue.Bindings.init -> void
+Strata.Interaction.CommandValue.CommandValue() -> void
+Strata.Interaction.CommandValue.CommandValue(System.Collections.Immutable.ImmutableArray<Strata.Interaction.CommandBinding> Bindings) -> void
+Strata.Interaction.CommandValue.Deconstruct(out System.Collections.Immutable.ImmutableArray<Strata.Interaction.CommandBinding> Bindings) -> void
+Strata.Interaction.CommandValue.Equals(Strata.Interaction.CommandValue other) -> bool
+Strata.Interaction.CommandValue.Type.get -> System.Type!
+Strata.Interaction.FocusController
+Strata.Interaction.FocusController.FocusController(System.Collections.Generic.IReadOnlyList<Strata.ITreeNode!>! focusables, System.Action<Strata.TreeChange!>? onChange = null, int initialFocus = -1) -> void
+Strata.Interaction.FocusController.Focused.get -> Strata.ITreeNode?
+Strata.Interaction.FocusController.FocusedIndex.get -> int
+Strata.Interaction.FocusController.Move(int delta) -> bool
+Strata.Interaction.FocusController.MoveNext() -> bool
+Strata.Interaction.FocusController.MovePrevious() -> bool
+Strata.Interaction.HostEvent
+Strata.Interaction.HostEvent.Custom
+Strata.Interaction.HostEvent.Custom.Custom(string! Name, object? Payload) -> void
+Strata.Interaction.HostEvent.Custom.Deconstruct(out string! Name, out object? Payload) -> void
+Strata.Interaction.HostEvent.Custom.Equals(Strata.Interaction.HostEvent.Custom? other) -> bool
+Strata.Interaction.HostEvent.Custom.Payload.get -> object?
+Strata.Interaction.HostEvent.Custom.Payload.init -> void
+Strata.Interaction.HostEvent.Deconstruct(out string! Name) -> void
+Strata.Interaction.HostEvent.Focus
+Strata.Interaction.HostEvent.Focus.Deconstruct(out string! Name, out Strata.ITreeNode! Node, out bool Focused) -> void
+Strata.Interaction.HostEvent.Focus.Equals(Strata.Interaction.HostEvent.Focus? other) -> bool
+Strata.Interaction.HostEvent.Focus.Focus(string! Name, Strata.ITreeNode! Node, bool Focused) -> void
+Strata.Interaction.HostEvent.Focus.Focused.get -> bool
+Strata.Interaction.HostEvent.Focus.Focused.init -> void
+Strata.Interaction.HostEvent.Focus.Node.get -> Strata.ITreeNode!
+Strata.Interaction.HostEvent.Focus.Node.init -> void
+Strata.Interaction.HostEvent.HostEvent(Strata.Interaction.HostEvent! original) -> void
+Strata.Interaction.HostEvent.HostEvent(string! Name) -> void
+Strata.Interaction.HostEvent.Key
+Strata.Interaction.HostEvent.Key.Deconstruct(out string! Name, out System.ConsoleKeyInfo Press) -> void
+Strata.Interaction.HostEvent.Key.Equals(Strata.Interaction.HostEvent.Key? other) -> bool
+Strata.Interaction.HostEvent.Key.Key(string! Name, System.ConsoleKeyInfo Press) -> void
+Strata.Interaction.HostEvent.Key.Press.get -> System.ConsoleKeyInfo
+Strata.Interaction.HostEvent.Key.Press.init -> void
+Strata.Interaction.HostEvent.Name.get -> string!
+Strata.Interaction.HostEvent.Name.init -> void
+Strata.Interaction.HostEvent.Tick
+Strata.Interaction.HostEvent.Tick.Deconstruct(out string! Name, out System.TimeSpan Delta) -> void
+Strata.Interaction.HostEvent.Tick.Delta.get -> System.TimeSpan
+Strata.Interaction.HostEvent.Tick.Delta.init -> void
+Strata.Interaction.HostEvent.Tick.Equals(Strata.Interaction.HostEvent.Tick? other) -> bool
+Strata.Interaction.HostEvent.Tick.Tick(string! Name, System.TimeSpan Delta) -> void
+Strata.Interaction.ICommandRegistry
+Strata.Interaction.ICommandRegistry.Register(string! commandName, Strata.Interaction.CommandHandler! handler) -> void
+Strata.Interaction.ICommandRegistry.TryGet(string! commandName, out Strata.Interaction.CommandHandler? handler) -> bool
+Strata.Interaction.IInputSource
+Strata.Interaction.IInputSource.Events.get -> System.IObservable<Strata.Interaction.HostEvent!>!
+Strata.Interaction.IPseudoStateMutable
+Strata.Interaction.IPseudoStateMutable.AddPseudoState(string! state) -> bool
+Strata.Interaction.IPseudoStateMutable.RemovePseudoState(string! state) -> bool
+Strata.Interaction.InputSource
+Strata.Interaction.InputSource.Dispose() -> void
+Strata.Interaction.InputSource.Events.get -> System.IObservable<Strata.Interaction.HostEvent!>!
+Strata.Interaction.InputSource.InputSource() -> void
+Strata.Interaction.InputSource.Push(Strata.Interaction.HostEvent! hostEvent) -> void
+Strata.Interaction.InteractionHost
+Strata.Interaction.InteractionHost.ActiveSubscriptionCount.get -> int
+Strata.Interaction.InteractionHost.DispatchCount.get -> long
+Strata.Interaction.InteractionHost.Dispose() -> void
+Strata.Interaction.InteractionHost.InteractionHost(Strata.Interaction.IInputSource! input, Strata.Interaction.ICommandRegistry! commands) -> void
+Strata.Interaction.InteractionHost.Reconcile(Strata.ITreeNode! root, Strata.ICascadeResult! cascade) -> void
+Strata.Interaction.InteractionProperties
+Strata.Interaction.InteractiveSession
+Strata.Interaction.InteractiveSession.Cascade.get -> Strata.ICascadeResult!
+Strata.Interaction.InteractiveSession.Dispose() -> void
+Strata.Interaction.InteractiveSession.Input.get -> Strata.Interaction.IInputSource!
+Strata.Interaction.InteractiveSession.InteractiveSession(Strata.ICascade! cascade, Strata.IStylesheet! stylesheet, Strata.ITreeNode! root, Strata.Interaction.IInputSource! input, Strata.Interaction.ICommandRegistry! commands) -> void
+Strata.Interaction.InteractiveSession.OnPseudoStateChanged(Strata.TreeChange! change) -> void
+Strata.Interaction.InteractiveSession.RecascadeCount.get -> int
+Strata.Interaction.InteractiveSession.Recascaded -> System.Action<Strata.ICascadeResult!>?
+Strata.Interaction.KeyBindingMap
+Strata.Interaction.KeyBindingMap.Bind(string! eventName, string! command) -> void
+Strata.Interaction.KeyBindingMap.Bindings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Strata.Interaction.KeyBindingMap.KeyBindingMap(System.Action<string!>? log = null) -> void
+Strata.Interaction.KeyBindingMap.TryGetCommand(string! eventName, out string? command) -> bool
+Strata.Interaction.SampleCommands
+Strata.Interaction.SelectionController
+Strata.Interaction.SelectionController.Clear() -> void
+Strata.Interaction.SelectionController.Deselect(Strata.ITreeNode! node) -> bool
+Strata.Interaction.SelectionController.IsSelected(Strata.ITreeNode! node) -> bool
+Strata.Interaction.SelectionController.Select(Strata.ITreeNode! node) -> bool
+Strata.Interaction.SelectionController.Selected.get -> System.Collections.Generic.IReadOnlyCollection<Strata.ITreeNode!>!
+Strata.Interaction.SelectionController.SelectionController(System.Action<Strata.TreeChange!>? onChange = null) -> void
+Strata.Interaction.SelectionController.Toggle(Strata.ITreeNode! node) -> bool
+Strata.Interaction.SparklineBuffer
+Strata.Interaction.SparklineBuffer.Add(double sample) -> void
+Strata.Interaction.SparklineBuffer.Capacity.get -> int
+Strata.Interaction.SparklineBuffer.Count.get -> int
+Strata.Interaction.SparklineBuffer.SparklineBuffer(int capacity) -> void
+Strata.Interaction.SparklineBuffer.ToArray() -> double[]!
+abstract Strata.Interaction.HostEvent.<Clone>$() -> Strata.Interaction.HostEvent!
+const Strata.Interaction.CommandPropertyDescriptor.PropertyName = "command" -> string!
+const Strata.Interaction.FocusController.FocusedState = "focused" -> string!
+const Strata.Interaction.InteractionProperties.Command = "command" -> string!
+const Strata.Interaction.SampleCommands.Kill = "kill" -> string!
+const Strata.Interaction.SampleCommands.NavigateDown = "navigate-down" -> string!
+const Strata.Interaction.SampleCommands.NavigateUp = "navigate-up" -> string!
+const Strata.Interaction.SampleCommands.RenderSparkline = "render-sparkline" -> string!
+const Strata.Interaction.SelectionController.SelectedState = "selected" -> string!
+override Strata.Interaction.CommandBinding.GetHashCode() -> int
+override Strata.Interaction.CommandContext.GetHashCode() -> int
+override Strata.Interaction.CommandValue.GetHashCode() -> int
+override Strata.Interaction.HostEvent.Custom.<Clone>$() -> Strata.Interaction.HostEvent.Custom!
+override Strata.Interaction.HostEvent.Custom.Equals(object? obj) -> bool
+override Strata.Interaction.HostEvent.Custom.GetHashCode() -> int
+override Strata.Interaction.HostEvent.Custom.ToString() -> string!
+override Strata.Interaction.HostEvent.Equals(object? obj) -> bool
+override Strata.Interaction.HostEvent.Focus.<Clone>$() -> Strata.Interaction.HostEvent.Focus!
+override Strata.Interaction.HostEvent.Focus.Equals(object? obj) -> bool
+override Strata.Interaction.HostEvent.Focus.GetHashCode() -> int
+override Strata.Interaction.HostEvent.Focus.ToString() -> string!
+override Strata.Interaction.HostEvent.GetHashCode() -> int
+override Strata.Interaction.HostEvent.Key.<Clone>$() -> Strata.Interaction.HostEvent.Key!
+override Strata.Interaction.HostEvent.Key.Equals(object? obj) -> bool
+override Strata.Interaction.HostEvent.Key.GetHashCode() -> int
+override Strata.Interaction.HostEvent.Key.ToString() -> string!
+override Strata.Interaction.HostEvent.Tick.<Clone>$() -> Strata.Interaction.HostEvent.Tick!
+override Strata.Interaction.HostEvent.Tick.Equals(object? obj) -> bool
+override Strata.Interaction.HostEvent.Tick.GetHashCode() -> int
+override Strata.Interaction.HostEvent.Tick.ToString() -> string!
+override Strata.Interaction.HostEvent.ToString() -> string!
+override sealed Strata.Interaction.HostEvent.Custom.Equals(Strata.Interaction.HostEvent? other) -> bool
+override sealed Strata.Interaction.HostEvent.Focus.Equals(Strata.Interaction.HostEvent? other) -> bool
+override sealed Strata.Interaction.HostEvent.Key.Equals(Strata.Interaction.HostEvent? other) -> bool
+override sealed Strata.Interaction.HostEvent.Tick.Equals(Strata.Interaction.HostEvent? other) -> bool
+static Strata.Interaction.CommandBinding.operator !=(Strata.Interaction.CommandBinding left, Strata.Interaction.CommandBinding right) -> bool
+static Strata.Interaction.CommandBinding.operator ==(Strata.Interaction.CommandBinding left, Strata.Interaction.CommandBinding right) -> bool
+static Strata.Interaction.CommandContext.operator !=(Strata.Interaction.CommandContext left, Strata.Interaction.CommandContext right) -> bool
+static Strata.Interaction.CommandContext.operator ==(Strata.Interaction.CommandContext left, Strata.Interaction.CommandContext right) -> bool
+static Strata.Interaction.CommandValue.Empty.get -> Strata.Interaction.CommandValue
+static Strata.Interaction.CommandValue.operator !=(Strata.Interaction.CommandValue left, Strata.Interaction.CommandValue right) -> bool
+static Strata.Interaction.CommandValue.operator ==(Strata.Interaction.CommandValue left, Strata.Interaction.CommandValue right) -> bool
+static Strata.Interaction.HostEvent.Custom.operator !=(Strata.Interaction.HostEvent.Custom? left, Strata.Interaction.HostEvent.Custom? right) -> bool
+static Strata.Interaction.HostEvent.Custom.operator ==(Strata.Interaction.HostEvent.Custom? left, Strata.Interaction.HostEvent.Custom? right) -> bool
+static Strata.Interaction.HostEvent.Focus.operator !=(Strata.Interaction.HostEvent.Focus? left, Strata.Interaction.HostEvent.Focus? right) -> bool
+static Strata.Interaction.HostEvent.Focus.operator ==(Strata.Interaction.HostEvent.Focus? left, Strata.Interaction.HostEvent.Focus? right) -> bool
+static Strata.Interaction.HostEvent.Key.operator !=(Strata.Interaction.HostEvent.Key? left, Strata.Interaction.HostEvent.Key? right) -> bool
+static Strata.Interaction.HostEvent.Key.operator ==(Strata.Interaction.HostEvent.Key? left, Strata.Interaction.HostEvent.Key? right) -> bool
+static Strata.Interaction.HostEvent.Tick.operator !=(Strata.Interaction.HostEvent.Tick? left, Strata.Interaction.HostEvent.Tick? right) -> bool
+static Strata.Interaction.HostEvent.Tick.operator ==(Strata.Interaction.HostEvent.Tick? left, Strata.Interaction.HostEvent.Tick? right) -> bool
+static Strata.Interaction.HostEvent.operator !=(Strata.Interaction.HostEvent? left, Strata.Interaction.HostEvent? right) -> bool
+static Strata.Interaction.HostEvent.operator ==(Strata.Interaction.HostEvent? left, Strata.Interaction.HostEvent? right) -> bool
+static Strata.Interaction.InteractionProperties.CreateRegistry() -> Strata.IPropertyRegistry!
+static Strata.Interaction.InteractionProperties.RegisterAll(Strata.IPropertyRegistry! registry) -> void
+static Strata.Interaction.SampleCommands.RegisterKill(Strata.Interaction.ICommandRegistry! registry, System.Func<Strata.ITreeNode!, bool>! confirm, System.Action<Strata.ITreeNode!>! kill) -> void
+static Strata.Interaction.SampleCommands.RegisterNavigation(Strata.Interaction.ICommandRegistry! registry, Strata.Interaction.FocusController! focus) -> void
+static Strata.Interaction.SampleCommands.RegisterNavigation(Strata.Interaction.ICommandRegistry! registry, System.Action<int>! focus) -> void
+static Strata.Interaction.SampleCommands.RegisterSparkline(Strata.Interaction.ICommandRegistry! registry, string! attribute, int capacity = 60) -> System.Collections.Generic.IReadOnlyDictionary<Strata.ITreeNode!, Strata.Interaction.SparklineBuffer!>!
+virtual Strata.Interaction.CommandHandler.Invoke(Strata.Interaction.CommandContext context) -> void
+virtual Strata.Interaction.HostEvent.EqualityContract.get -> System.Type!
+virtual Strata.Interaction.HostEvent.Equals(Strata.Interaction.HostEvent? other) -> bool
+virtual Strata.Interaction.HostEvent.PrintMembers(System.Text.StringBuilder! builder) -> bool
+~override Strata.Interaction.CommandBinding.Equals(object obj) -> bool
+~override Strata.Interaction.CommandBinding.ToString() -> string
+~override Strata.Interaction.CommandContext.Equals(object obj) -> bool
+~override Strata.Interaction.CommandContext.ToString() -> string
+~override Strata.Interaction.CommandValue.Equals(object obj) -> bool
+~override Strata.Interaction.CommandValue.ToString() -> string

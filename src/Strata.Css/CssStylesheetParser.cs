@@ -76,6 +76,7 @@ public sealed class CssStylesheetParser
     /// label), or <see langword="null"/>.</param>
     /// <returns>The stylesheet and every problem found; call
     /// <see cref="CssParseResult.ThrowIfErrors"/> to treat any problem as fatal.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="css"/> is <see langword="null"/>.</exception>
     /// <exception cref="CssParseException">Only in <see cref="CssParseOptions.Strict"/> mode.</exception>
     public CssParseResult Parse(string css, string? sourceName = null)
     {
@@ -91,6 +92,11 @@ public sealed class CssStylesheetParser
     /// <remarks>Each source is parsed on its own: a rule left open at the end of one source
     /// closes there and cannot swallow the next, and each diagnostic names its source, with a
     /// line and column counted in it.</remarks>
+    /// <param name="sources">The texts, in cascade order.</param>
+    /// <returns>One stylesheet with the rules of every source, and every problem found. The
+    /// stylesheet's <see cref="IStylesheet.Version"/> is its rule count.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sources"/>, one of its elements, or
+    /// an element's <see cref="CssSource.Text"/> is <see langword="null"/>.</exception>
     /// <exception cref="CssParseException">Only in <see cref="CssParseOptions.Strict"/> mode.</exception>
     public CssParseResult Parse(IEnumerable<CssSource> sources)
     {

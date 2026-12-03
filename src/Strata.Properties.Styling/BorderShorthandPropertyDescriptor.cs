@@ -19,6 +19,11 @@ public sealed class BorderShorthandPropertyDescriptor : IShorthandPropertyDescri
     private readonly IPropertyDescriptor _color;
 
     /// <summary>Create the shorthand over its style and color longhands.</summary>
+    /// <param name="name">The shorthand's property name (<c>border</c>).</param>
+    /// <param name="style">The style longhand; each token is tried against its parser first, and
+    /// <c>none</c> must parse with it (a zero width sets it).</param>
+    /// <param name="color">The color longhand.</param>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     public BorderShorthandPropertyDescriptor(string name, IPropertyDescriptor style, IPropertyDescriptor color)
     {
         ArgumentNullException.ThrowIfNull(name);

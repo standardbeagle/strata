@@ -15,6 +15,11 @@ public sealed class Stylesheet : IStylesheet
     /// expected to match each rule's position in the list; callers can use
     /// <see cref="OrderRules"/> to enforce this.
     /// </summary>
+    /// <param name="rules">The rules, in source order. The list is kept, not copied: do not change it
+    /// afterwards.</param>
+    /// <param name="version">The version the cascade caches its rule index under; give a new sheet
+    /// built from changed text a different version.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="rules"/> is <see langword="null"/>.</exception>
     public Stylesheet(IReadOnlyList<IRule> rules, int version)
     {
         ArgumentNullException.ThrowIfNull(rules);
@@ -32,6 +37,9 @@ public sealed class Stylesheet : IStylesheet
     /// Reassigns <see cref="IRule.SourceOrder"/> by position, returning a fresh list of
     /// <see cref="Rule"/> instances. Useful when assembling rules from multiple sources.
     /// </summary>
+    /// <param name="rules">The rules, in the order they should take.</param>
+    /// <returns>New rules with the same selectors and declarations, numbered 0, 1, 2, … by position.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="rules"/> is <see langword="null"/>.</exception>
     public static IReadOnlyList<IRule> OrderRules(IEnumerable<IRule> rules)
     {
         ArgumentNullException.ThrowIfNull(rules);

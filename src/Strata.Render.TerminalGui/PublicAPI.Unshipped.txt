@@ -1,1 +1,19 @@
 #nullable enable
+Strata.Render.TerminalGui.TerminalGuiInputSource
+Strata.Render.TerminalGui.TerminalGuiInputSource.Dispose() -> void
+Strata.Render.TerminalGui.TerminalGuiInputSource.Events.get -> System.IObservable<Strata.Interaction.HostEvent!>!
+Strata.Render.TerminalGui.TerminalGuiInputSource.HandleKey(Terminal.Gui.Input.Key! key) -> string?
+Strata.Render.TerminalGui.TerminalGuiInputSource.TerminalGuiInputSource() -> void
+Strata.Render.TerminalGui.TerminalGuiProjection
+Strata.Render.TerminalGui.TerminalGuiProjection.Dispose() -> void
+Strata.Render.TerminalGui.TerminalGuiProjection.Focusable.get -> System.Func<Strata.ITreeNode!, bool>?
+Strata.Render.TerminalGui.TerminalGuiProjection.Focusable.init -> void
+Strata.Render.TerminalGui.TerminalGuiProjection.LiveViewCount.get -> int
+Strata.Render.TerminalGui.TerminalGuiProjection.Project(Strata.ITreeNode! root, Strata.ICascadeResult! cascade) -> Terminal.Gui.ViewBase.View!
+Strata.Render.TerminalGui.TerminalGuiProjection.TerminalGuiProjection() -> void
+Strata.Render.TerminalGui.TerminalGuiProjection.TextSelector.get -> System.Func<Strata.ITreeNode!, string!>!
+Strata.Render.TerminalGui.TerminalGuiProjection.TextSelector.init -> void
+Strata.Render.TerminalGui.TerminalGuiProjection.TryGetView(Strata.ITreeNode! node, out Terminal.Gui.ViewBase.View? view) -> bool
+Strata.Render.TerminalGui.TerminalSignalGuard
+static Strata.Render.TerminalGui.TerminalSignalGuard.Install(System.Action! requestStop) -> System.IDisposable!
+static Strata.Render.TerminalGui.TerminalSignalGuard.Install(Terminal.Gui.App.IApplication! app) -> System.IDisposable!

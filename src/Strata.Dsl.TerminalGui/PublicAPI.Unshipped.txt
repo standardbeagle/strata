@@ -1,1 +1,25 @@
 #nullable enable
+Strata.Dsl.TerminalGui.StrataInteractiveHost
+Strata.Dsl.TerminalGui.StrataUiEvent
+Strata.Dsl.TerminalGui.StrataUiEvent.<Clone>$() -> Strata.Dsl.TerminalGui.StrataUiEvent!
+Strata.Dsl.TerminalGui.StrataUiEvent.Deconstruct(out Strata.Dsl.StrataStore! Store, out Strata.Dsl.StrataElement! Element, out object? Value) -> void
+Strata.Dsl.TerminalGui.StrataUiEvent.Element.get -> Strata.Dsl.StrataElement!
+Strata.Dsl.TerminalGui.StrataUiEvent.Element.init -> void
+Strata.Dsl.TerminalGui.StrataUiEvent.Equals(Strata.Dsl.TerminalGui.StrataUiEvent? other) -> bool
+Strata.Dsl.TerminalGui.StrataUiEvent.Store.get -> Strata.Dsl.StrataStore!
+Strata.Dsl.TerminalGui.StrataUiEvent.Store.init -> void
+Strata.Dsl.TerminalGui.StrataUiEvent.StrataUiEvent(Strata.Dsl.StrataStore! Store, Strata.Dsl.StrataElement! Element, object? Value) -> void
+Strata.Dsl.TerminalGui.StrataUiEvent.Value.get -> object?
+Strata.Dsl.TerminalGui.StrataUiEvent.Value.init -> void
+override Strata.Dsl.TerminalGui.StrataUiEvent.Equals(object? obj) -> bool
+override Strata.Dsl.TerminalGui.StrataUiEvent.GetHashCode() -> int
+override Strata.Dsl.TerminalGui.StrataUiEvent.ToString() -> string!
+static Strata.Dsl.TerminalGui.StrataInteractiveHost.BindFieldValues(Strata.Dsl.StrataElement! element, System.Text.Json.Nodes.JsonObject! state) -> void
+static Strata.Dsl.TerminalGui.StrataInteractiveHost.BindListItems(Strata.Dsl.StrataElement! element, System.Text.Json.Nodes.JsonObject! state) -> void
+static Strata.Dsl.TerminalGui.StrataInteractiveHost.MakeCommandHandler(string! name, Strata.Dsl.StrataStore! store, Strata.Dsl.StrataElement! fallback, System.Action<string!, Strata.Dsl.TerminalGui.StrataUiEvent!>! invoke) -> Strata.Interaction.CommandHandler!
+static Strata.Dsl.TerminalGui.StrataInteractiveHost.RouteKey(Terminal.Gui.Input.Key! key, Strata.Render.TerminalGui.TerminalGuiInputSource! input, Strata.Interaction.InteractionHost! interaction) -> bool
+static Strata.Dsl.TerminalGui.StrataInteractiveHost.Run(Strata.Dsl.StrataElement! root, string! cssPath, Strata.Dsl.StrataStore! store, System.Action<string!, Strata.Dsl.TerminalGui.StrataUiEvent!>! invokeHandler, System.Collections.Generic.IEnumerable<string!>? commandNames = null) -> string!
+static Strata.Dsl.TerminalGui.StrataInteractiveHost.SelectedItem(Terminal.Gui.Views.ListView! list) -> object?
+static Strata.Dsl.TerminalGui.StrataInteractiveHost.WriteFieldValue(Strata.Dsl.StrataElement! field, Strata.Dsl.StrataStore! store, string! value) -> void
+static Strata.Dsl.TerminalGui.StrataUiEvent.operator !=(Strata.Dsl.TerminalGui.StrataUiEvent? left, Strata.Dsl.TerminalGui.StrataUiEvent? right) -> bool
+static Strata.Dsl.TerminalGui.StrataUiEvent.operator ==(Strata.Dsl.TerminalGui.StrataUiEvent? left, Strata.Dsl.TerminalGui.StrataUiEvent? right) -> bool

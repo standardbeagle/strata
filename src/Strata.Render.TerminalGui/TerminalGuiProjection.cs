@@ -46,6 +46,11 @@ namespace Strata.Render.TerminalGui;
 /// a <see cref="View.SubViews"/> collection with add/remove, so in-place update is
 /// straightforward. The diff path is the one shipped.
 /// </para>
+/// <para>
+/// Not thread-safe, and it creates and changes Terminal.Gui views: call <see cref="Project"/>,
+/// <see cref="TryGetView"/> and <see cref="Dispose"/> on the Terminal.Gui application's thread
+/// (from another thread, marshal through the application's <c>Invoke</c>).
+/// </para>
 /// </remarks>
 public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
 {
@@ -69,7 +74,8 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
 
     /// <summary>
     /// Optional hook to turn a node's underlying object into display text. Defaults to
-    /// <see cref="object.ToString"/> on <see cref="ITreeNode.Underlying"/>.
+    /// <see cref="object.ToString"/> on <see cref="ITreeNode.Underlying"/>, or the node's
+    /// <see cref="ITreeNode.Kind"/> when it wraps nothing.
     /// </summary>
     public Func<ITreeNode, string> TextSelector { get; init; } = DefaultText;
 
@@ -89,6 +95,10 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
     /// Look up the live view backing <paramref name="node"/>, if the node has been projected. A host
     /// uses this to drive Terminal.Gui focus onto the node its <c>FocusController</c> just focused.
     /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="view">The node's live view, or <see langword="null"/> when it has none.</param>
+    /// <returns><see langword="true"/> if the node was in the tree at the last <see cref="Project"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public bool TryGetView(ITreeNode node, [NotNullWhen(true)] out View? view)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -101,6 +111,14 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
     /// root's view; mount it once into the running Terminal.Gui top-level view and call
     /// <see cref="Project"/> again after each re-cascade to refresh it in place.
     /// </summary>
+    /// <param name="root">The tree's root.</param>
+    /// <param name="cascade">The computed style for the tree.</param>
+    /// <returns>The root's view: for the same root node, the same instance as the previous call's
+    /// unless the root changed shape (e.g. a leaf gained children), in which case the old view was
+    /// removed from its parent and disposed.</returns>
+    /// <exception cref="ObjectDisposedException">The projection has been disposed.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/> or <paramref name="cascade"/>
+    /// is <see langword="null"/>.</exception>
     public View Project(ITreeNode root, ICascadeResult cascade)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -438,7 +456,8 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
     private static string DefaultText(ITreeNode node)
         => node.Underlying?.ToString() ?? node.Kind;
 
-    /// <summary>Dispose every view this projection created and clear the reconciliation map.</summary>
+    /// <summary>Dispose every view this projection created and clear the reconciliation map. Later
+    /// calls do nothing; <see cref="Project"/> then throws.</summary>
     public void Dispose()
     {
         if (_disposed)

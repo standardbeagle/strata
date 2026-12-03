@@ -15,26 +15,44 @@ namespace Strata.Adapters.PSObject;
 /// children) is computed by a caller-supplied delegate. The defaults give a reasonable
 /// flat-tree view for simple <c>Get-Process</c>-style pipelines; richer scenarios
 /// (Format-Styled with custom class predicates) override the relevant hooks.</para>
+///
+/// <para>Thread safety: not thread-safe. Wrap objects and enumerate the resulting nodes'
+/// children from one thread at a time; the hooks are called on the thread that wraps or
+/// enumerates.</para>
 /// </remarks>
 public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management.Automation.PSObject>
 {
     /// <summary>Returns child <see cref="System.Management.Automation.PSObject"/>s of a node.</summary>
+    /// <param name="parent">The object whose children are wanted.</param>
+    /// <returns>The children in order. A <see langword="null"/> element is skipped, and so is an
+    /// object already on the path from the root (a cycle).</returns>
     public delegate IEnumerable<global::System.Management.Automation.PSObject> ChildAccessor(
         global::System.Management.Automation.PSObject parent);
 
     /// <summary>Returns the <c>Kind</c> string for a wrapped PSObject.</summary>
+    /// <param name="source">The object being wrapped.</param>
+    /// <returns>The node's kind; must not be <see langword="null"/>.</returns>
     public delegate string KindSelector(global::System.Management.Automation.PSObject source);
 
     /// <summary>Returns the full type-identity chain (<c>IKindHierarchy.KindHierarchy</c>) for a wrapped PSObject.</summary>
+    /// <param name="source">The object being wrapped.</param>
+    /// <returns>The type names, most-derived first; may be empty.</returns>
     public delegate IReadOnlyList<string> KindHierarchySelector(global::System.Management.Automation.PSObject source);
 
     /// <summary>Returns the optional <c>Id</c> string for a wrapped PSObject.</summary>
+    /// <param name="source">The object being wrapped.</param>
+    /// <returns>The node's id, or <see langword="null"/> for none.</returns>
     public delegate string? IdSelector(global::System.Management.Automation.PSObject source);
 
     /// <summary>Returns the class labels for a wrapped PSObject.</summary>
+    /// <param name="source">The object being wrapped.</param>
+    /// <returns>The class names (compared ordinally; duplicates collapse), or <see langword="null"/>
+    /// for none.</returns>
     public delegate IEnumerable<string> ClassSelector(global::System.Management.Automation.PSObject source);
 
     /// <summary>Returns the active pseudo-states for a wrapped PSObject.</summary>
+    /// <param name="source">The object being wrapped.</param>
+    /// <returns>The pseudo-state names (compared ordinally), or <see langword="null"/> for none.</returns>
     public delegate IEnumerable<string> PseudoStateSelector(global::System.Management.Automation.PSObject source);
 
     private readonly ConditionalWeakTable<global::System.Management.Automation.PSObject, PsObjectNode> _cache = new();
@@ -46,6 +64,14 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     private readonly PseudoStateSelector _pseudoStates;
 
     /// <summary>Create an adapter with the supplied selector hooks; <see langword="null"/> for any hook uses the built-in default.</summary>
+    /// <param name="childAccessor">Lists a node's children; default: none (a flat list of roots).</param>
+    /// <param name="kind">Gives a node's kind; default <see cref="DefaultKind"/>.</param>
+    /// <param name="id">Gives a node's id; default <see cref="DefaultId"/>.</param>
+    /// <param name="classes">Gives a node's classes; default: none.</param>
+    /// <param name="pseudoStates">Gives a node's pseudo-states; default: none.</param>
+    /// <param name="kindHierarchy">Gives a node's type chain; default <see cref="DefaultKindHierarchy"/>.</param>
+    /// <remarks>Each hook runs once per node, when the node is created; the node keeps the
+    /// results, so a later change to the object is not seen by an existing wrapper.</remarks>
     public PsObjectTreeAdapter(
         ChildAccessor? childAccessor = null,
         KindSelector? kind = null,
@@ -62,7 +88,10 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
         _pseudoStates = pseudoStates ?? s_emptyPseudoStates;
     }
 
-    /// <summary>Configuration record for fluent adapter construction.</summary>
+    /// <summary>
+    /// The hooks for <see cref="Create"/>, settable by name (convenient from PowerShell). Each
+    /// property left <see langword="null"/> uses the built-in default.
+    /// </summary>
     public sealed class Options
     {
         /// <summary>Child accessor; default returns no children (flat list).</summary>
@@ -85,6 +114,9 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     }
 
     /// <summary>Create an adapter from an <see cref="Options"/> configuration.</summary>
+    /// <param name="options">The hooks; the values are read once, here.</param>
+    /// <returns>A new adapter.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     public static PsObjectTreeAdapter Create(Options options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -210,7 +242,13 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     private static readonly PseudoStateSelector s_emptyPseudoStates =
         _ => Array.Empty<string>();
 
-    /// <summary>Default <see cref="KindSelector"/>: <c>TypeNames[0]</c> with namespace stripped.</summary>
+    /// <summary>
+    /// Default <see cref="KindSelector"/>: <c>TypeNames[0]</c> as <see cref="BareTypeName"/> gives
+    /// it, else the runtime type's name, else <c>PSObject</c>.
+    /// </summary>
+    /// <param name="source">The object.</param>
+    /// <returns>The kind; never <see langword="null"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     public static string DefaultKind(global::System.Management.Automation.PSObject source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -232,6 +270,9 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     /// (<c>FileSystemInfo</c>) match every derived kind. Falls back to the runtime type name when
     /// <c>TypeNames</c> is empty.
     /// </summary>
+    /// <param name="source">The object.</param>
+    /// <returns>The chain, most-derived first; empty when there is no type name at all.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     public static IReadOnlyList<string> DefaultKindHierarchy(global::System.Management.Automation.PSObject source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -266,8 +307,13 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     /// A type name as a CSS element name: namespace and generic arity/arguments stripped, so
     /// <c>System.Collections.Generic.List`1[[System.String, System.Private.CoreLib, …]]</c>
     /// becomes <c>List</c> (cutting at the last '.' of the whole string would land inside the
-    /// generic argument's assembly name).
+    /// generic argument's assembly name). A nested type keeps only its own name
+    /// (<c>Outer+Inner</c> → <c>Inner</c>), and a CIM instance type
+    /// (<c>…CimInstance#root/cimv2/Win32_Process</c>) becomes its CIM class (<c>Win32_Process</c>).
     /// </summary>
+    /// <param name="typeName">A .NET or PowerShell type name.</param>
+    /// <returns>The bare name.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
     public static string BareTypeName(string typeName)
     {
         ArgumentNullException.ThrowIfNull(typeName);
@@ -299,8 +345,12 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     /// <summary>
     /// Default <see cref="IdSelector"/>: reads <c>Id</c> then <c>Name</c> properties. A property
     /// getter that throws (a ScriptProperty, a disposed object) yields no id rather than failing
-    /// the whole wrap.
+    /// the whole wrap. A hashtable key of either name counts, as <c>$obj.Id</c> reads it.
     /// </summary>
+    /// <param name="source">The object.</param>
+    /// <returns>The first of the two values that is present and not <see langword="null"/>, as a
+    /// string, or <see langword="null"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     public static string? DefaultId(global::System.Management.Automation.PSObject source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -351,6 +401,10 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     /// Compose a <see cref="ClassSelector"/> from a sequence of <c>(class-name, predicate)</c>
     /// rules. Each rule's predicate is tested; if true, the class name is included.
     /// </summary>
+    /// <param name="rules">The rules, tested in order. The array is kept, not copied.</param>
+    /// <returns>A selector that runs every rule against each object. A predicate that throws
+    /// makes the wrap throw.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="rules"/> is <see langword="null"/>.</exception>
     public static ClassSelector ClassesFromRules(params (string ClassName, Predicate<global::System.Management.Automation.PSObject> Predicate)[] rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
@@ -375,8 +429,12 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     /// string of whitespace-separated class names (like an HTML <c>class</c> attribute), or any
     /// sequence — a PowerShell array (<c>object[]</c>), <c>IEnumerable&lt;string&gt;</c> — whose
     /// elements (unwrapped from <c>PSObject</c>) are each class names (or whitespace-separated
-    /// lists of them).
+    /// lists of them). A missing property, a <see langword="null"/> value, or a getter that throws
+    /// gives no classes.
     /// </summary>
+    /// <param name="propertyName">The property (or hashtable key) to read.</param>
+    /// <returns>A selector that reads the property of each object.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="propertyName"/> is <see langword="null"/>.</exception>
     public static ClassSelector ClassesFromProperty(string propertyName)
     {
         ArgumentNullException.ThrowIfNull(propertyName);

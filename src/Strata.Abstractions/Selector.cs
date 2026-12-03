@@ -14,6 +14,10 @@ public interface ISelectorLanguage
     /// Parse selector source for this language. Implementations MUST throw on syntactically
     /// invalid input rather than producing a never-matching selector.
     /// </summary>
+    /// <param name="source">The selector text.</param>
+    /// <returns>The compiled selector.</returns>
+    /// <exception cref="FormatException"><paramref name="source"/> is not a valid selector in this
+    /// language (implementations may throw a subclass that carries the position).</exception>
     ISelector Parse(string source);
 }
 
@@ -30,12 +34,17 @@ public interface ISelector
     /// Does this selector match the given node? On a positive match, populates
     /// <paramref name="context"/> with any captures the selector produced.
     /// </summary>
+    /// <param name="node">The candidate node.</param>
+    /// <param name="context">The captures on a match; <see cref="MatchContext.Empty"/> or default otherwise.</param>
+    /// <returns><see langword="true"/> when the selector matches <paramref name="node"/>.</returns>
     bool Matches(ITreeNode node, out MatchContext context);
 
     /// <summary>
     /// Enumerate all nodes in the tree rooted at <paramref name="root"/> that this selector
     /// matches. Order is selector-defined but MUST be deterministic for a given input tree.
     /// </summary>
+    /// <param name="root">The root of the tree to search (itself a candidate).</param>
+    /// <returns>Each matching node with its captures.</returns>
     IEnumerable<Match> Find(ITreeNode root);
 }
 
@@ -43,12 +52,18 @@ public interface ISelector
 /// CSS-style selector specificity, ordered lexicographically as
 /// <c>(A: ids, B: classes + attributes + pseudo-classes, C: types)</c>.
 /// </summary>
+/// <param name="A">The count of id selectors.</param>
+/// <param name="B">The count of class, attribute and pseudo-class selectors.</param>
+/// <param name="C">The count of type selectors.</param>
 public readonly record struct Specificity(int A, int B, int C) : IComparable<Specificity>
 {
     /// <summary>Zero specificity (used for universal selector and <c>:where(...)</c>).</summary>
     public static Specificity Zero => default;
 
     /// <summary>Compares two specificities lexicographically on <c>(A, B, C)</c>.</summary>
+    /// <param name="other">The specificity to compare with.</param>
+    /// <returns>Negative when this is lower than <paramref name="other"/>, zero when equal,
+    /// positive when higher.</returns>
     public int CompareTo(Specificity other)
     {
         var dA = A - other.A;
@@ -67,35 +82,60 @@ public readonly record struct Specificity(int A, int B, int C) : IComparable<Spe
     }
 
     /// <summary>Component-wise specificity addition.</summary>
+    /// <param name="x">The first specificity.</param>
+    /// <param name="y">The second specificity.</param>
+    /// <returns><c>(x.A + y.A, x.B + y.B, x.C + y.C)</c>.</returns>
     public static Specificity operator +(Specificity x, Specificity y)
         => new(x.A + y.A, x.B + y.B, x.C + y.C);
 
-    /// <inheritdoc cref="CompareTo(Specificity)"/>
+    /// <summary>Whether <paramref name="x"/> is lower than <paramref name="y"/>, compared
+    /// lexicographically on <c>(A, B, C)</c>.</summary>
+    /// <param name="x">The left operand.</param>
+    /// <param name="y">The right operand.</param>
+    /// <returns>The comparison's result.</returns>
     public static bool operator <(Specificity x, Specificity y) => x.CompareTo(y) < 0;
 
-    /// <inheritdoc cref="CompareTo(Specificity)"/>
+    /// <summary>Whether <paramref name="x"/> is higher than <paramref name="y"/>, compared
+    /// lexicographically on <c>(A, B, C)</c>.</summary>
+    /// <param name="x">The left operand.</param>
+    /// <param name="y">The right operand.</param>
+    /// <returns>The comparison's result.</returns>
     public static bool operator >(Specificity x, Specificity y) => x.CompareTo(y) > 0;
 
-    /// <inheritdoc cref="CompareTo(Specificity)"/>
+    /// <summary>Whether <paramref name="x"/> is lower than or equal to <paramref name="y"/>, compared
+    /// lexicographically on <c>(A, B, C)</c>.</summary>
+    /// <param name="x">The left operand.</param>
+    /// <param name="y">The right operand.</param>
+    /// <returns>The comparison's result.</returns>
     public static bool operator <=(Specificity x, Specificity y) => x.CompareTo(y) <= 0;
 
-    /// <inheritdoc cref="CompareTo(Specificity)"/>
+    /// <summary>Whether <paramref name="x"/> is higher than or equal to <paramref name="y"/>, compared
+    /// lexicographically on <c>(A, B, C)</c>.</summary>
+    /// <param name="x">The left operand.</param>
+    /// <param name="y">The right operand.</param>
+    /// <returns>The comparison's result.</returns>
     public static bool operator >=(Specificity x, Specificity y) => x.CompareTo(y) >= 0;
 }
 
 /// <summary>A node that matched a selector together with any captures the selector produced.</summary>
+/// <param name="Node">The matching node.</param>
+/// <param name="Context">The captures the selector produced for it.</param>
 public readonly record struct Match(ITreeNode Node, MatchContext Context);
 
 /// <summary>
 /// Per-match captures. Selector languages with wildcards or predicates surface captured
 /// values here so projections can read them (e.g. routing parameters from JSONPath).
 /// </summary>
+/// <remarks>Equality is reference equality of <see cref="Captures"/>: two contexts with equal but
+/// separate dictionaries are not equal. A <c>default</c> instance has <see langword="null"/>
+/// captures; use <see cref="Empty"/> instead.</remarks>
 public readonly struct MatchContext : IEquatable<MatchContext>
 {
     /// <summary>An empty <see cref="MatchContext"/> with no captures.</summary>
     public static MatchContext Empty { get; } = new() { Captures = EmptyCaptures.Instance };
 
-    /// <summary>Captured key/value pairs produced by selector matching. Never <see langword="null"/>.</summary>
+    /// <summary>Captured key/value pairs produced by selector matching. Never <see langword="null"/>
+    /// for a context a selector produced.</summary>
     public required IReadOnlyDictionary<string, object?> Captures { get; init; }
 
     /// <inheritdoc/>
@@ -108,9 +148,15 @@ public readonly struct MatchContext : IEquatable<MatchContext>
     public override int GetHashCode() => Captures?.GetHashCode() ?? 0;
 
     /// <summary>Reference equality on the captures dictionary.</summary>
+    /// <param name="left">The left operand.</param>
+    /// <param name="right">The right operand.</param>
+    /// <returns><see langword="true"/> when both share the same captures instance.</returns>
     public static bool operator ==(MatchContext left, MatchContext right) => left.Equals(right);
 
     /// <summary>Reference inequality on the captures dictionary.</summary>
+    /// <param name="left">The left operand.</param>
+    /// <param name="right">The right operand.</param>
+    /// <returns><see langword="true"/> when the captures instances differ.</returns>
     public static bool operator !=(MatchContext left, MatchContext right) => !left.Equals(right);
 }
 

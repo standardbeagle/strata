@@ -19,12 +19,14 @@ public interface IPseudoStateMutable
     /// <summary>
     /// Add <paramref name="state"/> to the node's active pseudo-states.
     /// </summary>
+    /// <param name="state">The pseudo-state name, without the colon (e.g. <c>focused</c>).</param>
     /// <returns><see langword="true"/> if the state was newly added; otherwise <see langword="false"/>.</returns>
     bool AddPseudoState(string state);
 
     /// <summary>
     /// Remove <paramref name="state"/> from the node's active pseudo-states.
     /// </summary>
+    /// <param name="state">The pseudo-state name, without the colon.</param>
     /// <returns><see langword="true"/> if the state was present and removed; otherwise <see langword="false"/>.</returns>
     bool RemovePseudoState(string state);
 }

@@ -1,1 +1,53 @@
 #nullable enable
+Strata.Layout.Yoga.CellText
+Strata.Layout.Yoga.LayoutResult
+Strata.Layout.Yoga.LayoutResult.GetRect(Strata.ITreeNode! node) -> Strata.Layout.Yoga.Rect
+Strata.Layout.Yoga.LayoutResult.IsClipped(Strata.ITreeNode! node) -> bool
+Strata.Layout.Yoga.LayoutResult.Trivial.get -> bool
+Strata.Layout.Yoga.Rect
+Strata.Layout.Yoga.Rect.Bottom.get -> int
+Strata.Layout.Yoga.Rect.Deconstruct(out int X, out int Y, out int Width, out int Height) -> void
+Strata.Layout.Yoga.Rect.Equals(Strata.Layout.Yoga.Rect other) -> bool
+Strata.Layout.Yoga.Rect.Height.get -> int
+Strata.Layout.Yoga.Rect.Height.init -> void
+Strata.Layout.Yoga.Rect.IsEmpty.get -> bool
+Strata.Layout.Yoga.Rect.Rect() -> void
+Strata.Layout.Yoga.Rect.Rect(int X, int Y, int Width, int Height) -> void
+Strata.Layout.Yoga.Rect.Right.get -> int
+Strata.Layout.Yoga.Rect.Width.get -> int
+Strata.Layout.Yoga.Rect.Width.init -> void
+Strata.Layout.Yoga.Rect.X.get -> int
+Strata.Layout.Yoga.Rect.X.init -> void
+Strata.Layout.Yoga.Rect.Y.get -> int
+Strata.Layout.Yoga.Rect.Y.init -> void
+Strata.Layout.Yoga.Size
+Strata.Layout.Yoga.Size.Deconstruct(out int Width, out int Height) -> void
+Strata.Layout.Yoga.Size.Equals(Strata.Layout.Yoga.Size other) -> bool
+Strata.Layout.Yoga.Size.Height.get -> int
+Strata.Layout.Yoga.Size.Height.init -> void
+Strata.Layout.Yoga.Size.IsHeightBounded.get -> bool
+Strata.Layout.Yoga.Size.IsWidthBounded.get -> bool
+Strata.Layout.Yoga.Size.Size() -> void
+Strata.Layout.Yoga.Size.Size(int Width, int Height) -> void
+Strata.Layout.Yoga.Size.Width.get -> int
+Strata.Layout.Yoga.Size.Width.init -> void
+Strata.Layout.Yoga.YogaLayoutPass
+const Strata.Layout.Yoga.CellText.TabSize = 8 -> int
+override Strata.Layout.Yoga.Rect.GetHashCode() -> int
+override Strata.Layout.Yoga.Size.GetHashCode() -> int
+static Strata.Layout.Yoga.CellText.ExpandTabs(string! text) -> string!
+static Strata.Layout.Yoga.CellText.Measure(string! text, int? wrapWidth) -> (int Width, int Height)
+static Strata.Layout.Yoga.CellText.Width(System.ReadOnlySpan<char> text) -> int
+static Strata.Layout.Yoga.CellText.Width(System.Text.Rune rune) -> int
+static Strata.Layout.Yoga.LayoutResult.TrivialResult.get -> Strata.Layout.Yoga.LayoutResult!
+static Strata.Layout.Yoga.Rect.Empty.get -> Strata.Layout.Yoga.Rect
+static Strata.Layout.Yoga.Rect.operator !=(Strata.Layout.Yoga.Rect left, Strata.Layout.Yoga.Rect right) -> bool
+static Strata.Layout.Yoga.Rect.operator ==(Strata.Layout.Yoga.Rect left, Strata.Layout.Yoga.Rect right) -> bool
+static Strata.Layout.Yoga.Size.Unbounded.get -> Strata.Layout.Yoga.Size
+static Strata.Layout.Yoga.Size.operator !=(Strata.Layout.Yoga.Size left, Strata.Layout.Yoga.Size right) -> bool
+static Strata.Layout.Yoga.Size.operator ==(Strata.Layout.Yoga.Size left, Strata.Layout.Yoga.Size right) -> bool
+static Strata.Layout.Yoga.YogaLayoutPass.Compute(Strata.ITreeNode! root, Strata.ICascadeResult! cascade, Strata.Layout.Yoga.Size available, System.Func<Strata.ITreeNode!, string?>? textSelector = null) -> Strata.Layout.Yoga.LayoutResult!
+~override Strata.Layout.Yoga.Rect.Equals(object obj) -> bool
+~override Strata.Layout.Yoga.Rect.ToString() -> string
+~override Strata.Layout.Yoga.Size.Equals(object obj) -> bool
+~override Strata.Layout.Yoga.Size.ToString() -> string

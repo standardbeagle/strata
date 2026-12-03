@@ -13,4 +13,17 @@
     <AdditionalFiles Include="PublicAPI.Shipped.txt" />
     <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
   </ItemGroup>
+
+  <!-- NuGet package validation on pack: each package's net8.0 and net10.0 surfaces must agree.
+       No PackageValidationBaselineVersion yet: the pre-1.0 breaking changes in [Unreleased] would
+       only be suppressed against 0.1.0-alpha.6. Once 1.0.0 ships, set the baseline to it so a pack
+       that breaks 1.0's API fails. -->
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <!-- Tests, samples and benchmarks are not public API: no XML docs required. -->
+  <PropertyGroup Condition="'$(IsPackable)' != 'true'">
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
 </Project>
