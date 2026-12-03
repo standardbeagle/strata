@@ -92,7 +92,7 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   the cascade keeps an exact ancestor filter of kinds, ids and classes and skips a rule like
   `.absent .x` without matching; inside a cascade the CSS matcher memoises "an ancestor matches the
   rest of the selector" for descendant combinators, and "a descendant matches" for a one-compound
-  `:has(x)`. On a 1001-node chain: reading an inherited value on every node takes 1,999 ancestor
+  `:has(x)`. On a 1001-node chain: reading an inherited value on every node takes 1,000 ancestor
   steps instead of 500,500; a compute with `.top .x`, `.absent .x` and `.x .x .x` takes 5,001
   instead of 1,005,002 (and 1,999 `Matches` calls instead of 3,000); `N:has(.p)` enumerates 2,999
   children instead of 501,500.
