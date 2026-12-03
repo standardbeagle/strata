@@ -6,8 +6,49 @@ namespace Strata.Properties.Styling;
 /// An RGBA color, 8 bits per channel. Strata-native — projections (e.g. Spectre.Console)
 /// map this onto their own color type and apply terminal downgrade logic.
 /// </summary>
+/// <remarks>
+/// A color written as one of the 16 ANSI names (<c>red</c>, <c>brightblue</c>, <c>gray</c>, …) also
+/// carries its palette entry, <see cref="AnsiIndex"/>, so a projection can ask the terminal for that
+/// entry and the terminal's own theme decides the shade. Its <see cref="R"/>/<see cref="G"/>/<see cref="B"/>
+/// are the VGA values, for a renderer that can only draw RGB. Any other color (a hex value, <c>rgb()</c>,
+/// a CSS keyword) has no palette entry, so <c>red</c> and <c>#aa0000</c> are different values.
+/// </remarks>
 public readonly record struct ColorValue(byte R, byte G, byte B, byte A = 255) : IPropertyValue
 {
+    // The ANSI palette entry + 1; 0 (the default) means none, so default(ColorValue) names no entry.
+    private readonly byte _ansiSlot;
+
+    private ColorValue(int ansiIndex, (byte R, byte G, byte B) rgb)
+        : this(rgb.R, rgb.G, rgb.B)
+    {
+        _ansiSlot = (byte)(ansiIndex + 1);
+    }
+
+    /// <summary>
+    /// The ANSI palette entry (0–15: black, red, green, yellow, blue, magenta, cyan, white, then the
+    /// bright eight) this color names, or <see langword="null"/> for a color given as RGB.
+    /// </summary>
+    public int? AnsiIndex => _ansiSlot == 0 ? null : _ansiSlot - 1;
+
+    /// <summary>
+    /// The ANSI palette entry <paramref name="index"/> (0–15), with its VGA values as RGB.
+    /// </summary>
+    public static ColorValue Ansi(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, 15);
+        return new ColorValue(index, AnsiVga[index]);
+    }
+
+    // The VGA values a terminal's default scheme approximates, by palette entry.
+    private static readonly (byte R, byte G, byte B)[] AnsiVga =
+    [
+        (0, 0, 0), (170, 0, 0), (0, 170, 0), (170, 85, 0),
+        (0, 0, 170), (170, 0, 170), (0, 170, 170), (170, 170, 170),
+        (85, 85, 85), (255, 85, 85), (85, 255, 85), (255, 255, 85),
+        (85, 85, 255), (255, 85, 255), (85, 255, 255), (255, 255, 255),
+    ];
+
     /// <inheritdoc/>
     public Type Type => typeof(ColorValue);
 
@@ -332,30 +373,31 @@ public readonly record struct ColorValue(byte R, byte G, byte B, byte A = 255) :
     }
 
     /// <summary>
-    /// Named colors. The 16 ANSI names (plus gray/grey) are Strata's terminal palette — the VGA
-    /// values a terminal's default scheme approximates, so <c>red</c> is ANSI red (170,0,0), not
-    /// CSS red. Every other CSS Color 4 keyword carries its CSS value.
+    /// Named colors. The 16 ANSI names (plus gray/grey) are Strata's terminal palette: each names its
+    /// palette entry (<see cref="AnsiIndex"/>) and carries the VGA values a terminal's default scheme
+    /// approximates, so <c>red</c> is ANSI red (170,0,0), not CSS red. Every other CSS Color 4 keyword
+    /// carries its CSS value and no palette entry.
     /// </summary>
     private static readonly Dictionary<string, ColorValue> Named = new(StringComparer.Ordinal)
     {
-        ["black"] = new(0, 0, 0),
-        ["red"] = new(170, 0, 0),
-        ["green"] = new(0, 170, 0),
-        ["yellow"] = new(170, 85, 0),
-        ["blue"] = new(0, 0, 170),
-        ["magenta"] = new(170, 0, 170),
-        ["cyan"] = new(0, 170, 170),
-        ["white"] = new(170, 170, 170),
-        ["gray"] = new(85, 85, 85),
-        ["grey"] = new(85, 85, 85),
-        ["brightblack"] = new(85, 85, 85),
-        ["brightred"] = new(255, 85, 85),
-        ["brightgreen"] = new(85, 255, 85),
-        ["brightyellow"] = new(255, 255, 85),
-        ["brightblue"] = new(85, 85, 255),
-        ["brightmagenta"] = new(255, 85, 255),
-        ["brightcyan"] = new(85, 255, 255),
-        ["brightwhite"] = new(255, 255, 255),
+        ["black"] = Ansi(0),
+        ["red"] = Ansi(1),
+        ["green"] = Ansi(2),
+        ["yellow"] = Ansi(3),
+        ["blue"] = Ansi(4),
+        ["magenta"] = Ansi(5),
+        ["cyan"] = Ansi(6),
+        ["white"] = Ansi(7),
+        ["gray"] = Ansi(8),
+        ["grey"] = Ansi(8),
+        ["brightblack"] = Ansi(8),
+        ["brightred"] = Ansi(9),
+        ["brightgreen"] = Ansi(10),
+        ["brightyellow"] = Ansi(11),
+        ["brightblue"] = Ansi(12),
+        ["brightmagenta"] = Ansi(13),
+        ["brightcyan"] = Ansi(14),
+        ["brightwhite"] = Ansi(15),
         ["transparent"] = Transparent,
         ["aliceblue"] = new(240, 248, 255),
         ["antiquewhite"] = new(250, 235, 215),
