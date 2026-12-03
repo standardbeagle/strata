@@ -11,7 +11,14 @@ namespace Strata.Render.Spectre;
 /// "no color", so the cell keeps the terminal's default (this is also how the initial <c>color</c>
 /// leaves unstyled text alone). Any other alpha renders as the opaque color.</para>
 ///
-/// <para>With no target color system, a 24-bit color is handed to Spectre, which downgrades it
+/// <para>A color that names an ANSI palette entry (<see cref="ColorValue.AnsiIndex"/>: <c>red</c>,
+/// <c>brightblue</c>, …) is handed to Spectre as that entry, never as RGB, so the terminal's theme
+/// picks the shade: SGR 30–37/90–97 (40–47/100–107 for a background) on a 16- or 8-color console, and
+/// <c>38;5;n</c>/<c>48;5;n</c> with n below 16 on a 256-color or 24-bit console, where Spectre writes
+/// every palette color in its 8-bit form; terminals draw entries 0–15 of that form from their theme
+/// too.</para>
+///
+/// <para>With no target color system, any other 24-bit color is handed to Spectre, which downgrades it
 /// by plain RGB distance. On a 16- or 8-color terminal that turns most pastel and mid-tone colors
 /// grey (<c>#88ccff</c> becomes silver, SGR 37) because the 16-color palette has few chromatic
 /// entries near them. With <see cref="ColorSystem.Standard"/> or <see cref="ColorSystem.Legacy"/>
@@ -35,7 +42,8 @@ internal static class SpectreColorMap
     // blue (navy), magenta (purple). The bright entry is the dark one + 8.
     private static readonly int[] DarkEntryByHueSector = [1, 3, 2, 6, 4, 5];
 
-    // Strata's 16 ANSI color names (see ColorValue) and the palette entry each one names.
+    // The VGA values of Strata's 16 ANSI color names (see ColorValue): an RGB color equal to one maps
+    // to that palette entry when downgrading, as the name itself does.
     private static readonly Dictionary<(byte R, byte G, byte B), int> AnsiNames = new()
     {
         [(0, 0, 0)] = 0,
@@ -69,14 +77,14 @@ internal static class SpectreColorMap
         {
             ColorSystem.Standard => Color.FromInt32(Quantize(value, paletteSize: 16)),
             ColorSystem.Legacy => Color.FromInt32(Quantize(value, paletteSize: 8)),
-            _ => new Color(value.R, value.G, value.B),
+            _ => value.AnsiIndex is int entry ? Color.FromInt32(entry) : new Color(value.R, value.G, value.B),
         };
     }
 
     /// <summary>The palette entry (0–15, or 0–7 for an 8-color palette) for <paramref name="value"/>.</summary>
     internal static int Quantize(ColorValue value, int paletteSize)
     {
-        if (AnsiNames.TryGetValue((value.R, value.G, value.B), out var named))
+        if (value.AnsiIndex is int named || AnsiNames.TryGetValue((value.R, value.G, value.B), out named))
         {
             // An 8-color terminal has no bright half: brightred falls back to red.
             return paletteSize == 8 && named >= 8 ? (named == 8 ? 0 : named - 8) : named;
