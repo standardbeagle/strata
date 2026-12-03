@@ -180,7 +180,7 @@ public sealed class BorderTests
         var cascade = StyleOf($"Tag {{ {css} }}", root);
 
         var panel = new SpectreProjection().Project(root, cascade).Should().BeOfType<Panel>().Subject;
-        panel.BorderStyle!.Foreground.Should().Be(new Color(r, g, b));
+        panel.BorderStyle!.Value.Foreground.Should().Be(new Color(r, g, b));
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed class BorderTests
         var cascade = StyleOf("Tag { border: solid; }", root);
 
         var panel = new SpectreProjection().Project(root, cascade).Should().BeOfType<Panel>().Subject;
-        panel.BorderStyle!.Foreground.Should().Be(Color.Default);
+        panel.BorderStyle!.Value.Foreground.Should().Be(Color.Default);
     }
 
     [Fact]

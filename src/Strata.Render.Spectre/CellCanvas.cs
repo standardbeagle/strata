@@ -209,9 +209,9 @@ internal sealed class CellCanvas : Renderable
                 continue; // the right half of a wide character
             }
 
-            if (style is not null && !style.Equals(cell.Style))
+            if (style is not null && !style.Value.Equals(cell.Style))
             {
-                yield return new Segment(text.ToString(), style);
+                yield return new Segment(text.ToString(), style.Value);
                 text.Clear();
             }
 
@@ -221,7 +221,7 @@ internal sealed class CellCanvas : Renderable
 
         if (style is not null)
         {
-            yield return new Segment(text.ToString(), style);
+            yield return new Segment(text.ToString(), style.Value);
         }
     }
 
