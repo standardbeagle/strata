@@ -43,10 +43,12 @@ public sealed class StrataStore
     }
 
     /// <summary>Set the value at <paramref name="path"/>, creating intermediate objects as needed.</summary>
+    /// <exception cref="ArgumentException"><paramref name="value"/> contains itself or nests
+    /// deeper than <see cref="MaxValueDepth"/>; the store is unchanged.</exception>
     public void Set(string path, object? value)
     {
-        var (parent, key) = Navigate(path, create: true);
         var node = ToNode(value);
+        var (parent, key) = Navigate(path, create: true);
         if (parent.TryGetPropertyValue(key, out var existing) && JsonNode.DeepEquals(existing, node))
         {
             // Same value: nothing to redraw. A sampling loop that writes an unchanged reading every
@@ -102,8 +104,11 @@ public sealed class StrataStore
     /// if absent). When <paramref name="cap"/> &gt; 0 and the array exceeds it, the oldest entries
     /// are dropped from the front so a scrolling-history window stays bounded.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="value"/> contains itself or nests
+    /// deeper than <see cref="MaxValueDepth"/>; the store is unchanged.</exception>
     public void Append(string path, object? value, int cap = 0)
     {
+        var node = ToNode(value);
         var (parent, key) = Navigate(path, create: true);
         if (parent[key] is not JsonArray array)
         {
@@ -111,7 +116,7 @@ public sealed class StrataStore
             parent[key] = array;
         }
 
-        array.Add(ToNode(value));
+        array.Add(node);
 
         if (cap > 0)
         {
@@ -174,12 +179,49 @@ public sealed class StrataStore
     }
 
     /// <summary>
+    /// How deeply a value given to <see cref="Set"/> or <see cref="Append"/> may nest
+    /// dictionaries and sequences. Converting recurses once per level, and a stack overflow
+    /// cannot be caught.
+    /// </summary>
+    public const int MaxValueDepth = 64;
+
+    /// <summary>
     /// A .NET value as JSON: numbers, strings and booleans as themselves; a date as its ISO 8601
     /// text; a dictionary as an object and any other sequence as an array (recursively); anything
     /// else as its text. A <see cref="JsonNode"/> already in a document is copied, not moved.
     /// </summary>
+    /// <exception cref="ArgumentException">The value contains itself (a hashtable holding
+    /// itself, a list in its own element), or nests deeper than <see cref="MaxValueDepth"/>.</exception>
     private static JsonNode? ToNode(object? value)
-        => value switch
+        => ToNode(value, new HashSet<object>(ReferenceEqualityComparer.Instance), 0);
+
+    private static JsonNode? ToNode(object? value, HashSet<object> path, int depth)
+    {
+        if (value is System.Collections.IEnumerable and not string and not JsonNode)
+        {
+            if (depth >= MaxValueDepth)
+            {
+                throw new ArgumentException($"The value nests dictionaries and sequences more than {MaxValueDepth} deep.", nameof(value));
+            }
+
+            if (!path.Add(value))
+            {
+                throw new ArgumentException("The value contains itself (a cycle), which JSON cannot represent.", nameof(value));
+            }
+
+            try
+            {
+                return value is System.Collections.IDictionary dictionary
+                    ? ToObject(dictionary, path, depth + 1)
+                    : ToArray((System.Collections.IEnumerable)value, path, depth + 1);
+            }
+            finally
+            {
+                path.Remove(value);
+            }
+        }
+
+        return value switch
         {
             null => null,
             JsonNode node => node.Parent is null ? node : node.DeepClone(),
@@ -195,29 +237,28 @@ public sealed class StrataStore
             DateTime dt => JsonValue.Create(dt.ToString("o", CultureInfo.InvariantCulture)),
             DateTimeOffset dto => JsonValue.Create(dto.ToString("o", CultureInfo.InvariantCulture)),
             TimeSpan ts => JsonValue.Create(ts.ToString("c", CultureInfo.InvariantCulture)),
-            System.Collections.IDictionary dictionary => ToObject(dictionary),
-            System.Collections.IEnumerable sequence => ToArray(sequence),
             IConvertible conv => ToNumberOrText(conv),
             _ => JsonValue.Create(value.ToString()),
         };
+    }
 
-    private static JsonObject ToObject(System.Collections.IDictionary dictionary)
+    private static JsonObject ToObject(System.Collections.IDictionary dictionary, HashSet<object> path, int depth)
     {
         var obj = new JsonObject();
         foreach (System.Collections.DictionaryEntry entry in dictionary)
         {
-            obj[Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty] = ToNode(entry.Value);
+            obj[Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty] = ToNode(entry.Value, path, depth);
         }
 
         return obj;
     }
 
-    private static JsonArray ToArray(System.Collections.IEnumerable sequence)
+    private static JsonArray ToArray(System.Collections.IEnumerable sequence, HashSet<object> path, int depth)
     {
         var array = new JsonArray();
         foreach (var item in sequence)
         {
-            array.Add(ToNode(item));
+            array.Add(ToNode(item, path, depth));
         }
 
         return array;

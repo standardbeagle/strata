@@ -19,6 +19,8 @@
     <ProjectReference Include="..\Strata.Render.Spectre\Strata.Render.Spectre.csproj" />
     <PackageReference Include="Spectre.Console" />
     <PackageReference Include="JsonPath.Net" />
+    <!-- Bounded JSONPath parse/evaluation and linear-time match()/search() (hostile input). -->
+    <Compile Include="..\Strata.JsonPath\JsonPathGuard.cs" Link="JsonPathGuard.cs" />
     <InternalsVisibleTo Include="Strata.Dsl.Tests" />
   </ItemGroup>
 </Project>

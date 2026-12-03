@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using Json.Path;
 using Strata.Core;
 using Strata.Css;
 using Strata.Interaction;
@@ -136,7 +135,12 @@ public sealed class StrataInteractiveHost
 
     private static JsonNode? ResolveFirst(string jsonPath, JsonObject state)
     {
-        var result = JsonPath.Parse(jsonPath).Evaluate(state);
+        var result = Strata.JsonPath.JsonPathGuard.Evaluate(Strata.JsonPath.JsonPathGuard.Parse(jsonPath), state);
+        if (result is null)
+        {
+            return null;
+        }
+
         foreach (var match in result.Matches)
         {
             return match.Value;

@@ -27,6 +27,7 @@
     <ProjectReference Include="..\..\src\Strata.Adapters.PSObject\Strata.Adapters.PSObject.csproj" />
     <ProjectReference Include="..\..\src\Strata.Adapters.JsonNode\Strata.Adapters.JsonNode.csproj" />
     <ProjectReference Include="..\..\src\Strata.Css\Strata.Css.csproj" />
+    <Compile Include="..\Strata.Core.Tests\TestFixtures\Fuzz.cs" Link="Shared\Fuzz.cs" />
   </ItemGroup>
 
   <ItemGroup>

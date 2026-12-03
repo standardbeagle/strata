@@ -98,6 +98,9 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     }
 
     /// <inheritdoc/>
+    /// <remarks>An object graph with cycles (<c>$a.Child = $b; $b.Child = $a</c>) wraps as a
+    /// finite tree: a child that is already on the path from the root is not listed. The tree
+    /// goes at most <see cref="MaxDepth"/> levels deep.</remarks>
     public ITreeNode Wrap(global::System.Management.Automation.PSObject source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -116,8 +119,24 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
         return node;
     }
 
+    /// <summary>
+    /// How deep a wrapped tree goes: a node this many levels below the root lists no children.
+    /// Following an object graph (a linked list, a parent chain) one level per node could
+    /// otherwise go as deep as the graph, and the cycle check costs a walk to the root per
+    /// child, so an unbounded depth costs quadratic time.
+    /// </summary>
+    /// <remarks>Cycles are cut where they close (see <see cref="Wrap"/>). A graph that shares
+    /// an object under several parents (a DAG) is unfolded into a tree, one node per path, which
+    /// can be exponentially larger than the graph; the child accessor decides what it lists.</remarks>
+    public const int MaxDepth = 1000;
+
     internal IEnumerable<ITreeNode> EnumerateChildren(PsObjectNode node)
     {
+        if (node.Depth >= MaxDepth)
+        {
+            yield break;
+        }
+
         // Children are wrapped per parent and per occurrence, not through the root-level cache:
         // the same PSObject listed twice (or under two parents) is two nodes, each with the right
         // Parent and position. Wrappers are reused across enumerations, so identity is stable.

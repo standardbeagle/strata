@@ -32,6 +32,7 @@ public sealed class PsObjectNode : ITreeNode, IKindHierarchy
         Source = source;
         _adapter = adapter;
         Parent = parent;
+        Depth = parent is null ? 0 : parent.Depth + 1;
         Kind = kind;
         KindHierarchy = kindHierarchy;
         Id = id;
@@ -40,6 +41,9 @@ public sealed class PsObjectNode : ITreeNode, IKindHierarchy
     }
 
     private readonly PsObjectTreeAdapter _adapter;
+
+    /// <summary>Edges from the root wrapper (the root is 0).</summary>
+    internal int Depth { get; }
     private Dictionary<(global::System.Management.Automation.PSObject Source, int Occurrence), PsObjectNode>? _children;
 
     /// <summary>The cached wrapper for the <paramref name="occurrence"/>-th listing of <paramref name="child"/> under this node.</summary>

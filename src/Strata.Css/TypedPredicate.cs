@@ -30,6 +30,8 @@ internal sealed class TypedPredicate
 
     internal ExprNode Ast { get; }
 
+    /// <summary>Does <paramref name="underlying"/> satisfy the predicate? <see langword="false"/>
+    /// when it cannot be evaluated against it (see <see cref="ExprEvaluator"/>).</summary>
     public bool Evaluate(object? underlying)
     {
         if (underlying is null)

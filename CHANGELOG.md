@@ -9,6 +9,61 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+Hardening for untrusted input: stylesheets, selectors and binding paths from a config file, and trees
+from anywhere. Spec §5.6 lists what each API does with any input and every limit.
+
+### Security
+
+- **`[expr]` predicates can no longer call arbitrary methods.** Any public instance method of a node's
+  underlying object, and of what its members return, could be called from a stylesheet once
+  `CssPredicates.Enable()` was on: `[Handle.Kill()]`, `[Name.GetType().Assembly…]` into reflection,
+  `[Name.PadLeft(2000000000)]` to exhaust memory. Calls are now limited to `ToString()`, `Equals(x)`,
+  `CompareTo(x)` and pure, non-growing string methods (`StartsWith`, `Contains`, `Substring`,
+  `ToLower`, `Trim`, …); any other call does not match.
+- **JSONPath `match()` and `search()` run in linear time.** JsonPath.Net built a backtracking regex
+  with no timeout from the pattern, which may come from the document: `match(@.s, '(a+)+')` against
+  5000 `a`s and a `!` never finished. Strata registers both functions (process-wide, in JsonPath.Net's
+  `FunctionRepository`) on the `RegexOptions.NonBacktracking` engine.
+- **JSONPath paths are bounded before JsonPath.Net parses them** (`Strata.JsonPath`, and the
+  `Strata.Dsl` binding paths): at most 12 nested `(`/`[` (its parser re-parses a nested filter once per
+  alternative it tries, doubling per level, and recurses), 2 descendant segments, 64 logical
+  operators, 128 segments, and a fan-out (product of `[a,b,…]` list sizes) of 16. Past a limit is a
+  `FormatException`.
+
+### Fixed
+
+- **An `[expr]` predicate that cannot be evaluated no longer throws out of the cascade.** A member the
+  node's type lacks (`MissingMemberException`), a getter that throws, or a value that is not a number
+  (`[Cpu > 5]` with `Cpu = "n/a"`) now makes the predicate not match; one selector meets many types.
+- **An integer literal in an `[expr]` predicate is an `int` when it fits** (it was always a `long`,
+  so `Name.Substring(0, 3)` found no method to call).
+- **JSONPath evaluation no longer throws or overflows.** An invalid regex in `match()`/`search()`
+  threw `TargetInvocationException` out of `Matches`/`Find` (now false, as RFC 9535 says), and `..`
+  over a very deep document overflowed the stack (a document deeper than 256 levels now matches
+  nothing). A malformed path that made JsonPath.Net throw something other than `PathParseException`
+  is now a `FormatException` too.
+- **`match()` anchors the whole pattern**: `ab|cd` matched any string starting `ab` or ending `cd`,
+  and `ab` matched `"ab\n"` (four RFC compliance-suite cases that were listed divergences now pass).
+- **Nested `:has()` is polynomial.** An inner `:has()` re-walked its subtree for every outer
+  candidate, O(nodes<sup>levels</sup>), and outside a cascade even single-compound `:has()` was not
+  memoised. Each (relative selector, anchor) is now answered once per `TreeQueryScope`, a walk under
+  `:has()` stops at the anchor's parent, and `CssSelector.Matches` opens a scope for a selector that
+  uses `:has()`.
+- **`CssSelector.Find` answers sibling questions in O(1).** It opened no `TreeQueryScope`, so
+  `:last-child`, `:nth-child()` and `+`/`~` walked the parent's children for every child (O(n²) over
+  n siblings). The walk now runs inside one scope when the result is first enumerated.
+- **A selector with many distinct compounds summarises in linear time** (its ancestor keys were
+  de-duplicated with `List.Contains`, O(compounds²)).
+- **A stylesheet reports at most `CssStylesheetParser.MaxDiagnostics` (1000) problems per source**,
+  then one saying the rest were not reported: a megabyte of `;` made a million diagnostics.
+- **`StrataStore.Set`/`Append` with a value that contains itself** (a hashtable holding itself)
+  recursed until the process died; it, and a value nested more than `StrataStore.MaxValueDepth` (64)
+  deep, is now an `ArgumentException` and leaves the store unchanged.
+- **`StrataBinder.Apply` walks the element tree iteratively** (it recursed per level), and a bound
+  object too deep to serialize binds as empty text instead of throwing.
+- **`PsObjectTreeAdapter` trees stop at `MaxDepth` (1000) levels.** Following a long object chain
+  went as deep as the graph, and the cycle check walked to the root for every child (O(depth²)).
+
 ## [0.1.0-alpha.6] — 2026-12-02
 
 CSS-wide keywords, of-type selectors, box shorthands, borders and flex-wrap; faster cascade updates on
