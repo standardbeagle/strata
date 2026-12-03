@@ -40,10 +40,11 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 - **`Cascade.Update` follows dependency paths** (spec §4.3). A change re-cascades the changed node
   and the nodes its selectors' paths reach, instead of every later sibling and its subtree whenever
-  the sheet has a sibling combinator. Toggling `:focused` on row 10 of a 51-row table under
-  `Row:focused + Row` re-matches rows 10 and 11 (7 `Matches` calls) where it re-matched every row
-  from 10 on (220 of a compute's 277); `.a ~ .b` re-matches only the later `.b` siblings; `A + B C`
-  only the `C` cells under the next sibling. Insertions also re-cascade the next sibling; removals,
+  the sheet has a sibling combinator. A `:selected` toggle on row 10 of the 51-node table in
+  `InteractiveSessionUpdateTests` (sheet with `Row:focused + Row`) re-matches rows 10 and 11: 11
+  `Matches` calls, where it re-matched every row from 10 on (220 of a compute's 277). `.a ~ .b`
+  re-matches only the later `.b` siblings (29 calls instead of 789 on 400 siblings); `A + B C` only
+  the `C` cells under the next sibling (and the changed node's own, 41 calls instead of 357). Insertions also re-cascade the next sibling; removals,
   whose old position is not known, every remaining child a path's first sibling step admits. A sheet
   with a rule that does not describe its paths keeps the reach-based update. Results equal a fresh
   compute.
@@ -52,8 +53,10 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   the cascade keeps an exact ancestor filter of kinds, ids and classes and skips a rule like
   `.absent .x` without matching; inside a cascade the CSS matcher memoises "an ancestor matches the
   rest of the selector" for descendant combinators, and "a descendant matches" for a one-compound
-  `:has(x)`. On a 1001-node chain, reading an inherited value on every node takes 2,000 ancestor
-  steps instead of about 500,000.
+  `:has(x)`. On a 1001-node chain: reading an inherited value on every node takes 1,999 ancestor
+  steps instead of 500,500; a compute with `.top .x`, `.absent .x` and `.x .x .x` takes 5,001
+  instead of 1,005,002 (and 1,999 `Matches` calls instead of 3,000); `N:has(.p)` enumerates 2,999
+  children instead of 501,500.
 - **`Show-Styled` is now `Show-StrataView`** (Strata.PowerShell), so every verb-noun command in the
   module carries the `Strata` prefix. ps-bash ships its own `Show-Styled`/`Format-Styled`, and
   importing both modules made one shadow the other. No alias keeps the old name.
