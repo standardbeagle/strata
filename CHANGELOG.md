@@ -9,6 +9,13 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] — 2026-12-02
+
+CSS-wide keywords, of-type selectors, box shorthands, borders and flex-wrap; faster cascade updates on
+sibling selectors and deep trees; absolute children overlay their container; Terminal.Gui 2.6.0; a packaged
+PowerShell module for pwsh 7.4+; the 16 ANSI colour names keep the terminal's palette. Breaking changes are
+marked under **Changed**.
+
 ### Added
 
 - **`SelectorSummary.Paths` and `SelectorSummary.Ancestors` (Strata.Abstractions)**, with
@@ -96,11 +103,11 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   steps instead of 500,500; a compute with `.top .x`, `.absent .x` and `.x .x .x` takes 5,001
   instead of 1,005,002 (and 1,999 `Matches` calls instead of 3,000); `N:has(.p)` enumerates 2,999
   children instead of 501,500.
-- **`padding` and `margin` are now shorthands.** The cascade stores only their longhands, so
+- **Breaking: `padding` and `margin` are now shorthands.** The cascade stores only their longhands, so
   `GetComputed<LengthValue>(node, "padding")` no longer gives the padding (a shorthand's
   computed value is its `ShorthandValue` initial, and the cast fails): read `padding-top` and the
   other sides. A `Declaration("padding", …)` built in code is no longer read by the layout pass.
-- **`Show-Styled` is now `Show-StrataView`** (Strata.PowerShell), so every verb-noun command in the
+- **Breaking: `Show-Styled` is now `Show-StrataView`** (Strata.PowerShell), so every verb-noun command in the
   module carries the `Strata` prefix. ps-bash ships its own `Show-Styled`/`Format-Styled`, and
   importing both modules made one shadow the other. No alias keeps the old name.
 - **Absolute children in the Spectre projection overlay the content** instead of being drawn on
@@ -144,7 +151,7 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   assemblies and the framework's are shared with the module (the host takes Strata.Dsl's element
   and store, whose state is a `JsonObject`); the rest come from `net10.0/`. The manifest's
   `RequiredAssemblies` is `Strata.Dsl.dll` alone.
-- **`TerminalSignalGuard.Install(IApplication app)`** replaces the parameterless `Install()`, which
+- **Breaking: `TerminalSignalGuard.Install(IApplication app)`** replaces the parameterless `Install()`, which
   stopped the static `Application`.
 - Package pins: `Wcwidth` 5.0.2 (Terminal.Gui 2.6 needs ≥ 5.0.2; `CellText` calls its `int`
   overload, which every target has), `Microsoft.Extensions.DependencyInjection.Abstractions` 11.0.0
@@ -595,7 +602,8 @@ through Phases 0–9 (11 packages).
   was never adopted; the selector/stylesheet parser is hand-written. Neither package is
   referenced by any project.
 
-[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.5...HEAD
+[Unreleased]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.6...HEAD
+[0.1.0-alpha.6]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.5...v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/standardbeagle/strata/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
