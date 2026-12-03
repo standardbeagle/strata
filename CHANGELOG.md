@@ -9,6 +9,41 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+### Changed
+
+- **Absolute children in the Spectre projection overlay the content** instead of being drawn on
+  lines of their own below it. With a layout, a container with `position: absolute` children is
+  composed on a grid of terminal cells: its in-flow children first (inside its cell `padding`), then
+  each absolute child painted over them at its layout rect, in ascending `z-index` (the later
+  sibling on top among equals). A badge at `top: 1; left: 5` now replaces the cells of row 1 from
+  column 5; a popup dialog covers the rows under it. Cells are split by Unicode scalar with
+  `CellText` widths, and painting over half of a wide character blanks its other half. Text is
+  sanitised before it is painted, so control and bidi characters stay replaced. The grid is at least
+  as tall as the container's box.
+- **A dialog's measured box is the panel drawn for it.** `SpectreProjection.ComputeLayout` reserves
+  a `Dialog`/`Modal`/`Popup` node's frame: 2 cells on every edge (the border and a blank cell inside
+  it) on top of any declared cell `padding`, and a `min-width` of the title's width plus 4 so the
+  title is not cut. Before, a dialog leaf was measured by its text alone, so `Delete file?` laid out
+  12×1 while the panel drew 16×3 over the next sibling. With a layout the panel is drawn the size of
+  the box (its `Width`), with the blank cell inside the border on every side and its content where
+  the layout put it. A stylesheet that declares no layout property still gets a trivial layout and
+  the unchanged document-order rendering. Pass `Project` the layout from `ComputeLayout`; a layout
+  from `YogaLayoutPass` directly has no room for the frame.
+- **Terminal.Gui 2.6.0** (latest stable, MIT) replaces the `2.0.0-prealpha.216` pin. It ships
+  `net10.0` only, so `Strata.Render.TerminalGui` and `Strata.Dsl.TerminalGui` now target `net10.0`
+  only (PowerShell 7.6+). API moves: the instance application model (`Application.Create().Init()`,
+  `app.Run(window)`, `app.RequestStop`, `app.Invoke`, `app.Dispose()` instead of
+  `Application.Init/Run/Shutdown` and `Toplevel`), `Scheme` via `View.SetScheme` instead of
+  `ColorScheme`, `SubViews`, `MoveSubViewToEnd`, `Button.Accepted`, and a list's `Accepted` (Enter)
+  instead of `OpenSelectedItem`. A projected dialog `Window` is no longer flagged `Modal` (2.x makes
+  a window modal only when it is run).
+- **`TerminalSignalGuard.Install(IApplication app)`** replaces the parameterless `Install()`, which
+  stopped the static `Application`.
+- Package pins: `Wcwidth` 5.0.2 (Terminal.Gui 2.6 needs ≥ 5.0.2; `CellText` calls its `int`
+  overload, which every target has), `Microsoft.Extensions.DependencyInjection.Abstractions` 11.0.0
+  (Terminal.Gui 2.6 needs ≥ 11.0.0). The `System.Text.Json` 8.0.5 security pin is removed:
+  Terminal.Gui 2.6 brings 11.0.0.
+
 ## [0.1.0-alpha.5] — 2026-12-02
 
 Layout measures text, and the cascade indexes rules and updates incrementally. Projections lay out

@@ -1,5 +1,8 @@
 using Strata.Interaction;
-using Terminal.Gui;
+using Terminal.Gui.Drivers;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using IInputSource = Strata.Interaction.IInputSource;
 
 namespace Strata.Render.TerminalGui;
 

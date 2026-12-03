@@ -30,7 +30,7 @@ public static class CellText
             return 1;
         }
 
-        var width = UnicodeCalculator.GetWidth(rune);
+        var width = UnicodeCalculator.GetWidth(rune.Value);
         return width < 0 ? 1 : width;
     }
 

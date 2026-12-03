@@ -25,27 +25,28 @@
     <PackageVersion Include="JsonPath.Net" Version="2.2.0" />
 
     <!-- Behaviors (Phase 5) -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <!-- 11.0.0: Terminal.Gui 2.6.0 needs >= 11.0.0 (through Microsoft.Extensions.Options), and
+         transitive pinning makes a lower central version a downgrade error. -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
     <PackageVersion Include="System.Reactive" Version="6.0.1" />
 
     <!-- Layout (Phase 4): Chenrensong's pure-managed Yoga port. Namespace is Facebook.Yoga;
          package id is Yoga.Net. 3.2.x carries CSS Grid support (Display.Grid, grid templates). -->
     <PackageVersion Include="Yoga.Net" Version="3.2.3" />
     <!-- Terminal-cell widths for measuring text (East Asian Width + emoji tables, MIT, from the
-         Spectre.Console org). 2.0.0 is the version Terminal.Gui already resolves (it needs
-         [2.0.0, 3.0.0)), so the graph keeps one copy and transitive pinning breaks no range. -->
-    <PackageVersion Include="Wcwidth" Version="2.0.0" />
+         Spectre.Console org). Terminal.Gui 2.6.0 needs Wcwidth >= 5.0.2, so the pin is 5.0.2: the
+         graph keeps one copy and transitive pinning breaks no range. 5.x ships net10.0 and
+         netstandard2.0 (net8.0 consumers get the latter, which has no Rune overloads). -->
+    <PackageVersion Include="Wcwidth" Version="5.0.2" />
 
     <!-- Projections (Phase 3/7) -->
     <PackageVersion Include="Spectre.Console" Version="0.49.1" />
-    <!-- 2.0.0-prealpha.4 (planned pin) is not published on nuget.org; .216 is the lowest
-         restorable v2 prealpha and is the tested build for the Phase 7 projection. -->
-    <PackageVersion Include="Terminal.Gui" Version="2.0.0-prealpha.216" />
-
-    <!-- Transitive security pin: Terminal.Gui v2 pulls System.Text.Json 8.0.4, which carries
-         advisory GHSA-8g4q-xg66-9fp4. Pin up to the patched 8.0.5 (still inside Terminal.Gui's
-         [8.0.4, 9.0.0) range). CentralPackageTransitivePinningEnabled applies it transitively. -->
-    <PackageVersion Include="System.Text.Json" Version="8.0.5" />
+    <!-- Terminal.Gui 2.6.0: the latest stable v2 on nuget.org (MIT). It targets net10.0 only, so the
+         two Terminal.Gui packages (Render.TerminalGui, Dsl.TerminalGui) are net10.0-only. It pulls
+         Microsoft.Extensions.* 11.0.0 and, through Microsoft.Extensions.Configuration.Json,
+         System.Text.Json 11.0.0; the old System.Text.Json 8.0.5 security pin (for the prealpha's
+         8.0.4) is gone, since a pin below a dependency's minimum is a restore error. -->
+    <PackageVersion Include="Terminal.Gui" Version="2.6.0" />
 
     <!-- Adapters -->
     <PackageVersion Include="PowerShellStandard.Library" Version="5.1.1" />

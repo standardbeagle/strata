@@ -1,12 +1,12 @@
 using System.Runtime.InteropServices;
-using Terminal.Gui;
+using Terminal.Gui.App;
 
 namespace Strata.Render.TerminalGui;
 
 /// <summary>
 /// Turns a stop request from outside (SIGINT, SIGTERM, SIGHUP, SIGQUIT; on Windows the matching
 /// console control events) into an orderly exit from the Terminal.Gui loop, so the host's
-/// <c>finally { Application.Shutdown(); }</c> runs and the terminal is restored.
+/// <c>finally { app.Dispose(); }</c> runs and the terminal is restored.
 /// </summary>
 /// <remarks>
 /// <para>Without it a full-screen app killed by a signal dies with the terminal still in the
@@ -22,11 +22,14 @@ public static class TerminalSignalGuard
         [PosixSignal.SIGINT, PosixSignal.SIGTERM, PosixSignal.SIGHUP, PosixSignal.SIGQUIT];
 
     /// <summary>
-    /// Stop <see cref="Application.Run(Toplevel, Func{Exception, bool})"/> on the first stop signal.
-    /// Dispose the result when the loop has ended.
+    /// Stop <paramref name="app"/>'s running loop (<see cref="IApplication.Run(IRunnable, Func{Exception, bool})"/>)
+    /// on the first stop signal. Dispose the result when the loop has ended.
     /// </summary>
-    public static IDisposable Install()
-        => Install(() => Application.Invoke(() => Application.RequestStop()));
+    public static IDisposable Install(IApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        return Install(() => app.Invoke(() => app.RequestStop()));
+    }
 
     /// <summary>Call <paramref name="requestStop"/> (from a signal thread) on the first stop signal.</summary>
     public static IDisposable Install(Action requestStop)

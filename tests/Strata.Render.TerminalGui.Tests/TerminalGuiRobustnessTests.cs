@@ -1,7 +1,11 @@
 using Strata.Core;
 using Strata.Css;
 using Strata.Properties.Styling;
-using Terminal.Gui;
+using Terminal.Gui.Drawing;
+using Terminal.Gui.Drivers;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
 
 namespace Strata.Render.TerminalGui.Tests;
 
@@ -33,12 +37,12 @@ public sealed class TerminalGuiRobustnessTests
 
         var view = projection.Project(root, Compute(root, "Row { color: red; }"));
 
-        foreach (var sub in view.Subviews)
+        foreach (var sub in view.SubViews)
         {
             sub.HotKey.Should().Be(Key.Empty, $"'{sub.Text}{sub.Title}' is data, not a hotkey label");
         }
 
-        view.Subviews[0].Text.Should().Be("snake_case_name");
+        view.SubViews.ElementAt(0).Text.Should().Be("snake_case_name");
     }
 
     [Fact]
@@ -53,9 +57,9 @@ public sealed class TerminalGuiRobustnessTests
         var view = projection.Project(root, Compute(root, "Heading { color: red; }"));
 
         // Before: every leaf was focusable, so a heading started focused and Tab stopped on it.
-        view.Subviews[0].CanFocus.Should().BeFalse();
-        view.Subviews[1].CanFocus.Should().BeTrue();
-        view.Subviews[2].CanFocus.Should().BeTrue();
+        view.SubViews.ElementAt(0).CanFocus.Should().BeFalse();
+        view.SubViews.ElementAt(1).CanFocus.Should().BeTrue();
+        view.SubViews.ElementAt(2).CanFocus.Should().BeTrue();
     }
 
     [Fact]
@@ -68,7 +72,7 @@ public sealed class TerminalGuiRobustnessTests
 
         var view = projection.Project(root, Compute(root, "Row { color: red; }"));
 
-        view.Subviews.Should().OnlyContain(v => v.CanFocus);
+        view.SubViews.Should().OnlyContain(v => v.CanFocus);
     }
 
     [Fact]
@@ -88,13 +92,13 @@ public sealed class TerminalGuiRobustnessTests
             Compute(root, "Row { color: white; } Row:focused { color: black; background: brightcyan; }"));
 
         projection.TryGetView(row, out var focusedView).Should().BeTrue();
-        focusedView.ColorScheme.Focus.Should().Be(focusedView.ColorScheme.Normal);
-        focusedView.ColorScheme.Normal.Background.Should().Be(new Terminal.Gui.Color(85, 255, 255));
+        focusedView.GetScheme().Focus.Should().Be(focusedView.GetScheme().Normal);
+        focusedView.GetScheme().Normal.Background.Should().Be(new Terminal.Gui.Drawing.Color(85, 255, 255));
 
         // A row the stylesheet does not consider focused still gets a visible Terminal.Gui focus.
         projection.TryGetView(plain, out var plainView).Should().BeTrue();
-        plainView.ColorScheme.Focus.Foreground.Should().Be(plainView.ColorScheme.Normal.Background);
-        plainView.ColorScheme.Focus.Background.Should().Be(plainView.ColorScheme.Normal.Foreground);
+        plainView.GetScheme().Focus.Foreground.Should().Be(plainView.GetScheme().Normal.Background);
+        plainView.GetScheme().Focus.Background.Should().Be(plainView.GetScheme().Normal.Foreground);
     }
 
     [Fact]
@@ -121,7 +125,7 @@ public sealed class TerminalGuiRobustnessTests
         after.Should().BeSameAs(itemView, "moving keeps the view (and its state)");
         after.SuperView.Should().BeSameAs(rightView);
         projection.TryGetView(left, out var leftView).Should().BeTrue();
-        leftView.Subviews.Should().NotContain(itemView);
+        leftView.SubViews.Should().NotContain(itemView);
     }
 
     [Fact]
@@ -145,7 +149,7 @@ public sealed class TerminalGuiRobustnessTests
         projection.TryGetView(child, out var childView).Should().BeTrue();
         childView.SuperView.Should().BeSameAs(after);
         projection.TryGetView(root, out var rootView).Should().BeTrue();
-        rootView.Subviews.Should().ContainSingle().Which.Should().BeSameAs(after);
+        rootView.SubViews.Should().ContainSingle().Which.Should().BeSameAs(after);
         projection.LiveViewCount.Should().Be(3);
 
         // And back: the children go away, the node is a leaf again.

@@ -3,9 +3,11 @@ using System.Text;
 using Strata.Core.Properties;
 using Strata.Interaction;
 using Strata.Properties.Styling;
-using Terminal.Gui;
-using TgAttribute = Terminal.Gui.Attribute;
-using TgColor = Terminal.Gui.Color;
+using Terminal.Gui.Drawing;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
+using TgAttribute = Terminal.Gui.Drawing.Attribute;
+using TgColor = Terminal.Gui.Drawing.Color;
 
 namespace Strata.Render.TerminalGui;
 
@@ -39,8 +41,8 @@ namespace Strata.Render.TerminalGui;
 /// <para>
 /// <b>Fallback not taken.</b> The plan's mid-phase checkpoint allowed a tear-down-and-recreate
 /// fallback if diff reconciliation proved intractable. It did not: Terminal.Gui's
-/// <see cref="View"/> exposes mutable <see cref="View.Text"/>, <see cref="View.ColorScheme"/>, and
-/// an <see cref="View.Subviews"/> collection with add/remove, so in-place update is
+/// <see cref="View"/> exposes mutable <see cref="View.Text"/>, <see cref="View.SetScheme"/>, and
+/// a <see cref="View.SubViews"/> collection with add/remove, so in-place update is
 /// straightforward. The diff path is the one shipped.
 /// </para>
 /// </remarks>
@@ -95,7 +97,7 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
     /// <summary>
     /// Project (or re-project) the styled tree rooted at <paramref name="root"/> into a Terminal.Gui
     /// view, reconciling against the views produced by any prior call. The returned view is the
-    /// root's view; mount it once into an <see cref="Application"/> top-level and call
+    /// root's view; mount it once into the running Terminal.Gui top-level view and call
     /// <see cref="Project"/> again after each re-cascade to refresh it in place.
     /// </summary>
     public View Project(ITreeNode root, ICascadeResult cascade)
@@ -119,7 +121,7 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
         {
             // Same node, different kind of view: rebuild it. Its subviews belong to child nodes
             // that reconcile below, so detach them first (disposing a View disposes its subviews).
-            foreach (var sub in view.Subviews.ToList())
+            foreach (var sub in view.SubViews.ToList())
             {
                 view.Remove(sub);
             }
@@ -169,7 +171,8 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
         {
             // Native popup/modal/dialog: a bordered, titled Window floating centered above the rest
             // of the tree. ReconcileChildren centers and sizes it; ApplyZOrder keeps it frontmost.
-            view = new Window { HotKeySpecifier = NoHotKey, Title = DialogTitle(node), Modal = true };
+            // (Terminal.Gui 2.x makes a Window modal only when it is run, not when it is a subview.)
+            view = new Window { HotKeySpecifier = NoHotKey, Title = DialogTitle(node) };
             view.Width = Dim.Absolute(DefaultDialogWidth);
             view.Height = Dim.Absolute(DefaultDialogHeight);
         }
@@ -200,7 +203,7 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
 
         view.X = 0;
         view.Y = 0;
-        view.ColorScheme = BuildColorScheme(node, cascade);
+        view.SetScheme(BuildScheme(node, cascade));
 
         // Interactive controls take focus; plain containers route it to their children. Static
         // text takes it only when the host's Focusable predicate says so.
@@ -246,7 +249,7 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
                 break;
         }
 
-        view.ColorScheme = BuildColorScheme(node, cascade);
+        view.SetScheme(BuildScheme(node, cascade));
     }
 
     private void ReconcileChildren(View view, ITreeNode node, ICascadeResult cascade, HashSet<ITreeNode> live)
@@ -306,7 +309,7 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
 
         foreach (var (childView, _) in ordered.OrderBy(o => o.Z))
         {
-            parent.BringSubviewToFront(childView);
+            parent.MoveSubViewToEnd(childView);
         }
     }
 
@@ -365,13 +368,13 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
         }
     }
 
-    private static ColorScheme BuildColorScheme(ITreeNode node, ICascadeResult cascade)
+    private static Scheme BuildScheme(ITreeNode node, ICascadeResult cascade)
     {
         var color = cascade.GetComputed<ColorValue>(node, StylingProperties.Color);
         var background = cascade.GetComputed<ColorValue>(node, StylingProperties.Background);
 
-        var foreground = TerminalGuiColorMap.ToTerminalGui(color, new TgColor(ColorName.Gray));
-        var back = TerminalGuiColorMap.ToTerminalGui(background, new TgColor(ColorName.Black));
+        var foreground = TerminalGuiColorMap.ToTerminalGui(color, new TgColor(ColorName16.Gray));
+        var back = TerminalGuiColorMap.ToTerminalGui(background, new TgColor(ColorName16.Black));
 
         var normal = new TgAttribute(foreground, back);
 
@@ -382,7 +385,7 @@ public sealed class TerminalGuiProjection : IProjection<View>, IDisposable
         var focus = node.PseudoStates.Contains(FocusController.FocusedState)
             ? normal
             : new TgAttribute(back, foreground);
-        return new ColorScheme(normal, focus, normal, normal, focus);
+        return new Scheme(normal) { Focus = focus, HotNormal = normal, HotFocus = focus, Disabled = normal };
     }
 
     private static ViewShape ShapeOf(ITreeNode node)

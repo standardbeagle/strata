@@ -1,7 +1,9 @@
 using FluentAssertions;
 using Strata.Dsl;
 using Strata.Dsl.TerminalGui;
+using System.Collections.ObjectModel;
 using Strata.Interaction;
+using Terminal.Gui.Views;
 using Xunit;
 
 namespace Strata.Dsl.TerminalGui.Tests;
@@ -20,6 +22,21 @@ public sealed class HostWiringTests
 
         list.TryGetAttribute("items", out var items).Should().BeTrue();
         ((IEnumerable<object?>)items!).Select(i => i?.ToString()).Should().Equal("a", "b", "c");
+    }
+
+    [Fact]
+    public void SelectedItem_is_the_item_on_the_selected_row()
+    {
+        // Terminal.Gui 2.x dropped ListView.OpenSelectedItem (which carried the item); an accepted
+        // list hands its handler the item on the selected row instead.
+        using var list = new ListView();
+        list.SetSource(new ObservableCollection<string>(["alpha", "beta"]));
+
+        list.SelectedItem = 1;
+        StrataInteractiveHost.SelectedItem(list).Should().Be("beta");
+
+        list.SelectedItem = null;
+        StrataInteractiveHost.SelectedItem(list).Should().BeNull();
     }
 
     [Fact]

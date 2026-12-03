@@ -35,6 +35,13 @@ AnsiConsole.Write(projection.Project(root, result, new Strata.Layout.Yoga.Size(8
 // or keep the rects: var layout = projection.ComputeLayout(root, result, size);
 ```
 
+With a layout, a container with `position: absolute` children is composed on a grid of cells: its
+in-flow children first, then each absolute child painted over them at its rect, in `z-index` order
+(the later sibling on top among equals), so an overlay covers what is under it. A `Dialog`, `Modal`
+or `Popup` is drawn the size of its box (rounded border, title in the top edge, a blank cell inside
+the border), and `ComputeLayout` sizes that box for the frame: 2 cells on every edge on top of any
+declared `padding`, and at least the title's width plus 4.
+
 On a 16- or 8-color terminal, pass the console's color system so Strata picks the palette entry
 and keeps hue (Spectre's own downgrade turns pastels grey: `#88ccff` → silver):
 

@@ -1,5 +1,5 @@
 using Strata.Properties.Styling;
-using TgColor = Terminal.Gui.Color;
+using TgColor = Terminal.Gui.Drawing.Color;
 
 namespace Strata.Render.TerminalGui;
 
