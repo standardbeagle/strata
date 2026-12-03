@@ -29,13 +29,16 @@ namespace Strata.Render.Spectre;
 /// (<see cref="DrawnText"/>).</para>
 ///
 /// <para>The projection is pure: given the same inputs it produces an equivalent renderable,
-/// with no side effects.</para>
+/// with no side effects. Its settings are init-only, so one instance may project on several
+/// threads at once, provided <see cref="TextSelector"/> is thread-safe and each tree is not
+/// changed while it is projected.</para>
 /// </remarks>
 public sealed class SpectreProjection : IProjection<IRenderable>
 {
     /// <summary>
     /// Optional hook to turn a node's underlying object into display text. Defaults to
-    /// <see cref="object.ToString"/> on <see cref="ITreeNode.Underlying"/>.
+    /// <see cref="object.ToString"/> on <see cref="ITreeNode.Underlying"/>, or the node's
+    /// <see cref="ITreeNode.Kind"/> when it wraps nothing.
     /// </summary>
     public Func<ITreeNode, string> TextSelector { get; init; } = DefaultText;
 
@@ -59,7 +62,15 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     /// </summary>
     public bool EscapeControlCharacters { get; init; } = true;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Project the styled tree rooted at <paramref name="root"/> in document order, ignoring any
+    /// layout properties.
+    /// </summary>
+    /// <param name="root">The tree's root.</param>
+    /// <param name="cascade">The computed style for the tree.</param>
+    /// <returns>A renderable for the whole tree.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/> or <paramref name="cascade"/>
+    /// is <see langword="null"/>.</exception>
     public IRenderable Project(ITreeNode root, ICascadeResult cascade)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -72,6 +83,12 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     /// render as Spectre grids and absolutely-positioned children are placed at their rects.
     /// A <see cref="LayoutResult.Trivial"/> layout falls back to document-order rendering.
     /// </summary>
+    /// <param name="root">The tree's root.</param>
+    /// <param name="cascade">The computed style for the tree.</param>
+    /// <param name="layout">The layout of the same tree, preferably from <see cref="ComputeLayout"/>
+    /// (a layout from <see cref="YogaLayoutPass"/> directly has no room for dialog frames).</param>
+    /// <returns>A renderable for the whole tree.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     public IRenderable Project(ITreeNode root, ICascadeResult cascade, LayoutResult layout)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -95,6 +112,14 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     /// stylesheet declares no layout property still gets <see cref="LayoutResult.TrivialResult"/>
     /// and renders in document order.
     /// </remarks>
+    /// <param name="root">The tree's root.</param>
+    /// <param name="cascade">The computed style for the tree.</param>
+    /// <param name="available">The cells available to the root (e.g. the console width, with an
+    /// unbounded height).</param>
+    /// <returns>The layout, or <see cref="LayoutResult.TrivialResult"/> when no node declares a
+    /// layout property.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/> or <paramref name="cascade"/>
+    /// is <see langword="null"/>.</exception>
     public LayoutResult ComputeLayout(ITreeNode root, ICascadeResult cascade, Strata.Layout.Yoga.Size available)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -114,6 +139,12 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     /// project it honoring that layout, as <see cref="Project(ITreeNode, ICascadeResult, LayoutResult)"/>
     /// does.
     /// </summary>
+    /// <param name="root">The tree's root.</param>
+    /// <param name="cascade">The computed style for the tree.</param>
+    /// <param name="available">The cells available to the root.</param>
+    /// <returns>A renderable for the whole tree.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/> or <paramref name="cascade"/>
+    /// is <see langword="null"/>.</exception>
     public IRenderable Project(ITreeNode root, ICascadeResult cascade, Strata.Layout.Yoga.Size available)
         => Project(root, cascade, ComputeLayout(root, cascade, available));
 
@@ -123,6 +154,9 @@ public sealed class SpectreProjection : IProjection<IRenderable>
     /// <see cref="EscapeControlCharacters"/> is set, and a <c>Button</c>'s <c>[ … ]</c> chrome.
     /// A dialog's frame is not text: <see cref="ComputeLayout"/> reserves it around the dialog's box.
     /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text drawn for the node, possibly empty.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public string DrawnText(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);

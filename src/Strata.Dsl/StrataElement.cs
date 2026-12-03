@@ -12,7 +12,9 @@ namespace Strata.Dsl;
 /// <remarks>
 /// A root element (one with no parent) can record every mutation made anywhere in its tree as a
 /// <see cref="TreeChange"/>, so a host can re-cascade with <see cref="ICascade.Update"/> instead
-/// of a full <see cref="ICascade.Compute"/>; see <see cref="TakeChanges"/>.
+/// of a full <see cref="ICascade.Compute"/>; see <see cref="TakeChanges"/>. Not thread-safe:
+/// build and mutate a tree on one thread, and do not mutate it while a cascade or projection
+/// reads it.
 /// </remarks>
 public sealed class StrataElement : ITreeNode, IPseudoStateMutable
 {
@@ -35,6 +37,11 @@ public sealed class StrataElement : ITreeNode, IPseudoStateMutable
     internal const int MaxJournalLength = 4096;
 
     /// <summary>Create an element with a kind and optional id, classes, and attributes.</summary>
+    /// <param name="kind">The element kind, matched by CSS type selectors.</param>
+    /// <param name="id">The element id, or <see langword="null"/> for none (kept as given).</param>
+    /// <param name="classes">Static class names (blank ones are dropped), or <see langword="null"/>.</param>
+    /// <param name="attributes">Initial attributes, copied with ordinal keys, or <see langword="null"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="kind"/> is <see langword="null"/>.</exception>
     public StrataElement(
         string kind,
         string? id = null,
@@ -79,8 +86,12 @@ public sealed class StrataElement : ITreeNode, IPseudoStateMutable
     public bool TryGetAttribute(string name, out object? value)
         => _attributes.TryGetValue(name, out value);
 
-    /// <summary>Append <paramref name="child"/> and set its parent to this element.</summary>
+    /// <summary>Append <paramref name="child"/> and set its parent to this element, recording an
+    /// insertion in the root's change journal. The child should not already have a parent: it is
+    /// not removed from one.</summary>
+    /// <param name="child">The element to append.</param>
     /// <returns>This element, to allow fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="child"/> is <see langword="null"/>.</exception>
     public StrataElement Add(StrataElement child)
     {
         ArgumentNullException.ThrowIfNull(child);
@@ -100,6 +111,9 @@ public sealed class StrataElement : ITreeNode, IPseudoStateMutable
     /// Set or replace an attribute in place. Data binding writes resolved values here. Writing a
     /// value equal to the current one (arrays compared element by element) is not a change.
     /// </summary>
+    /// <param name="name">The attribute name (ordinal).</param>
+    /// <param name="value">The new value; <see langword="null"/> is stored as a value, not a removal.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public void SetAttribute(string name, object? value)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -164,8 +178,11 @@ public sealed class StrataElement : ITreeNode, IPseudoStateMutable
     /// <summary>
     /// Replace the data-bound class set (from a <c>bind-class</c> binding) while preserving the
     /// element's static classes. Re-cascading after this applies the matching <c>.class</c> rules,
-    /// so a store value can drive styling (e.g. <c>.up</c> / <c>.down</c>).
+    /// so a store value can drive styling (e.g. <c>.up</c> / <c>.down</c>). Each class that
+    /// effectively appears or disappears is recorded as a change.
     /// </summary>
+    /// <param name="tokens">The bound class names; blank ones are ignored, none clears the bound set.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="tokens"/> is <see langword="null"/>.</exception>
     public void SetBoundClasses(IEnumerable<string> tokens)
     {
         ArgumentNullException.ThrowIfNull(tokens);

@@ -40,6 +40,7 @@ public sealed class TreeQueryScope : IDisposable
     /// Open a scope on this thread (or join the one already open). Dispose the result when the
     /// query is done.
     /// </summary>
+    /// <returns>The scope open on this thread; dispose it once per <see cref="Begin"/>.</returns>
     public static TreeQueryScope Begin()
     {
         var scope = t_current ??= new TreeQueryScope();
@@ -73,7 +74,9 @@ public sealed class TreeQueryScope : IDisposable
     /// </summary>
     /// <param name="node">The node to locate.</param>
     /// <param name="siblings">The parent's children, in order (including <paramref name="node"/>).</param>
-    /// <param name="index">The node's zero-based position in <paramref name="siblings"/>.</param>
+    /// <param name="index">The node's zero-based position in <paramref name="siblings"/>, or -1.</param>
+    /// <returns><see langword="true"/> when the node was found among its parent's children.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public static bool TryLocate(ITreeNode node, out IReadOnlyList<ITreeNode> siblings, out int index)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -115,6 +118,14 @@ public sealed class TreeQueryScope : IDisposable
     /// computing it with <paramref name="factory"/> on first use. Selector languages use this to
     /// memoise per-parent facts (e.g. "nearest previous sibling matching this compound").
     /// </summary>
+    /// <typeparam name="T">The cached value's type.</typeparam>
+    /// <param name="key">An identity for the kind of fact (compared with <see cref="object.Equals(object?)"/>).</param>
+    /// <param name="node">The node the fact is about.</param>
+    /// <param name="factory">Computes the value on the first request in this scope.</param>
+    /// <returns>The cached or newly computed value.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidCastException">A value cached under the same key and node is not a
+    /// <typeparamref name="T"/>.</exception>
     public T GetOrAdd<T>(object key, ITreeNode node, Func<T> factory)
         where T : class
     {

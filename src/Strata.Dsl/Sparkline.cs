@@ -11,7 +11,11 @@ public static class Sparkline
 {
     private static readonly char[] Bars = { '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█' };
 
-    /// <summary>Render <paramref name="values"/> as a sparkline string; empty input yields "".</summary>
+    /// <summary>Render <paramref name="values"/> as a sparkline string, one bar character
+    /// (▁ to █) per value; a flat series is all lowest bars.</summary>
+    /// <param name="values">The series.</param>
+    /// <returns>The sparkline, as many characters as there are values; empty for empty input.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
     public static string Render(IReadOnlyList<double> values)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -50,8 +54,12 @@ public static class Sparkline
 
     /// <summary>
     /// Coerce a heterogeneous attribute value (double[], object[] of numbers, JSON array) into a
-    /// <see cref="double"/> list for rendering. Non-numeric entries are skipped.
+    /// <see cref="double"/> list for rendering. Non-numeric entries are skipped; a string entry is
+    /// parsed with the invariant culture.
     /// </summary>
+    /// <param name="value">The value; <see langword="null"/> or a non-sequence gives an empty list.</param>
+    /// <returns>The numbers, in order. An <see cref="IReadOnlyList{T}"/> of <see cref="double"/> is
+    /// returned as is, not copied.</returns>
     public static IReadOnlyList<double> Coerce(object? value)
     {
         switch (value)

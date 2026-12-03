@@ -9,6 +9,11 @@ namespace Strata.Dsl;
 public static class StrataText
 {
     /// <summary>Produce the display string for <paramref name="node"/>.</summary>
+    /// <param name="node">Any tree node; only its <c>Kind</c> and its <c>data</c>/<c>text</c>
+    /// attributes are read.</param>
+    /// <returns>A <c>Graph</c>'s sparkline, otherwise the <c>text</c> attribute's string form;
+    /// empty when the attribute is missing.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public static string ForNode(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);

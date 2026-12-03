@@ -16,6 +16,7 @@ public interface INodeMutationSource
 }
 
 /// <summary>A single mutation to a tree.</summary>
+/// <param name="Node">The node the change happened to.</param>
 public abstract record TreeChange(ITreeNode Node)
 {
     /// <summary>A node was inserted under its parent.</summary>
@@ -25,6 +26,7 @@ public abstract record TreeChange(ITreeNode Node)
         : TreeChange(Node);
 
     /// <summary>A node was removed from its parent.</summary>
+    /// <param name="Node">The removed node (with its subtree).</param>
     public sealed record Removed(ITreeNode Node) : TreeChange(Node);
 
     /// <summary>A class label was added to or removed from a node.</summary>

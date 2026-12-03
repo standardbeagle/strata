@@ -9,7 +9,8 @@ namespace Strata.Interaction;
 /// <remarks>
 /// Selectable nodes must implement <see cref="IPseudoStateMutable"/>. Each toggle that actually
 /// changes a node's state emits a <see cref="TreeChange.PseudoStateChanged"/> through the optional
-/// change sink so a host can re-cascade and re-style the node.
+/// change sink so a host can re-cascade and re-style the node. Not thread-safe: use it from the
+/// thread that dispatches input and re-cascades.
 /// </remarks>
 public sealed class SelectionController
 {
@@ -29,10 +30,14 @@ public sealed class SelectionController
         _onChange = onChange;
     }
 
-    /// <summary>The currently selected nodes.</summary>
+    /// <summary>The currently selected nodes, in no particular order. A live view: it changes as
+    /// the selection does.</summary>
     public IReadOnlyCollection<ITreeNode> Selected => _selected;
 
-    /// <summary>True if <paramref name="node"/> is currently selected.</summary>
+    /// <summary>Whether <paramref name="node"/> is currently selected.</summary>
+    /// <param name="node">The node to test.</param>
+    /// <returns><see langword="true"/> if the node is in <see cref="Selected"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public bool IsSelected(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -42,7 +47,11 @@ public sealed class SelectionController
     /// <summary>
     /// Toggle <paramref name="node"/>'s selection: select it if unselected, deselect it if selected.
     /// </summary>
+    /// <param name="node">The node to toggle.</param>
     /// <returns><see langword="true"/> if the node ends up selected; otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The node is unselected and does not implement
+    /// <see cref="IPseudoStateMutable"/>.</exception>
     public bool Toggle(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -50,7 +59,10 @@ public sealed class SelectionController
     }
 
     /// <summary>Select <paramref name="node"/> (idempotent).</summary>
+    /// <param name="node">The node to select.</param>
     /// <returns><see langword="true"/> if the node was newly selected; otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The node does not implement <see cref="IPseudoStateMutable"/>.</exception>
     public bool Select(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -66,7 +78,9 @@ public sealed class SelectionController
     }
 
     /// <summary>Deselect <paramref name="node"/> (idempotent).</summary>
+    /// <param name="node">The node to deselect.</param>
     /// <returns><see langword="true"/> if the node was previously selected; otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
     public bool Deselect(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -80,7 +94,7 @@ public sealed class SelectionController
         return true;
     }
 
-    /// <summary>Deselect every selected node.</summary>
+    /// <summary>Deselect every selected node, reporting each change through the change sink.</summary>
     public void Clear()
     {
         foreach (var node in _selected.ToArray())

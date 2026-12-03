@@ -1,0 +1,48 @@
+#nullable enable
+Strata.Adapters.PSObject.PsObjectNode
+Strata.Adapters.PSObject.PsObjectNode.Children.get -> System.Collections.Generic.IEnumerable<Strata.ITreeNode!>!
+Strata.Adapters.PSObject.PsObjectNode.Classes.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Strata.Adapters.PSObject.PsObjectNode.Id.get -> string?
+Strata.Adapters.PSObject.PsObjectNode.Kind.get -> string!
+Strata.Adapters.PSObject.PsObjectNode.KindHierarchy.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Strata.Adapters.PSObject.PsObjectNode.Parent.get -> Strata.ITreeNode?
+Strata.Adapters.PSObject.PsObjectNode.PseudoStates.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Strata.Adapters.PSObject.PsObjectNode.Source.get -> System.Management.Automation.PSObject!
+Strata.Adapters.PSObject.PsObjectNode.TryGetAttribute(string! name, out object? value) -> bool
+Strata.Adapters.PSObject.PsObjectNode.Underlying.get -> object?
+Strata.Adapters.PSObject.PsObjectTreeAdapter
+Strata.Adapters.PSObject.PsObjectTreeAdapter.ChildAccessor
+Strata.Adapters.PSObject.PsObjectTreeAdapter.ClassSelector
+Strata.Adapters.PSObject.PsObjectTreeAdapter.IdSelector
+Strata.Adapters.PSObject.PsObjectTreeAdapter.KindHierarchySelector
+Strata.Adapters.PSObject.PsObjectTreeAdapter.KindSelector
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.Children.get -> Strata.Adapters.PSObject.PsObjectTreeAdapter.ChildAccessor?
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.Children.set -> void
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.Classes.get -> Strata.Adapters.PSObject.PsObjectTreeAdapter.ClassSelector?
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.Classes.set -> void
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.Id.get -> Strata.Adapters.PSObject.PsObjectTreeAdapter.IdSelector?
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.Id.set -> void
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.Kind.get -> Strata.Adapters.PSObject.PsObjectTreeAdapter.KindSelector?
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.Kind.set -> void
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.KindHierarchy.get -> Strata.Adapters.PSObject.PsObjectTreeAdapter.KindHierarchySelector?
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.KindHierarchy.set -> void
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.Options() -> void
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.PseudoStates.get -> Strata.Adapters.PSObject.PsObjectTreeAdapter.PseudoStateSelector?
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Options.PseudoStates.set -> void
+Strata.Adapters.PSObject.PsObjectTreeAdapter.PsObjectTreeAdapter(Strata.Adapters.PSObject.PsObjectTreeAdapter.ChildAccessor? childAccessor = null, Strata.Adapters.PSObject.PsObjectTreeAdapter.KindSelector? kind = null, Strata.Adapters.PSObject.PsObjectTreeAdapter.IdSelector? id = null, Strata.Adapters.PSObject.PsObjectTreeAdapter.ClassSelector? classes = null, Strata.Adapters.PSObject.PsObjectTreeAdapter.PseudoStateSelector? pseudoStates = null, Strata.Adapters.PSObject.PsObjectTreeAdapter.KindHierarchySelector? kindHierarchy = null) -> void
+Strata.Adapters.PSObject.PsObjectTreeAdapter.PseudoStateSelector
+Strata.Adapters.PSObject.PsObjectTreeAdapter.Wrap(System.Management.Automation.PSObject! source) -> Strata.ITreeNode!
+static Strata.Adapters.PSObject.PsObjectTreeAdapter.BareTypeName(string! typeName) -> string!
+static Strata.Adapters.PSObject.PsObjectTreeAdapter.ClassesFromProperty(string! propertyName) -> Strata.Adapters.PSObject.PsObjectTreeAdapter.ClassSelector!
+static Strata.Adapters.PSObject.PsObjectTreeAdapter.ClassesFromRules(params (string! ClassName, System.Predicate<System.Management.Automation.PSObject!>! Predicate)[]! rules) -> Strata.Adapters.PSObject.PsObjectTreeAdapter.ClassSelector!
+static Strata.Adapters.PSObject.PsObjectTreeAdapter.Create(Strata.Adapters.PSObject.PsObjectTreeAdapter.Options! options) -> Strata.Adapters.PSObject.PsObjectTreeAdapter!
+static Strata.Adapters.PSObject.PsObjectTreeAdapter.DefaultId(System.Management.Automation.PSObject! source) -> string?
+static Strata.Adapters.PSObject.PsObjectTreeAdapter.DefaultKind(System.Management.Automation.PSObject! source) -> string!
+static Strata.Adapters.PSObject.PsObjectTreeAdapter.DefaultKindHierarchy(System.Management.Automation.PSObject! source) -> System.Collections.Generic.IReadOnlyList<string!>!
+virtual Strata.Adapters.PSObject.PsObjectTreeAdapter.ChildAccessor.Invoke(System.Management.Automation.PSObject! parent) -> System.Collections.Generic.IEnumerable<System.Management.Automation.PSObject!>!
+virtual Strata.Adapters.PSObject.PsObjectTreeAdapter.ClassSelector.Invoke(System.Management.Automation.PSObject! source) -> System.Collections.Generic.IEnumerable<string!>!
+virtual Strata.Adapters.PSObject.PsObjectTreeAdapter.IdSelector.Invoke(System.Management.Automation.PSObject! source) -> string?
+virtual Strata.Adapters.PSObject.PsObjectTreeAdapter.KindHierarchySelector.Invoke(System.Management.Automation.PSObject! source) -> System.Collections.Generic.IReadOnlyList<string!>!
+virtual Strata.Adapters.PSObject.PsObjectTreeAdapter.KindSelector.Invoke(System.Management.Automation.PSObject! source) -> string!
+virtual Strata.Adapters.PSObject.PsObjectTreeAdapter.PseudoStateSelector.Invoke(System.Management.Automation.PSObject! source) -> System.Collections.Generic.IEnumerable<string!>!

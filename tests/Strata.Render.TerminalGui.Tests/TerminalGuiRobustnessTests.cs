@@ -92,12 +92,12 @@ public sealed class TerminalGuiRobustnessTests
             Compute(root, "Row { color: white; } Row:focused { color: black; background: brightcyan; }"));
 
         projection.TryGetView(row, out var focusedView).Should().BeTrue();
-        focusedView.GetScheme().Focus.Should().Be(focusedView.GetScheme().Normal);
+        focusedView!.GetScheme().Focus.Should().Be(focusedView.GetScheme().Normal);
         focusedView.GetScheme().Normal.Background.Should().Be(new Terminal.Gui.Drawing.Color(85, 255, 255));
 
         // A row the stylesheet does not consider focused still gets a visible Terminal.Gui focus.
         projection.TryGetView(plain, out var plainView).Should().BeTrue();
-        plainView.GetScheme().Focus.Foreground.Should().Be(plainView.GetScheme().Normal.Background);
+        plainView!.GetScheme().Focus.Foreground.Should().Be(plainView.GetScheme().Normal.Background);
         plainView.GetScheme().Focus.Background.Should().Be(plainView.GetScheme().Normal.Foreground);
     }
 
@@ -123,9 +123,9 @@ public sealed class TerminalGuiRobustnessTests
         projection.TryGetView(right, out var rightView).Should().BeTrue();
         projection.TryGetView(item, out var after).Should().BeTrue();
         after.Should().BeSameAs(itemView, "moving keeps the view (and its state)");
-        after.SuperView.Should().BeSameAs(rightView);
+        after!.SuperView.Should().BeSameAs(rightView);
         projection.TryGetView(left, out var leftView).Should().BeTrue();
-        leftView.SubViews.Should().NotContain(itemView);
+        leftView!.SubViews.Should().NotContain(itemView!);
     }
 
     [Fact]
@@ -147,9 +147,9 @@ public sealed class TerminalGuiRobustnessTests
         projection.TryGetView(group, out var after).Should().BeTrue();
         after.Should().NotBeOfType<Label>();
         projection.TryGetView(child, out var childView).Should().BeTrue();
-        childView.SuperView.Should().BeSameAs(after);
+        childView!.SuperView.Should().BeSameAs(after);
         projection.TryGetView(root, out var rootView).Should().BeTrue();
-        rootView.SubViews.Should().ContainSingle().Which.Should().BeSameAs(after);
+        rootView!.SubViews.Should().ContainSingle().Which.Should().BeSameAs(after);
         projection.LiveViewCount.Should().Be(3);
 
         // And back: the children go away, the node is a leaf again.
@@ -157,7 +157,7 @@ public sealed class TerminalGuiRobustnessTests
         projection.Project(root, Compute(root, css));
         projection.TryGetView(group, out var leafAgain).Should().BeTrue();
         leafAgain.Should().BeOfType<Label>();
-        leafAgain.Text.Should().Be("empty for now");
+        leafAgain!.Text.Should().Be("empty for now");
         projection.LiveViewCount.Should().Be(2);
     }
 

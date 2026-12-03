@@ -14,6 +14,7 @@ public readonly record struct CommandBinding(string Command, string Event);
 /// The value of a <c>command:</c> declaration: an ordered list of <see cref="CommandBinding"/>
 /// pairs.
 /// </summary>
+/// <param name="Bindings">The bindings, in declaration order.</param>
 /// <remarks>
 /// The <c>command:</c> property has <b>additive</b> cascade semantics — a deliberate deviation
 /// from CSS override (documented in <c>docs/05-interaction-redesign.md</c> §2.3 and the original
@@ -58,7 +59,15 @@ public sealed class CommandPropertyDescriptor : IPropertyDescriptor
     /// <inheritdoc/>
     public IPropertyValue Initial => CommandValue.Empty;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Parse a <c>command:</c> value: one or more comma-separated <c>"command" when "event"</c>
+    /// items, each name single- or double-quoted and non-empty. An empty value is
+    /// <see cref="CommandValue.Empty"/>.
+    /// </summary>
+    /// <param name="source">The declaration's value text.</param>
+    /// <returns>A <see cref="CommandValue"/> with one binding per item, in order.</returns>
+    /// <exception cref="FormatException">An item is empty, a name is unquoted, unterminated or
+    /// empty, <c>when</c> is missing, or text follows the event name.</exception>
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var text = source.Trim();

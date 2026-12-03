@@ -11,5 +11,8 @@ namespace Strata;
 public interface IProjection<out TOutput>
 {
     /// <summary>Project the styled tree rooted at <paramref name="root"/> into <typeparamref name="TOutput"/>.</summary>
+    /// <param name="root">The root of the tree to project.</param>
+    /// <param name="cascade">The computed style for that tree.</param>
+    /// <returns>The projected output.</returns>
     TOutput Project(ITreeNode root, ICascadeResult cascade);
 }

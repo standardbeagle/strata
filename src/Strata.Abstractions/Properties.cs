@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Strata;
 
 /// <summary>
@@ -21,6 +23,10 @@ public interface IPropertyDescriptor
     IPropertyValue Initial { get; }
 
     /// <summary>Parse a textual value into the typed representation.</summary>
+    /// <param name="source">The declared value, without the property name or <c>!important</c>.</param>
+    /// <returns>The parsed value, whose type is described by <see cref="IPropertyDescriptor.ValueType"/>.</returns>
+    /// <exception cref="FormatException"><paramref name="source"/> is not a valid value for this
+    /// property. A stylesheet parser reports it and drops the declaration.</exception>
     IPropertyValue Parse(ReadOnlySpan<char> source);
 }
 
@@ -38,13 +44,19 @@ public interface IPropertyValue
 /// Registry of property descriptors keyed by property name. Selector languages and projections
 /// consult the registry to parse and validate declarations.
 /// </summary>
+/// <remarks>Implementations need not be thread-safe for writes; register every descriptor before
+/// the registry is shared with parsers and cascades.</remarks>
 public interface IPropertyRegistry
 {
     /// <summary>Register a property descriptor. Duplicate names overwrite; callers warn first.</summary>
+    /// <param name="descriptor">The descriptor, registered under its <see cref="IPropertyDescriptor.Name"/>.</param>
     void Register(IPropertyDescriptor descriptor);
 
     /// <summary>Look up a descriptor by property name.</summary>
-    bool TryGet(string name, out IPropertyDescriptor descriptor);
+    /// <param name="name">The property name.</param>
+    /// <param name="descriptor">The descriptor when found; otherwise <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when a descriptor is registered under <paramref name="name"/>.</returns>
+    bool TryGet(string name, [NotNullWhen(true)] out IPropertyDescriptor? descriptor);
 
     /// <summary>All registered descriptors.</summary>
     IEnumerable<IPropertyDescriptor> All { get; }
@@ -74,6 +86,8 @@ public enum CascadeKeyword
 /// A declared value that is a CSS-wide keyword. The cascade resolves it when a computed value is
 /// read (<see cref="ICascadeResult.GetComputed{TValue}"/>), so a reader never sees this type.
 /// </summary>
+/// <remarks>The four instances are shared and immutable; compare them by reference or by
+/// <see cref="Keyword"/>.</remarks>
 public sealed class CascadeKeywordValue : IPropertyValue
 {
     private CascadeKeywordValue(CascadeKeyword keyword, string text)
@@ -109,7 +123,10 @@ public sealed class CascadeKeywordValue : IPropertyValue
     /// Read <paramref name="source"/> as a CSS-wide keyword (ASCII case-insensitive, surrounding
     /// whitespace ignored).
     /// </summary>
-    public static bool TryParse(ReadOnlySpan<char> source, out CascadeKeywordValue value)
+    /// <param name="source">The declared value.</param>
+    /// <param name="value">The keyword's shared instance when the value is one; otherwise <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when <paramref name="source"/> is a CSS-wide keyword.</returns>
+    public static bool TryParse(ReadOnlySpan<char> source, [NotNullWhen(true)] out CascadeKeywordValue? value)
     {
         var t = source.Trim();
         foreach (var candidate in All)
@@ -121,7 +138,7 @@ public sealed class CascadeKeywordValue : IPropertyValue
             }
         }
 
-        value = null!;
+        value = null;
         return false;
     }
 
@@ -129,6 +146,9 @@ public sealed class CascadeKeywordValue : IPropertyValue
     /// Whether the computed value is the parent's (<see langword="true"/>) or the initial value
     /// (<see langword="false"/>), for a property that does or does not <paramref name="inherit"/>.
     /// </summary>
+    /// <param name="inherit">Whether the property the keyword is declared for inherits.</param>
+    /// <returns><see langword="true"/> for <c>inherit</c>, and for <c>unset</c> or <c>revert</c> on an
+    /// inherited property; otherwise <see langword="false"/>.</returns>
     public bool TakesParentValue(bool inherit)
         => Keyword == CascadeKeyword.Inherit || (inherit && Keyword is CascadeKeyword.Unset or CascadeKeyword.Revert);
 

@@ -20,6 +20,10 @@ namespace Strata.Interaction;
 /// the next node, <c>-1</c> (k / up / arrow-up) to the previous. Movement clamps at the ends — it
 /// does not wrap — matching a list-navigation feel where the cursor stops at the boundary.
 /// </para>
+/// <para>
+/// Not thread-safe: use it from the thread that dispatches input and re-cascades (the host's UI
+/// thread). The focusable list is kept, not copied; do not change it while the controller is in use.
+/// </para>
 /// </remarks>
 public sealed class FocusController
 {
@@ -44,6 +48,11 @@ public sealed class FocusController
     /// <param name="initialFocus">
     /// Index of the node to focus initially, or <c>-1</c> (the default) for no initial focus.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="focusables"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">An entry of <paramref name="focusables"/> does not
+    /// implement <see cref="IPseudoStateMutable"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="initialFocus"/> is less than
+    /// <c>-1</c> or not less than the number of focusables.</exception>
     public FocusController(
         IReadOnlyList<ITreeNode> focusables,
         Action<TreeChange>? onChange = null,
@@ -88,7 +97,9 @@ public sealed class FocusController
     /// <summary>
     /// Move focus by <paramref name="delta"/> positions (clamped to the focusable range). The
     /// navigation command handlers pass <c>+1</c> for navigate-down and <c>-1</c> for navigate-up.
+    /// From no focus, a forward move starts before the first node and a backward move after the last.
     /// </summary>
+    /// <param name="delta">Positions to move; negative moves backward.</param>
     /// <returns><see langword="true"/> if focus actually moved; otherwise <see langword="false"/>.</returns>
     public bool Move(int delta)
     {
@@ -111,10 +122,14 @@ public sealed class FocusController
         return true;
     }
 
-    /// <summary>Move focus to the next node (navigate-down).</summary>
+    /// <summary>Move focus to the next node (navigate-down); from no focus, to the first.</summary>
+    /// <returns><see langword="true"/> if focus moved; <see langword="false"/> at the last node or
+    /// with no focusables.</returns>
     public bool MoveNext() => Move(+1);
 
-    /// <summary>Move focus to the previous node (navigate-up).</summary>
+    /// <summary>Move focus to the previous node (navigate-up); from no focus, to the last.</summary>
+    /// <returns><see langword="true"/> if focus moved; <see langword="false"/> at the first node or
+    /// with no focusables.</returns>
     public bool MovePrevious() => Move(-1);
 
     private void SetFocus(int target)

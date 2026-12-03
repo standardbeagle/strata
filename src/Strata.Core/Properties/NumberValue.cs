@@ -6,6 +6,7 @@ namespace Strata.Core.Properties;
 /// A numeric property value. Backed by <see cref="double"/> to handle both integer and
 /// fractional terminal-cell expressions (e.g. <c>1.5</c>, <c>10</c>).
 /// </summary>
+/// <param name="Value">The number; always finite when parsed.</param>
 public readonly record struct NumberValue(double Value) : IPropertyValue
 {
     /// <inheritdoc/>
@@ -16,6 +17,10 @@ public readonly record struct NumberValue(double Value) : IPropertyValue
 public sealed class NumberPropertyDescriptor : IPropertyDescriptor
 {
     /// <summary>Create a numeric property descriptor.</summary>
+    /// <param name="name">The property name.</param>
+    /// <param name="initial">The initial value.</param>
+    /// <param name="inherits">Whether the property inherits.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public NumberPropertyDescriptor(string name, double initial, bool inherits)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -37,6 +42,8 @@ public sealed class NumberPropertyDescriptor : IPropertyDescriptor
     public IPropertyValue Initial { get; }
 
     /// <inheritdoc/>
+    /// <exception cref="FormatException"><paramref name="source"/> is not a finite number in invariant
+    /// culture.</exception>
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var trimmed = source.Trim();

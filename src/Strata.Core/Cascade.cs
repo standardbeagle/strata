@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Strata.Core;
 
@@ -64,6 +65,9 @@ namespace Strata.Core;
 /// concurrently), so a recomputed ancestor is seen by every descendant of the new result. The
 /// updated result copies the prior per-node table (O(nodes) cheap copies) and never mutates the
 /// prior result. Read a result only while the tree has the shape it was computed for.</para>
+/// <para><b>Threads.</b> <see cref="Compute"/> and <see cref="Update"/> run on the calling thread and
+/// keep no state between calls but the per-stylesheet index cache, which is safe to share. Do not
+/// change the tree, the stylesheet or the registry while a call runs.</para>
 /// </remarks>
 public sealed class Cascade : ICascade
 {
@@ -71,6 +75,9 @@ public sealed class Cascade : ICascade
     private readonly ConditionalWeakTable<IStylesheet, RuleIndex> _indexes = new();
 
     /// <summary>Create a cascade engine bound to a property registry.</summary>
+    /// <param name="properties">The registry results read descriptors from (initial values,
+    /// inheritance). It is read, not copied, so later registrations are seen.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="properties"/> is <see langword="null"/>.</exception>
     public Cascade(IPropertyRegistry properties)
     {
         ArgumentNullException.ThrowIfNull(properties);
@@ -78,6 +85,8 @@ public sealed class Cascade : ICascade
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/> or <paramref name="stylesheet"/>
+    /// is <see langword="null"/>.</exception>
     public ICascadeResult Compute(ITreeNode root, IStylesheet stylesheet)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -100,6 +109,10 @@ public sealed class Cascade : ICascade
     /// <inheritdoc/>
     /// <remarks>The changes describe mutations already applied to the tree under the prior
     /// result's root; see the class remarks for what each one recomputes.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="prior"/> or <paramref name="treeChanges"/>
+    /// is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="prior"/> was not produced by a
+    /// <see cref="Cascade"/>.</exception>
     public ICascadeResult Update(
         ICascadeResult prior,
         IReadOnlyList<TreeChange> treeChanges,
@@ -869,7 +882,7 @@ internal sealed class CascadeResult : ICascadeResult
         public IPropertyValue? Value { get; } = value;
     }
 
-    public bool TryGetComputed<TValue>(ITreeNode node, string property, out TValue value)
+    public bool TryGetComputed<TValue>(ITreeNode node, string property, [MaybeNullWhen(false)] out TValue value)
         where TValue : IPropertyValue
     {
         ArgumentNullException.ThrowIfNull(node);

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Strata.Interaction;
 
 /// <summary>
@@ -11,6 +13,7 @@ namespace Strata.Interaction;
 /// Binding the same key to the <em>same</em> command twice is idempotent and not a conflict — only
 /// a divergent target is. This mirrors the registry's single-handler-per-name rule: the interaction
 /// layer rejects ambiguous wiring up front instead of resolving it by accident at dispatch time.
+/// Event names are compared ordinally. Not thread-safe while bindings are being added.
 /// </remarks>
 public sealed class KeyBindingMap
 {
@@ -27,13 +30,19 @@ public sealed class KeyBindingMap
         _log = log;
     }
 
-    /// <summary>The current event-name → command-name bindings.</summary>
+    /// <summary>The current event-name → command-name bindings: a live, read-only view.</summary>
     public IReadOnlyDictionary<string, string> Bindings => _byEvent;
 
     /// <summary>
     /// Bind <paramref name="eventName"/> to <paramref name="command"/>. Re-binding to the same
     /// command is a no-op; re-binding to a different command logs and throws.
     /// </summary>
+    /// <param name="eventName">The trigger event name (e.g. <c>key.j</c>).</param>
+    /// <param name="command">The command name it fires.</param>
+    /// <exception cref="ArgumentException"><paramref name="eventName"/> or <paramref name="command"/>
+    /// is <see langword="null"/> or empty.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="eventName"/> is already bound to a
+    /// different command (the conflict is logged first).</exception>
     public void Bind(string eventName, string command)
     {
         ArgumentException.ThrowIfNullOrEmpty(eventName);
@@ -57,9 +66,13 @@ public sealed class KeyBindingMap
     }
 
     /// <summary>Look up the command bound to <paramref name="eventName"/>, if any.</summary>
-    public bool TryGetCommand(string eventName, out string command)
+    /// <param name="eventName">The trigger event name.</param>
+    /// <param name="command">The bound command name, or <see langword="null"/> when unbound.</param>
+    /// <returns><see langword="true"/> if <paramref name="eventName"/> is bound.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="eventName"/> is <see langword="null"/>.</exception>
+    public bool TryGetCommand(string eventName, [NotNullWhen(true)] out string? command)
     {
         ArgumentNullException.ThrowIfNull(eventName);
-        return _byEvent.TryGetValue(eventName, out command!);
+        return _byEvent.TryGetValue(eventName, out command);
     }
 }

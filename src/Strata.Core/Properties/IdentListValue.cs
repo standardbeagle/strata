@@ -6,6 +6,7 @@ namespace Strata.Core.Properties;
 /// A comma-separated identifier list. Used for properties like <c>behavior: kill, meter</c>
 /// where multiple named items contribute additively rather than overriding.
 /// </summary>
+/// <param name="Idents">The identifiers, trimmed, in declaration order.</param>
 public readonly record struct IdentListValue(ImmutableArray<string> Idents) : IPropertyValue
 {
     /// <summary>Empty list.</summary>
@@ -19,6 +20,9 @@ public readonly record struct IdentListValue(ImmutableArray<string> Idents) : IP
 public sealed class IdentListPropertyDescriptor : IPropertyDescriptor
 {
     /// <summary>Create an ident-list descriptor with an empty initial value.</summary>
+    /// <param name="name">The property name.</param>
+    /// <param name="inherits">Whether the property inherits (default <see langword="false"/>).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     public IdentListPropertyDescriptor(string name, bool inherits = false)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -39,6 +43,8 @@ public sealed class IdentListPropertyDescriptor : IPropertyDescriptor
     public IPropertyValue Initial => IdentListValue.Empty;
 
     /// <inheritdoc/>
+    /// <remarks>Empty text parses to <see cref="IdentListValue.Empty"/>.</remarks>
+    /// <exception cref="FormatException">An item between commas is empty (<c>a,,b</c>).</exception>
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var text = source.Trim();

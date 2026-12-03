@@ -26,6 +26,11 @@ namespace Strata.Interaction;
 /// design): the same logical node must compare equal across cascade runs for its subscriptions
 /// to be preserved.
 /// </para>
+/// <para>
+/// Not thread-safe. Call <see cref="Reconcile"/> and push input on one thread (the host's UI or
+/// input thread): handlers run synchronously on the thread that pushes the event, and may
+/// themselves re-cascade and call <see cref="Reconcile"/>.
+/// </para>
 /// </remarks>
 public sealed class InteractionHost : IDisposable
 {
@@ -44,7 +49,13 @@ public sealed class InteractionHost : IDisposable
 
     private bool _disposed;
 
-    /// <summary>Create an interaction host bound to an input source and command registry.</summary>
+    /// <summary>Create an interaction host bound to an input source and command registry. It has no
+    /// subscriptions until the first <see cref="Reconcile"/>.</summary>
+    /// <param name="input">The event stream bindings subscribe to.</param>
+    /// <param name="commands">Resolves a binding's command name to its handler at dispatch time;
+    /// a command with no registered handler is ignored.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="commands"/>
+    /// is <see langword="null"/>.</exception>
     public InteractionHost(IInputSource input, ICommandRegistry commands)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -66,8 +77,15 @@ public sealed class InteractionHost : IDisposable
     /// <summary>
     /// Diff the active subscription set against the command bindings the cascade resolved for the
     /// tree rooted at <paramref name="root"/>, adding and disposing subscriptions accordingly.
-    /// Call after each (re-)cascade and on hot reload.
+    /// Call after each (re-)cascade and on hot reload. Handlers fired afterwards receive
+    /// <paramref name="cascade"/> in their <see cref="CommandContext"/>.
     /// </summary>
+    /// <param name="root">The root of the tree the cascade was computed for.</param>
+    /// <param name="cascade">The cascade to read <c>command:</c> bindings from (every matched rule
+    /// contributes).</param>
+    /// <exception cref="ObjectDisposedException">The host has been disposed.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="root"/> or <paramref name="cascade"/>
+    /// is <see langword="null"/>.</exception>
     public void Reconcile(ITreeNode root, ICascadeResult cascade)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -179,7 +197,8 @@ public sealed class InteractionHost : IDisposable
         }
     }
 
-    /// <summary>Dispose every active subscription.</summary>
+    /// <summary>Dispose every active subscription. Later calls do nothing; <see cref="Reconcile"/>
+    /// then throws. Does not dispose the input source.</summary>
     public void Dispose()
     {
         if (_disposed)

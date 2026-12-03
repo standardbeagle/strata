@@ -9,6 +9,8 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ## [Unreleased]
 
+The public API is tracked and documented ahead of 1.0. Breaking changes are marked under **Changed**.
+
 ### Added
 
 - **Strata.PowerShell on the PowerShell Gallery.** `publish.yml` packs the module with
@@ -29,12 +31,36 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   gains selection (`:selected`, space) and a scripted headless mode (`--keys`). A test checks the
   property reference against the registered descriptors. The package READMEs link the guide and
   their examples compile.
+- **Public API tracking.** Every packable library references `Microsoft.CodeAnalysis.PublicApiAnalyzers`
+  (`Directory.Build.targets`) and carries `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`, one
+  pair for both target frameworks (no surface differs between `net8.0` and `net10.0`). Until 1.0 the
+  whole surface is in `Unshipped` and `Shipped` is empty, since nothing before 1.0 is a compatibility
+  promise; releasing 1.0.0 moves it to `Shipped`, after which removing or changing a shipped member
+  fails the build.
+- **Every public type and member has XML docs.** `CS1591` is no longer suppressed for libraries (tests
+  and samples still turn it off); docs give parameters, return values, exceptions thrown and, where
+  it matters, thread-safety.
+- **NuGet package validation** (`EnablePackageValidation`) on pack. There is no baseline version yet:
+  the breaking changes below would only be suppressed against 0.1.0-alpha.6. 1.0.0 becomes the baseline.
 
 ### Changed
 
 - CI builds and tests on macOS as well as Linux and Windows, and smoke-tests the module on Windows
   PowerShell 7.6 too. The module smoke jobs now install the Gallery package instead of importing the
   build output.
+- **Breaking: `Try*` out parameters are nullable and annotated.** `IPropertyRegistry.TryGet` and
+  `PropertyRegistry.TryGet` (`out IPropertyDescriptor?`), `ICommandRegistry.TryGet` and
+  `CommandRegistry.TryGet` (`out CommandHandler?`), `KeyBindingMap.TryGetCommand` (`out string?`),
+  `TerminalGuiProjection.TryGetView` (`out View?`) and `CascadeKeywordValue.TryParse`
+  (`out CascadeKeywordValue?`) carry `[NotNullWhen(true)]`; `ICascadeResult.TryGetComputed` carries
+  `[MaybeNullWhen(false)]`. Callers that test the result compile unchanged; an implementation of one
+  of the interfaces must update its signature.
+- **Breaking: overloads that only added a trailing argument are one method with an optional
+  parameter** (source-compatible, binary-breaking): `EnumPropertyDescriptor(…, aliases = null)`,
+  `LengthPropertyDescriptor(…, syntax = Negative | Fr)`, `SelectorSummary(…, paths = null,
+  ancestors = null)`, `CssStylesheetParser(selectors, properties, options = null)` and
+  `YogaLayoutPass.Compute(…, textSelector = null)`.
+- **Breaking: `YogaLayoutPass` is a static class.** It had only static members.
 
 ## [0.1.0-alpha.6] — 2026-12-02
 
