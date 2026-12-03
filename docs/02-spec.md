@@ -438,7 +438,7 @@ A selector exposes its subject's keys by implementing the optional `ISummarizedS
 | Change | Re-cascade scope |
 |---|---|
 | `ClassChanged`, `PseudoStateChanged`, `AttributeChanged` on N | N, and every node reached by following the paths whose source kind N has (or that name no kind) out of N. `A + B`: N's next sibling, if it is a `B`. `A ~ .b`: N's later siblings with class `b`. `A + B C`: the `C` descendants of N's next sibling. `A C`: N's `C` descendants. |
-| `Inserted` N | N's subtree; N's paths as for a changed node; N's next sibling as reached by every path's `+` step (its previous sibling changed); every child of N's parent under sibling position (`:nth-child`, `:first-child`, `:last-child`, `:only-child`); the parent as a changed node under child presence (`:empty`) |
+| `Inserted` N | N's subtree; N's paths as for a changed node; N's next sibling as reached by every path's `+` step (its previous sibling changed); every child of N's parent under sibling position (`:nth-child`, `:nth-last-child`, `:first-child`, `:last-child`, `:only-child` and the `-of-type` forms, which count same-kind siblings; kinds never change, so only an insertion or removal moves them); the parent as a changed node under child presence (`:empty`) |
 | `Removed` N | Drop the results of N's subtree. Conservative, since the old position is not known: every remaining child of the old parent that a path's `+` step admits (any source kind), or that a `+` or `~` step out of N's kind admits, is taken as reached by that step. Sibling position and child presence as for an insertion. |
 | any, when a selector's reach is unbounded | the whole tree: `:has()`, a caller-registered pseudo-class, a selector with no summary (JSONPath), or removal of the root |
 
