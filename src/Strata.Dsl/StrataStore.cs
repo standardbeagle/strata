@@ -61,8 +61,8 @@ public sealed class StrataStore
     /// as ISO 8601 text; dictionaries as objects and other sequences as arrays; anything else as its
     /// text. A <see cref="JsonNode"/> that already has a parent is copied.</param>
     /// <exception cref="ArgumentException"><paramref name="path"/> is <see langword="null"/>, empty or
-    /// whitespace; or <paramref name="value"/> contains itself or nests deeper than
-    /// <see cref="MaxValueDepth"/> (the store is unchanged).</exception>
+    /// whitespace, or has more than <see cref="MaxValueDepth"/> segments; or <paramref name="value"/>
+    /// contains itself or nests deeper than <see cref="MaxValueDepth"/> (the store is unchanged).</exception>
     /// <exception cref="FormatException"><paramref name="path"/> names no property (e.g. <c>$</c>).</exception>
     public void Set(string path, object? value)
     {
@@ -129,8 +129,8 @@ public sealed class StrataStore
     /// <param name="value">The value to append, converted to JSON as <see cref="Set"/> does.</param>
     /// <param name="cap">The most entries to keep, or 0 (the default) for no limit.</param>
     /// <exception cref="ArgumentException"><paramref name="path"/> is <see langword="null"/>, empty or
-    /// whitespace; or <paramref name="value"/> contains itself or nests deeper than
-    /// <see cref="MaxValueDepth"/> (the store is unchanged).</exception>
+    /// whitespace, or has more than <see cref="MaxValueDepth"/> segments; or <paramref name="value"/>
+    /// contains itself or nests deeper than <see cref="MaxValueDepth"/> (the store is unchanged).</exception>
     /// <exception cref="FormatException"><paramref name="path"/> names no property (e.g. <c>$</c>).</exception>
     public void Append(string path, object? value, int cap = 0)
     {
@@ -181,6 +181,13 @@ public sealed class StrataStore
             throw new FormatException($"Store path '{path}' addresses no property.");
         }
 
+        if (segments.Length > MaxValueDepth)
+        {
+            // Building the objects would nest the store as deep as the path, and
+            // System.Text.Json walks a node's parents recursively.
+            throw new ArgumentException($"The store path has more than {MaxValueDepth} segments.", nameof(path));
+        }
+
         var current = State;
         for (var i = 0; i < segments.Length - 1; i++)
         {
@@ -206,8 +213,8 @@ public sealed class StrataStore
 
     /// <summary>
     /// How deeply a value given to <see cref="Set"/> or <see cref="Append"/> may nest
-    /// dictionaries and sequences. Converting recurses once per level, and a stack overflow
-    /// cannot be caught.
+    /// dictionaries and sequences, and how many segments its path may have. Converting
+    /// recurses once per level, and a stack overflow cannot be caught.
     /// </summary>
     public const int MaxValueDepth = 64;
 

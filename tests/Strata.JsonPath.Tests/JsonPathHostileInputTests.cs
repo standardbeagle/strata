@@ -201,19 +201,19 @@ public class JsonPathHostileInputTests
     [Fact]
     public void A_document_deeper_than_256_levels_matches_nothing_without_overflowing()
     {
+        // Built bottom-up: System.Text.Json's JsonNode.Options walks the parent chain
+        // recursively, so attaching to an already-deep node would overflow in the
+        // test's own setup, not in Strata.
         static (JsonObject Root, JsonObject Leaf) Chain(int depth)
         {
-            var root = new JsonObject();
-            var cursor = root;
+            var leaf = new JsonObject { ["x"] = 1 };
+            var root = leaf;
             for (var i = 1; i < depth; i++)
             {
-                var next = new JsonObject();
-                cursor["c"] = next;
-                cursor = next;
+                root = new JsonObject { ["c"] = root };
             }
 
-            cursor["x"] = 1;
-            return (root, cursor);
+            return (root, leaf);
         }
 
         Fuzz.OnSmallStack(() =>

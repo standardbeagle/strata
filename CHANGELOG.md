@@ -110,10 +110,11 @@ from anywhere. Spec §5.6 lists what each API does with any input and every limi
 - **A stylesheet reports at most `CssStylesheetParser.MaxDiagnostics` (1000) problems per source**,
   then one saying the rest were not reported: a megabyte of `;` made a million diagnostics.
 - **`StrataStore.Set`/`Append` with a value that contains itself** (a hashtable holding itself)
-  recursed until the process died; it, and a value nested more than `StrataStore.MaxValueDepth` (64)
-  deep, is now an `ArgumentException` and leaves the store unchanged.
+  recursed until the process died; it, a value nested more than `StrataStore.MaxValueDepth` (64)
+  deep, and a path of more than 64 segments (`a.a.a…` 100k long overflowed the stack inside
+  System.Text.Json) are now an `ArgumentException` and leave the store unchanged.
 - **`StrataBinder.Apply` walks the element tree iteratively** (it recursed per level), and a bound
-  object too deep to serialize binds as empty text instead of throwing.
+  object too deep to serialize binds as empty text instead of throwing (the interactive host too).
 - **`PsObjectTreeAdapter` trees stop at `MaxDepth` (1000) levels.** Following a long object chain
   went as deep as the graph, and the cycle check walked to the root for every child (O(depth²)).
 

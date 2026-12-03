@@ -61,6 +61,38 @@ public sealed class HostileInputTests
     }
 
     [Fact]
+    public void A_store_path_with_too_many_segments_is_an_ArgumentException_not_a_stack_overflow()
+    {
+        // Before: Set built one object per segment top-down, and System.Text.Json's
+        // recursive parent walk overflowed the stack on a long enough path.
+        var store = StrataStore.FromJson("{}");
+        var longPath = "$." + string.Join('.', Enumerable.Repeat("a", 100_000));
+
+        Fuzz.OnSmallStack(() =>
+        {
+            FluentActions.Invoking(() => store.Set(longPath, 1))
+                .Should().Throw<ArgumentException>().WithMessage("*more than 64 segments*");
+            FluentActions.Invoking(() => store.Append(longPath, 1))
+                .Should().Throw<ArgumentException>();
+        });
+        store.State.Should().BeEmpty();
+
+        // The deepest store the limits allow (path plus value) still binds as text.
+        var deepest = "$." + string.Join('.', Enumerable.Repeat("a", StrataStore.MaxValueDepth));
+        object value = 1;
+        for (var i = 0; i < StrataStore.MaxValueDepth; i++)
+        {
+            value = new object[] { value };
+        }
+
+        store.Set(deepest, value);
+        var text = new StrataElement("Text", attributes: new Dictionary<string, object?> { ["bind-text"] = "$.a" });
+        FluentActions.Invoking(() => StrataBinder.Apply(text, store.State)).Should().NotThrow();
+        text.TryGetAttribute("text", out var bound).Should().BeTrue();
+        bound.Should().BeOfType<string>().Which.Should().StartWith("{\"a\":");
+    }
+
+    [Fact]
     public void Binding_a_very_deep_element_tree_does_not_overflow()
     {
         // Before: StrataBinder recursed once per element level.

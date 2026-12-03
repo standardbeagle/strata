@@ -110,16 +110,14 @@ public sealed class AdapterHostileInputTests
     public void Very_deep_json_cascades_and_queries_without_overflowing()
     {
         const int depth = 50_000;
-        var root = new JsonObject();
-        var cursor = root;
+        // Built bottom-up: JsonNode.Options walks the parent chain recursively, so
+        // attaching under an already-deep node would overflow in setup.
+        var root = new JsonObject { ["leaf"] = 1 };
         for (var i = 0; i < depth; i++)
         {
-            var next = new JsonObject();
-            cursor["c"] = next;
-            cursor = next;
+            root = new JsonObject { ["c"] = root };
         }
 
-        cursor["leaf"] = 1;
         var tree = new JsonTreeAdapter().Wrap(root);
 
         Fuzz.OnSmallStack(() =>

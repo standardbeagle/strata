@@ -91,7 +91,7 @@ public sealed class StrataInteractiveHost
             if (current.Kind == "TextField" && current.TryGetAttribute("bind-value", out var path) && path is string p)
             {
                 var node = ResolveFirst(p, state);
-                var text = node is JsonValue value && value.TryGetValue<string>(out var s) ? s : node?.ToJsonString() ?? string.Empty;
+                var text = node is JsonValue value && value.TryGetValue<string>(out var s) ? s : JsonText(node);
                 current.SetAttribute("text", text);
             }
 
@@ -179,6 +179,18 @@ public sealed class StrataInteractiveHost
         }
 
         return null;
+    }
+
+    private static string JsonText(JsonNode? node)
+    {
+        try
+        {
+            return node?.ToJsonString() ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return string.Empty; // nested past the serializer's depth limit
+        }
     }
 
     /// <summary>

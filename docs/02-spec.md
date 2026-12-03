@@ -629,11 +629,11 @@ caught), run without bound, or fail with anything but the documented error:
 | `JsonPathSelectorLanguage.Parse` | Returns a selector or throws `FormatException`. |
 | `JsonPathSelector.Matches` / `Find` | Never throw; a document deeper than 256 levels, or one the path cannot be evaluated against, matches nothing. |
 | `StrataBinder.Apply` | Throws `FormatException` for a bad binding path; binds nothing from a state deeper than 256 levels. |
-| `StrataStore.Set` / `Append` | Throw `ArgumentException` for a value that contains itself or nests dictionaries/sequences more than `StrataStore.MaxValueDepth` (64) deep; the store is unchanged. |
+| `StrataStore.Set` / `Append` | Throw `ArgumentException` for a value that contains itself or nests dictionaries/sequences more than `StrataStore.MaxValueDepth` (64) deep, or for a path of more than 64 segments; the store is unchanged. |
 | `PsObjectTreeAdapter` | A cyclic object graph wraps as a finite tree (a child already on the path from the root is not listed); a node `PsObjectTreeAdapter.MaxDepth` (1000) levels down lists no children. |
 | `JsonTreeAdapter` | A `JsonNode` tree cannot be cyclic; any depth is walked iteratively. |
 
-Limits (a deeper or larger input is a syntax error, reported as above):
+Limits (a deeper or larger input is rejected as the table above says: a syntax error, or an `ArgumentException` for the store):
 
 | Input | Limit | Why |
 |---|---|---|
@@ -645,6 +645,7 @@ Limits (a deeper or larger input is a syntax error, reported as above):
 | JSONPath segments (`.` and `[`), filters included | 128 | evaluation nests an enumerator per segment |
 | JSONPath fan-out: product of bracketed selector-list sizes (`[a,b,c]` is 3) | 16 | a list of n selectors multiplies the result by n |
 | JSON document depth for JSONPath evaluation | 256 | JsonPath.Net's `..` recurses per level |
+| `StrataStore` value nesting, and store path segments | 64 each | converting recurses per level; System.Text.Json walks a node's parents recursively |
 
 Costs that are bounded rather than limited:
 

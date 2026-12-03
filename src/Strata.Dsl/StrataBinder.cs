@@ -101,7 +101,7 @@ public static class StrataBinder
         {
             return node.ToJsonString();
         }
-        catch (System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException)
         {
             return string.Empty; // nested past the serializer's depth limit
         }
