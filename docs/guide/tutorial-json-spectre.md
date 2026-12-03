@@ -188,8 +188,8 @@ ESC[38;5;2mapiESC[0m       ESC[38;5;2mupESC[0m           ESC[38;5;2m12ESC[0m
 ESC[38;5;3mworkerESC[0m    ESC[38;5;3mupESC[0m          ESC[38;5;3m340ESC[0m
 ESC[1;38;5;1mcacheESC[0m     ESC[1;38;5;1mdownESC[0m          ESC[1;38;5;1m0ESC[0m
 ESC[38;5;2msearchESC[0m    ESC[38;5;2mupESC[0m           ESC[38;5;2m85ESC[0m
-ESC[1;38;5;1merrorESC[0m   ESC[1;38;5;1mcache: connection refusedESC[0m     
-ESC[38;5;8minfoESC[0m    ESC[38;5;8mworker: queue depth 1200ESC[0m      
+ESC[1;38;5;1merrorESC[0m   ESC[1;38;5;1mcache: connection refusedESC[0m
+ESC[38;5;8minfoESC[0m    ESC[38;5;8mworker: queue depth 1200ESC[0m
 ```
 
 Reading the colors against the rules:

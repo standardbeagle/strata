@@ -82,49 +82,44 @@ pwsh -NoProfile -File samples/Strata.Demo.PowerShell/style-files.ps1
 With the module installed instead, pass its folder: `-ModulePath <folder>`. `-Path` lists another
 directory.
 
-Output on Linux (PowerShell 7.6), with the color escape sequences removed; the sizes are the sample
-files' sizes in this release:
+Output on Linux (PowerShell 7.6) redirected to a file, so without color; the sizes are the sample
+files' sizes in this release. The output is laid out across the console's width (80 cells when it is
+not a terminal), and the `Stack` is a block, as wide as that, so its border spans the width:
 
 ```
-╭───────────────────────────────────╮
-│17 files in Strata.Demo.PowerShell │
-│bootstrap.ps1           1,166 bytes│
-│convert-images.ps1      2,423 bytes│
-│dashboard.css             313 bytes│
-│db-query.ps1            1,012 bytes│
-│DemoHelpers.psm1        2,221 bytes│
-│demos.css                 864 bytes│
-│dev-pipeline.ps1        2,925 bytes│
-│files.css                 562 bytes│
-│monitor.css               195 bytes│
-│monitor.ps1               534 bytes│
-│ping-monitor.ps1        1,623 bytes│
-│ping-plus.ps1           2,481 bytes│
-│port-scan.ps1           2,835 bytes│
-│query.css                 343 bytes│
-│StrataTemplates.psm1      720 bytes│
-│style-files.ps1         1,430 bytes│
-│uptime-monitor.ps1      1,622 bytes│
-╰───────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│17 files in Strata.Demo.PowerShell                                            │
+│bootstrap.ps1           1,166 bytes                                           │
+│convert-images.ps1      2,423 bytes                                           │
+│dashboard.css             313 bytes                                           │
+│db-query.ps1            1,012 bytes                                           │
+│DemoHelpers.psm1        2,221 bytes                                           │
+│demos.css                 864 bytes                                           │
+│dev-pipeline.ps1        2,925 bytes                                           │
+│files.css                 562 bytes                                           │
+│monitor.css               195 bytes                                           │
+│monitor.ps1               534 bytes                                           │
+│ping-monitor.ps1        1,623 bytes                                           │
+│ping-plus.ps1           2,481 bytes                                           │
+│port-scan.ps1           2,835 bytes                                           │
+│query.css                 343 bytes                                           │
+│StrataTemplates.psm1      720 bytes                                           │
+│style-files.ps1         1,430 bytes                                           │
+│uptime-monitor.ps1      1,622 bytes                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 `Show-StrataView` writes color only to a terminal. Piped into another command it sends the rendered
 lines down the pipeline as plain text, and with `NO_COLOR` set or standard output redirected it writes
 plain text; `-ForceColor` keeps the escape sequences. With `ESC` for the escape character,
-`$layout | Show-StrataView -Stylesheet files.css -ForceColor | Select-Object -First 4` gives the lines below. `38;5;N` selects palette color N: 2 green, 5 magenta, 8 gray,
-10 bright green, 14 bright cyan; `1;` is bold and `4;` underline:
+`$layout | Show-StrataView -Stylesheet files.css -ForceColor | Select-Object -First 4` gives the
+lines below. `38;5;N` selects palette color N: 2 green, 8 gray, 14 bright cyan; `1;` is bold:
 
 ```
-ESC[38;5;8m│ESC[0mESC[1;38;5;14m17 files in Strata.Demo.PowerShellESC[0m ESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[38;5;2mbootstrap.ps1           1,166 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[1;38;5;2mconvert-images.ps1      2,423 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[38;5;5mdashboard.css             313 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[38;5;2mdb-query.ps1            1,012 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[1;38;5;10mDemoHelpers.psm1        2,221 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[38;5;5mdemos.css                 864 bytesESC[0mESC[38;5;8m│ESC[0m
-...
-ESC[38;5;8m│ESC[0mESC[4;38;5;10mStrataTemplates.psm1      720 bytesESC[0mESC[38;5;8m│ESC[0m
-ESC[38;5;8m│ESC[0mESC[38;5;2mstyle-files.ps1         1,430 bytesESC[0mESC[38;5;8m│ESC[0m
+ESC[38;5;8m╭──────────────────────────────────────────────────────────────────────────────╮ESC[0m
+ESC[38;5;8m│ESC[0mESC[1;38;5;14m17 files in Strata.Demo.PowerShellESC[0m                                            ESC[38;5;8m│ESC[0m
+ESC[38;5;8m│ESC[0mESC[38;5;2mbootstrap.ps1           1,166 bytesESC[0m                                           ESC[38;5;8m│ESC[0m
+ESC[38;5;8m│ESC[0mESC[1;38;5;2mconvert-images.ps1      2,423 bytesESC[0m                                           ESC[38;5;8m│ESC[0m
 ```
 
 ## 4. When the stylesheet has a mistake
@@ -155,7 +150,7 @@ Text { width: 12; padding-left: 1; color: green; }
 the texts side by side:
 
 ```
-@@LAYOUT@@
+ one           two           three
 ```
 
 A selector the module cannot use drops its whole rule, with a warning. A single comparison such as

@@ -106,7 +106,7 @@ public sealed class TerminalGuiStylingTests
         Project("Table { background: #0000ff; } Row { background: #ff000080; }", root, projection);
 
         projection.TryGetView(row, out var view).Should().BeTrue();
-        view.GetScheme().Normal.Background.Should().Be(new TgColor(128, 0, 127));
+        view!.GetScheme().Normal.Background.Should().Be(new TgColor(128, 0, 127));
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public sealed class TerminalGuiStylingTests
         Project("Table { background: #0000ff; } Row { color: white; }", root, projection);
 
         projection.TryGetView(row, out var view).Should().BeTrue();
-        view.GetScheme().Normal.Background.Should().Be(new TgColor(0, 0, 255));
+        view!.GetScheme().Normal.Background.Should().Be(new TgColor(0, 0, 255));
     }
 
     [Fact]
@@ -132,6 +132,6 @@ public sealed class TerminalGuiStylingTests
         var view = Project("Row { color: #ffffff80; }", leaf, projection);
 
         view.GetScheme().Normal.Foreground.Should().Be(new TgColor(128, 128, 128));
-        view.GetScheme().Normal.Background.Should().Be(new TgColor(0, 0, 0));
+        view!.GetScheme().Normal.Background.Should().Be(new TgColor(0, 0, 0));
     }
 }
