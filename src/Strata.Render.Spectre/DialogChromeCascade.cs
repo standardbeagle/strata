@@ -12,7 +12,8 @@ namespace Strata.Render.Spectre;
 /// <remarks>
 /// With a layout, a dialog draws as a rounded border with its title in the top edge and one blank
 /// cell inside the border on every side: <see cref="Inset"/> cells (border + blank) on each edge,
-/// which the layout pass (uniform padding only) can reserve exactly. The title is drawn as
+/// which the layout pass reserves as padding on every side (one cell less where a CSS
+/// <c>border</c> already takes the outer cell: the frame is drawn in it, not beside it). The title is drawn as
 /// <c>╭─Title─…╮</c>, so the box needs the title's width plus 4.
 /// </remarks>
 internal sealed class DialogChromeCascade(ICascadeResult inner, Func<ITreeNode, bool> isDialog, Func<ITreeNode, int> titleWidth)
@@ -46,6 +47,9 @@ internal sealed class DialogChromeCascade(ICascadeResult inner, Func<ITreeNode, 
 
     public PropertyOrigin GetOrigin(ITreeNode node, string property) => inner.GetOrigin(node, property);
 
+    private bool HasCssBorder(ITreeNode node)
+        => inner.TryGetComputed<EnumValue>(node, StylingProperties.BorderStyle, out var style) && style.Value != "none";
+
     private TValue WithChrome<TValue>(ITreeNode node, string property, TValue value)
         where TValue : IPropertyValue
     {
@@ -54,12 +58,16 @@ internal sealed class DialogChromeCascade(ICascadeResult inner, Func<ITreeNode, 
             return value;
         }
 
-        if (property == StylingProperties.Padding)
+        if (property is StylingProperties.PaddingTop or StylingProperties.PaddingRight
+            or StylingProperties.PaddingBottom or StylingProperties.PaddingLeft)
         {
             // Declared padding sits inside the frame. A non-cell padding (a percentage) cannot be
-            // added to, so the frame alone is reserved.
+            // added to, so the frame alone is reserved. A CSS border already takes one cell on
+            // every side in the layout pass, and the frame's border is drawn in it, so only the
+            // blank cell is added then.
             var declared = length.Unit == LengthUnit.Cells ? length.Value : 0;
-            return (TValue)(IPropertyValue)new LengthValue(declared + Inset, LengthUnit.Cells);
+            var frame = HasCssBorder(node) ? Inset - 1 : Inset;
+            return (TValue)(IPropertyValue)new LengthValue(declared + frame, LengthUnit.Cells);
         }
 
         if (property == LayoutProperties.MinWidth)

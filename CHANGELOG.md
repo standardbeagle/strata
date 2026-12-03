@@ -11,6 +11,44 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ### Added
 
+- **CSS-wide keywords `initial`, `inherit`, `unset` and `revert` for every property** (CSS Cascade
+  4 §7.3). `CssStylesheetParser` stores them as a `CascadeKeywordValue` (Strata.Abstractions)
+  without calling the descriptor, and the cascade resolves them when a computed value is read:
+  `inherit` takes the parent's computed value for any property (the initial value at the root),
+  `unset` inherits an inherited property and resets any other, `initial` gives the descriptor's
+  initial value. `revert` acts as `unset`: Strata has one cascade origin, so there is no
+  user-agent or user style to roll back to. A keyword takes part in the cascade like any value
+  (specificity, `!important`, order) and incremental updates need nothing extra.
+- **Shorthand properties** (`IShorthandPropertyDescriptor`, Strata.Abstractions;
+  `ShorthandValue`, `BoxShorthandPropertyDescriptor`, `ShorthandTokens`, Strata.Core). The parser
+  stores a shorthand as one declaration per longhand, in place, so a later longhand overrides one
+  side and a later shorthand resets them all; a longhand the value omits gets its initial value.
+- **`padding` and `margin` take 1 to 4 values**, CSS order (all; top/bottom right/left; top
+  right/left bottom; top right bottom left), and have per-side longhands `padding-top`,
+  `padding-right`, `padding-bottom`, `padding-left` and the `margin-*` four. The Yoga layout pass
+  applies each side.
+- **Borders: `border-style`, `border-color` and the `border` shorthand.** `border-style` is
+  `none` (initial), `solid`, `double`, `dashed`, `dotted`, or the terminal styles `rounded`,
+  `heavy`, `ascii` (`hidden` reads as `none`; `groove`/`ridge`/`inset`/`outset` as `solid`). A
+  border takes one cell on every side in the Yoga layout pass, and the Spectre projection draws it
+  as a box around the node (dashed and dotted draw solid), in `border-color` or, when that is the
+  initial `transparent`, the node's `color` (CSS's `currentcolor`). `border: <style> <color>
+  <width>` in any order; a width is accepted and ignored except `0`, which draws no border. Not
+  supported: per-side borders, `border-width`, `border-radius`, and drawing in the Terminal.Gui
+  projection.
+- **`flex-wrap: nowrap | wrap | wrap-reverse`** for `display: flex` containers, through the Yoga
+  layout pass. A wrapping container's lines share its free cross space, as CSS's initial
+  `align-content: normal` does (Yoga's default is `flex-start`).
+- **Selectors `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-of-type()`,
+  `:nth-last-of-type()` and `:nth-last-child()`.** "Type" is the node's `Kind` (a kind-hierarchy
+  entry does not make two kinds one type); a node without a parent is first, last and only of its
+  type. Inside a cascade each parent's per-kind positions are computed once. They report
+  `SelectorReach.SiblingPosition` for incremental updates.
+- **Attribute operators `~=` (one of the value's whitespace-separated words) and `|=` (the value,
+  or the value followed by `-`)**, with Selectors 4 edge cases: an empty word, or a word with
+  whitespace, matches nothing.
+- The AngleSharp differential test generates the new pseudo-classes and operators, so AngleSharp
+  checks them on the same 10,000 random selectors.
 - **The `Strata.PowerShell` module is built and smoke-tested.** `src/Strata.PowerShell/Strata.PowerShell.csproj`
   lays the module out in its build output: the manifest with `ModuleVersion` and `Prerelease` stamped
   from the git tag by MinVer (`v0.1.0-alpha.6` → `0.1.0` + `alpha6`), the script module, and every
@@ -32,6 +70,11 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
 
 ### Changed
 
+- **`padding` and `margin` are now shorthands.** The cascade stores only their longhands, so
+  `GetComputed<LengthValue>(node, "padding")` no longer gives the padding (a shorthand's
+  computed value is its `ShorthandValue` initial, and the cast fails): read `padding-top` and the
+  other sides. A `Declaration("padding", …)` built in code is no longer read by the layout pass.
+
 - **`Show-Styled` is now `Show-StrataView`** (Strata.PowerShell), so every verb-noun command in the
   module carries the `Strata` prefix. ps-bash ships its own `Show-Styled`/`Format-Styled`, and
   importing both modules made one shadow the other. No alias keeps the old name.
@@ -43,16 +86,20 @@ derived from git tags via [MinVer](https://github.com/adamralph/minver) (tag pre
   column 5; a popup dialog covers the rows under it. Cells are split by Unicode scalar with
   `CellText` widths, and painting over half of a wide character blanks its other half. Text is
   sanitised before it is painted, so control and bidi characters stay replaced. The grid is at least
-  as tall as the container's box.
+  as tall as the container's box. In a container with a CSS `border` the grid is its padding box:
+  absolute children overlay inside the border (`top`/`left` count from it) and the box is drawn the
+  width the layout gave it.
 - **A dialog's measured box is the panel drawn for it.** `SpectreProjection.ComputeLayout` reserves
   a `Dialog`/`Modal`/`Popup` node's frame: 2 cells on every edge (the border and a blank cell inside
-  it) on top of any declared cell `padding`, and a `min-width` of the title's width plus 4 so the
+  it) on top of any declared cell padding (per side), and a `min-width` of the title's width plus 4 so the
   title is not cut. Before, a dialog leaf was measured by its text alone, so `Delete file?` laid out
   12×1 while the panel drew 16×3 over the next sibling. With a layout the panel is drawn the size of
   the box (its `Width`), with the blank cell inside the border on every side and its content where
   the layout put it. A stylesheet that declares no layout property still gets a trivial layout and
   the unchanged document-order rendering. Pass `Project` the layout from `ComputeLayout`; a layout
-  from `YogaLayoutPass` directly has no room for the frame.
+  from `YogaLayoutPass` directly has no room for the frame. A CSS `border` on a dialog is not
+  another ring: the layout pass's border cell is where the frame is drawn, so only the blank cell is
+  added on top of it, and the frame stays rounded.
 - **Terminal.Gui 2.6.0** (latest stable, MIT) replaces the `2.0.0-prealpha.216` pin. It ships
   `net10.0` only, so `Strata.Render.TerminalGui` and `Strata.Dsl.TerminalGui` now target `net10.0`
   only (PowerShell 7.6+). API moves: the instance application model (`Application.Create().Init()`,

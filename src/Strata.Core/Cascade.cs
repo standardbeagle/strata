@@ -485,30 +485,14 @@ internal sealed class CascadeResult : ICascadeResult
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(property);
 
-        // 1. Local declared value.
-        if (_byNode.TryGetValue(node, out var local)
-            && local.WinningByProperty.TryGetValue(property, out var rd))
+        // Declared, inherited (iteratively up the ancestors), or a CSS-wide keyword resolved.
+        var descriptor = _properties.TryGet(property, out var registered) ? registered : null;
+        if (TryResolve(node, property, descriptor, out var resolved))
         {
-            return (TValue)rd.Value;
+            return (TValue)resolved;
         }
 
-        // 2. Inheritance walk (if descriptor inherits) — iterative, not recursive.
-        if (_properties.TryGet(property, out var descriptor) && descriptor.Inherits)
-        {
-            var cursor = node.Parent;
-            while (cursor is not null)
-            {
-                if (_byNode.TryGetValue(cursor, out var ancestor)
-                    && ancestor.WinningByProperty.TryGetValue(property, out var inherited))
-                {
-                    return (TValue)inherited.Value;
-                }
-
-                cursor = cursor.Parent;
-            }
-        }
-
-        // 3. Initial value.
+        // Initial value.
         if (descriptor is not null)
         {
             return (TValue)descriptor.Initial;
@@ -516,6 +500,42 @@ internal sealed class CascadeResult : ICascadeResult
 
         throw new InvalidOperationException(
             $"Property '{property}' is not registered and has no declared value on this node.");
+    }
+
+    /// <summary>
+    /// The value <paramref name="node"/> takes from the cascade: its own declared value, else an
+    /// ancestor's for an inherited property. A CSS-wide keyword (<see cref="CascadeKeywordValue"/>)
+    /// takes the parent's value (<c>inherit</c>, and <c>unset</c>/<c>revert</c> on an inherited
+    /// property) or the initial value (<c>initial</c>, and <c>unset</c>/<c>revert</c> otherwise).
+    /// <see langword="false"/> means the initial value. Iterative, so depth is not stack depth.
+    /// </summary>
+    private bool TryResolve(ITreeNode node, string property, IPropertyDescriptor? descriptor, out IPropertyValue value)
+    {
+        var inherits = descriptor?.Inherits == true;
+        for (var cursor = node; cursor is not null; cursor = cursor.Parent)
+        {
+            if (_byNode.TryGetValue(cursor, out var result)
+                && result.WinningByProperty.TryGetValue(property, out var declared))
+            {
+                if (declared.Value is not CascadeKeywordValue keyword)
+                {
+                    value = declared.Value;
+                    return true;
+                }
+
+                if (!keyword.TakesParentValue(inherits))
+                {
+                    break;
+                }
+            }
+            else if (!inherits)
+            {
+                break;
+            }
+        }
+
+        value = null!;
+        return false;
     }
 
     public bool TryGetComputed<TValue>(ITreeNode node, string property, out TValue value)

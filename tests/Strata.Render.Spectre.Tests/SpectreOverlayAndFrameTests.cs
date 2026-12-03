@@ -149,6 +149,65 @@ public sealed class SpectreOverlayAndFrameTests
     }
 
     [Fact]
+    public void A_bordered_container_overlays_its_absolute_child_inside_the_border()
+    {
+        // The canvas is the padding box: top/left count from inside the border, and the box is
+        // drawn the size the layout gave it.
+        var root = new Node("Panel", "panel")
+            .Add(new Node("Line", text: "line one here"))
+            .Add(new Node("Line", text: "line two here"))
+            .Add(new Node("Line", text: "line three"))
+            .Add(new Node("Badge", "badge", text: "NEW"));
+        var cascade = StyleOf(
+            """
+            #panel { display: flex; flex-direction: column; width: 20; height: 5; border: solid; }
+            #badge { position: absolute; top: 1; left: 5; }
+            """,
+            root);
+        var projection = new SpectreProjection();
+
+        var layout = projection.ComputeLayout(root, cascade, new Size(80, 24));
+        var drawn = Lines(RenderToText(projection.Project(root, cascade, layout)));
+        _output.WriteLine(string.Join('\n', drawn));
+
+        layout.GetRect(root.Kids[3]).Should().Be(new Rect(6, 2, 3, 1));
+        drawn.Should().Equal(
+            "┌──────────────────┐",
+            "│line one here     │",
+            "│line NEW here     │",
+            "│line three        │",
+            "└──────────────────┘");
+    }
+
+    [Fact]
+    public void A_css_border_on_a_dialog_is_its_frame_not_another_ring()
+    {
+        // The layout pass gives a bordered node one cell per side; the dialog's frame is drawn in
+        // that cell, so the box is the size it is without the border, and the frame stays rounded.
+        var root = new Node("Col", "col")
+            .Add(new Node("Dialog", text: "Delete file?", title: "Confirm"))
+            .Add(new Node("Label", text: "next"));
+        var cascade = StyleOf(
+            "#col { display: flex; flex-direction: column; align-items: flex-start; } Dialog { border: double; padding-left: 1; }",
+            root);
+        var projection = new SpectreProjection();
+
+        var layout = projection.ComputeLayout(root, cascade, new Size(80, 24));
+        var drawn = Lines(RenderToText(projection.Project(root, cascade, layout)));
+        _output.WriteLine(string.Join('\n', drawn));
+
+        layout.GetRect(root.Kids[0]).Should().Be(new Rect(0, 0, 17, 5));
+        layout.GetRect(root.Kids[1]).Should().Be(new Rect(0, 5, 4, 1));
+        drawn.Should().Equal(
+            "╭─Confirm───────╮",
+            "│               │",
+            "│  Delete file? │",
+            "│               │",
+            "╰───────────────╯",
+            "next");
+    }
+
+    [Fact]
     public void A_popup_dialog_overlays_the_screen_at_its_position()
     {
         var screen = new Node("Screen", "screen");
