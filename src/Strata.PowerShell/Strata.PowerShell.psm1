@@ -3,6 +3,25 @@
 
 Set-StrictMode -Version Latest
 
+# The Strata assemblies must target a .NET no newer than the one this PowerShell runs on. A
+# net10.0 build loads by path on PowerShell 7.4 (.NET 8) without complaint, but none of its types
+# resolve, so every command later fails with "Unable to find type [Strata.Dsl...]". Say so now.
+# (Reads the System.Runtime reference from metadata: nothing in the assembly has to bind.)
+foreach ($assemblyName in 'Strata.Dsl', 'Strata.Dsl.TerminalGui') {
+    $assembly = [System.AppDomain]::CurrentDomain.GetAssemblies() |
+        Where-Object { $_.GetName().Name -eq $assemblyName } | Select-Object -First 1
+    if (-not $assembly) {
+        throw "Strata.PowerShell: $assemblyName.dll is not loaded. Import the module by its manifest (Strata.PowerShell.psd1), from a folder that holds the module's assemblies."
+    }
+    $runtimeRef = $assembly.GetReferencedAssemblies() | Where-Object { $_.Name -eq 'System.Runtime' } | Select-Object -First 1
+    if ($runtimeRef -and $runtimeRef.Version.Major -gt [System.Environment]::Version.Major) {
+        throw ("Strata.PowerShell: $assemblyName.dll ($($assembly.Location)) is built for .NET $($runtimeRef.Version.Major), " +
+            "but PowerShell $($PSVersionTable.PSVersion) runs on .NET $([System.Environment]::Version.ToString(2)). " +
+            "Use the packaged module (its assemblies target net8.0 and load on PowerShell 7.4 and later), " +
+            "or a PowerShell whose .NET is $($runtimeRef.Version.Major) or newer.")
+    }
+}
+
 $script:StrataHandlers = [System.Collections.Generic.Dictionary[string, scriptblock]]::new()
 $script:StrataHandlerSeq = 0
 
@@ -100,7 +119,7 @@ function Graph {
     Element -Kind 'Graph' -Class $Class -Id $Id -Attr $merged
 }
 
-function Show-Styled {
+function Show-StrataView {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory, ValueFromPipeline)]$Layout,
@@ -219,4 +238,4 @@ function Show-StrataApp {
     [Strata.Dsl.TerminalGui.StrataInteractiveHost]::Run($Layout, $path, $Store, $action, $commandNames)
 }
 
-Export-ModuleMember -Function Element, Stack, Card, Text, Graph, Button, TextField, List, Show-Styled, New-StrataStore, Update-StrataStore, Start-StrataApp, Register-StrataCommand, Show-StrataApp
+Export-ModuleMember -Function Element, Stack, Card, Text, Graph, Button, TextField, List, Show-StrataView, New-StrataStore, Update-StrataStore, Start-StrataApp, Register-StrataCommand, Show-StrataApp

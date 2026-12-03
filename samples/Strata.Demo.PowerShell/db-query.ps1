@@ -2,20 +2,12 @@
 # Interactive DB-query demo: type a query, press Run, scroll the results. Full-screen Terminal.Gui,
 # authored in PowerShell on the reactive store.
 #
-#   dotnet build src/Strata.Dsl.TerminalGui/Strata.Dsl.TerminalGui.csproj
+#   dotnet build src/Strata.PowerShell/Strata.PowerShell.csproj
 #   pwsh -File samples/Strata.Demo.PowerShell/db-query.ps1
 #
 # Tab/arrows move focus, Enter activates the focused control, Esc quits.
 
-$binDir = Resolve-Path "$PSScriptRoot/../../src/Strata.Dsl.TerminalGui/bin/Debug/net10.0"
-[System.Runtime.Loader.AssemblyLoadContext]::Default.add_Resolving({
-    param($context, $assemblyName)
-    $candidate = Join-Path $binDir "$($assemblyName.Name).dll"
-    if (Test-Path $candidate) { return $context.LoadFromAssemblyPath($candidate) }
-    return $null
-})
-Add-Type -Path (Join-Path $binDir 'Strata.Dsl.TerminalGui.dll')
-Import-Module "$PSScriptRoot/../../src/Strata.PowerShell/Strata.PowerShell.psd1" -Force
+. "$PSScriptRoot/bootstrap.ps1"
 
 # Stand-in data source so the demo runs with no database.
 function Invoke-DemoQuery([string]$q) {

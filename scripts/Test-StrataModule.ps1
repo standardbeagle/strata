@@ -1,0 +1,75 @@
+#!/usr/bin/env pwsh
+# Smoke test for the built Strata.PowerShell module: import it from its folder in a clean session,
+# check what it exports, and render a styled layout. CI runs it on every PowerShell the module
+# supports (7.4 on .NET 8, 7.5 on .NET 9, 7.6 on .NET 10).
+#
+#   dotnet build src/Strata.PowerShell/Strata.PowerShell.csproj -c Release
+#   pwsh -NoProfile -File scripts/Test-StrataModule.ps1 -ModulePath src/Strata.PowerShell/bin/Release/net8.0
+#
+# Exits non-zero (a terminating error) on any failure. The rendered view goes to stdout; it holds
+# the line "strata-smoke-ok", which the caller can check.
+
+param(
+    [Parameter(Mandatory)][string]$ModulePath,
+    # Fail unless this is that PowerShell (major.minor) on that .NET major: a CI job meant to test
+    # 7.4 on .NET 8 must not pass by running some other pwsh.
+    [string]$ExpectedPowerShell,
+    [int]$ExpectedRuntimeMajor
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$manifestPath = Join-Path (Resolve-Path -LiteralPath $ModulePath).ProviderPath 'Strata.PowerShell.psd1'
+Write-Host "PowerShell $($PSVersionTable.PSVersion) on .NET $([System.Environment]::Version)"
+if ($ExpectedPowerShell -and "$($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)" -ne $ExpectedPowerShell) {
+    throw "Expected PowerShell $ExpectedPowerShell, running $($PSVersionTable.PSVersion)."
+}
+if ($ExpectedRuntimeMajor -and [System.Environment]::Version.Major -ne $ExpectedRuntimeMajor) {
+    throw "Expected .NET $ExpectedRuntimeMajor, running $([System.Environment]::Version)."
+}
+
+$manifest = Test-ModuleManifest -Path $manifestPath
+Write-Host "Manifest: Strata.PowerShell $($manifest.Version) $($manifest.PrivateData.PSData['Prerelease'])"
+if ($manifest.Version -eq [version]'0.0.0') {
+    throw 'ModuleVersion was not stamped from MinVer (still 0.0.0).'
+}
+
+Import-Module $manifestPath -Force
+$module = Get-Module Strata.PowerShell
+
+$expected = @('Button', 'Card', 'Element', 'Graph', 'List', 'New-StrataStore', 'Register-StrataCommand',
+    'Show-StrataApp', 'Show-StrataView', 'Stack', 'Start-StrataApp', 'Text', 'TextField', 'Update-StrataStore')
+$exported = @($module.ExportedFunctions.Keys | Sort-Object)
+$diff = Compare-Object -ReferenceObject $expected -DifferenceObject $exported
+if ($diff) {
+    throw "Exported functions differ from the expected set: $($diff | Out-String)"
+}
+
+$dsl = [Strata.Dsl.StrataConsole].Assembly
+$runtime = ($dsl.GetReferencedAssemblies() | Where-Object Name -eq 'System.Runtime').Version
+Write-Host "Strata.Dsl $($dsl.GetName().Version) (System.Runtime $runtime) from $($dsl.Location)"
+
+$css = Join-Path ([System.IO.Path]::GetTempPath()) "strata-smoke-$PID.css"
+Set-Content -LiteralPath $css -Value "Text { color: green; } Text.h1 { font-weight: bold; }"
+try {
+    # Touches Strata.Dsl, Strata.Core, Strata.Css, Spectre.Console and Yoga: dependencies the module
+    # folder supplies, resolved by name only when first used.
+    $layout = Stack {
+        Text 'Strata smoke test' -Class 'h1'
+        Card { Text 'strata-smoke-ok' }
+    }
+    $layout | Show-StrataView -Stylesheet $css
+
+    $store = New-StrataStore @{ latency = 0; history = @() }
+    Update-StrataStore $store -Append '$.history' -Value 12 -Cap 4
+    Update-StrataStore $store -Set '$.latency' -Value 12
+
+    # Strata.Dsl.TerminalGui and Terminal.Gui load without starting the full-screen loop.
+    $null = [Strata.Dsl.TerminalGui.StrataUiEvent]
+}
+finally {
+    Remove-Item -LiteralPath $css -ErrorAction SilentlyContinue
+}
+
+Write-Host 'Strata.PowerShell smoke test passed.'

@@ -94,3 +94,75 @@ jobs:
           dotnet publish samples/Strata.Demo.Spectre/Strata.Demo.Spectre.csproj -c Release -r linux-x64 -o ./aot-out /p:TreatWarningsAsErrors=true
           ./aot-out/Strata.Demo.Spectre > aot-run.txt
           grep -q chrome aot-run.txt
+
+  ps-module:
+    # Builds the Strata.PowerShell module folder (net8.0 assemblies + stamped manifest).
+    name: powershell module
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # MinVer needs the history + tags to stamp ModuleVersion.
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build module
+        run: |
+          set -e
+          dotnet build src/Strata.PowerShell/Strata.PowerShell.csproj --configuration Release
+          mkdir -p module
+          cp -r src/Strata.PowerShell/bin/Release/net8.0 module/Strata.PowerShell
+
+      - name: Upload module
+        uses: actions/upload-artifact@v4
+        with:
+          name: Strata.PowerShell
+          path: module/
+
+  ps-module-smoke:
+    # Imports the built module and renders with it on every PowerShell it supports. Each pwsh is
+    # the PowerShell .NET tool pinned to its minor version, so it runs on its own .NET: 7.4 on .NET 8,
+    # 7.5 on .NET 9, 7.6 on .NET 10 (the script checks the runtime it got).
+    name: powershell ${{ matrix.pwsh }} smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: ps-module
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, pwsh: '7.4', dotnet: '8.0.x', runtime: 8 }
+          - { os: ubuntu-latest, pwsh: '7.5', dotnet: '9.0.x', runtime: 9 }
+          - { os: ubuntu-latest, pwsh: '7.6', dotnet: '10.0.x', runtime: 10 }
+          - { os: windows-latest, pwsh: '7.4', dotnet: '8.0.x', runtime: 8 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          # The pwsh's own runtime, plus the SDK global.json asks for (dotnet tool install runs here).
+          dotnet-version: ${{ matrix.dotnet }}
+          global-json-file: global.json
+
+      - name: Install PowerShell ${{ matrix.pwsh }}
+        shell: bash
+        run: dotnet tool install PowerShell --tool-path "$RUNNER_TEMP/pwsh" --version "${{ matrix.pwsh }}.*"
+
+      - name: Download module
+        uses: actions/download-artifact@v4
+        with:
+          name: Strata.PowerShell
+          path: module/
+
+      - name: Import + render
+        shell: bash
+        run: |
+          set -eo pipefail
+          "$RUNNER_TEMP/pwsh/pwsh" -NoProfile -NonInteractive -File scripts/Test-StrataModule.ps1 \
+            -ModulePath module/Strata.PowerShell -ExpectedPowerShell "${{ matrix.pwsh }}" \
+            -ExpectedRuntimeMajor ${{ matrix.runtime }} | tee smoke.txt
+          grep -q strata-smoke-ok smoke.txt

@@ -22,6 +22,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Strata.Dsl\Strata.Dsl.csproj" />
     <ProjectReference Include="..\..\src\Strata.Dsl.TerminalGui\Strata.Dsl.TerminalGui.csproj" />
+    <!-- The module's ModuleAssemblyResolver (its manifest's NestedModules). -->
+    <ProjectReference Include="..\..\src\Strata.PowerShell\Strata.PowerShell.csproj" />
   </ItemGroup>
 
   <!-- Module files copy beside Strata.Dsl.dll at the test output root so the manifest's

@@ -2,7 +2,7 @@
 # Live ping dashboard: a reactive card (current latency + scrolling sparkline history) authored
 # in PowerShell and redrawn each sample by Strata.
 #
-#   dotnet build src/Strata.Dsl/Strata.Dsl.csproj
+#   dotnet build src/Strata.PowerShell/Strata.PowerShell.csproj
 #   pwsh -File samples/Strata.Demo.PowerShell/ping-monitor.ps1            # real pings to google.com
 #   pwsh -File samples/Strata.Demo.PowerShell/ping-monitor.ps1 -Simulate # offline, synthetic data
 #

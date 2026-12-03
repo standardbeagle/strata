@@ -36,8 +36,10 @@ public sealed class StylingValueTests
     public void Ansi_names_keep_their_ansi_values()
     {
         // The 16 ANSI names are Strata's terminal palette, not CSS's: red is ANSI red.
-        ColorValue.Parse("red".AsSpan()).Should().Be(new ColorValue(170, 0, 0));
-        ColorValue.Parse("white".AsSpan()).Should().Be(new ColorValue(170, 170, 170));
+        ColorValue.Parse("red".AsSpan()).Should().Be(ColorValue.Ansi(1));
+        ColorValue.Parse("white".AsSpan()).Should().Be(ColorValue.Ansi(7));
+        ColorValue.Ansi(1).Should().BeEquivalentTo(new { R = 170, G = 0, B = 0, A = 255 });
+        ColorValue.Ansi(7).Should().BeEquivalentTo(new { R = 170, G = 170, B = 170, A = 255 });
     }
 
     [Fact]

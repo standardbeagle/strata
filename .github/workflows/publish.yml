@@ -5,6 +5,12 @@ name: publish
 # from the tag. Authenticates by NuGet trusted publishing (OIDC): a nuget.org policy for
 # standardbeagle/strata + publish.yml, and the NUGET_USER secret (the nuget.org profile name).
 # No long-lived API key exists to expire.
+#
+# The Strata.PowerShell module is not pushed anywhere: nuget.org is not a PowerShell module
+# repository, and the PowerShell Gallery takes only an API key (no trusted publishing), which this
+# repo does not hold. The ps-module job builds it, smoke-tests it and attaches
+# Strata.PowerShell-<version>.zip to the run as an artifact; publishing it is a manual step
+# (src/Strata.PowerShell/README.md §Publishing).
 
 on:
   push:
@@ -58,3 +64,43 @@ jobs:
           --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}"
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
+
+  ps-module:
+    name: powershell module
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build module
+        run: |
+          set -e
+          dotnet build src/Strata.PowerShell/Strata.PowerShell.csproj --configuration Release
+          mkdir -p module
+          cp -r src/Strata.PowerShell/bin/Release/net8.0 module/Strata.PowerShell
+
+      - name: Smoke test
+        shell: pwsh
+        run: ./scripts/Test-StrataModule.ps1 -ModulePath module/Strata.PowerShell
+
+      - name: Zip
+        id: zip
+        run: |
+          set -e
+          version="${GITHUB_REF_NAME#v}"
+          (cd module && zip -qr "../Strata.PowerShell-$version.zip" Strata.PowerShell)
+          echo "file=Strata.PowerShell-$version.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Upload module
+        uses: actions/upload-artifact@v4
+        with:
+          name: Strata.PowerShell-module
+          path: ${{ steps.zip.outputs.file }}
