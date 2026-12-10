@@ -6,9 +6,9 @@
 
   <ItemGroup>
     <!-- Test stack -->
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="FluentAssertions" Version="6.12.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
 
@@ -17,12 +17,12 @@
 
     <!-- Selector differential tests (test-only): AngleSharp's Selectors 4 matcher is the oracle
          for Strata.Css.Tests. Never referenced by a shipped package. -->
-    <PackageVersion Include="AngleSharp" Version="1.11.0" />
+    <PackageVersion Include="AngleSharp" Version="1.11.1" />
 
     <!-- Selector languages (Phase 1/9) -->
     <PackageVersion Include="ExCSS" Version="4.2.5" />
     <PackageVersion Include="System.Linq.Dynamic.Core" Version="1.7.2" />
-    <PackageVersion Include="JsonPath.Net" Version="3.2.0" />
+    <PackageVersion Include="JsonPath.Net" Version="3.2.1" />
 
     <!-- Behaviors (Phase 5) -->
     <!-- 11.0.0: Terminal.Gui 2.6.0 needs >= 11.0.0 (through Microsoft.Extensions.Options), and
@@ -50,7 +50,7 @@
 
     <!-- Adapters -->
     <PackageVersion Include="PowerShellStandard.Library" Version="5.1.1" />
-    <PackageVersion Include="Microsoft.PowerShell.SDK" Version="7.6.1" />
+    <PackageVersion Include="Microsoft.PowerShell.SDK" Version="7.7.1" />
 
     <!-- Benchmarks -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.14.0" />
