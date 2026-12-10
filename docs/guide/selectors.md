@@ -292,5 +292,5 @@ exactly that.
 - Read pseudo-states, classes or ids: a JSONPath only sees the JSON document.
 - Re-match incrementally: a JSONPath rule makes `Cascade.Update` re-cascade the whole tree.
 
-Strata runs the RFC 9535 compliance suite: 726 of 738 cases pass
+Strata runs the RFC 9535 compliance suite: 732 of 738 cases pass
 (`tests/Strata.JsonPath.Tests/RfcComplianceSuiteTests.cs` lists the others and why).

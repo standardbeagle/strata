@@ -19,14 +19,6 @@ public class RfcComplianceSuiteTests
         "The expected nodelist holds a JSON null. JsonNode represents null as a C# null, which "
         + "JsonTreeAdapter cannot wrap as a tree node, so Strata cannot return it.";
 
-    private const string NotComparable =
-        "JsonPath.Net accepts the invalid selector: RFC 9535 §2.3.5.1 allows only literals, "
-        + "singular queries and ValueType functions as comparables, not a parenthesized expression.";
-
-    private const string DoubleNegation =
-        "JsonPath.Net accepts the invalid selector: in RFC 9535 §2.3.5.1 a logical-not applies to a "
-        + "paren-expr, test-expr or comparison, so `!!@.a` is not in the grammar.";
-
     /// <summary>
     /// Suite cases Strata fails, by name, with the reason. A listed case that passes fails
     /// <see cref="Every_case_passes_or_is_a_listed_divergence"/>: remove it from the list.
@@ -39,8 +31,6 @@ public class RfcComplianceSuiteTests
         ["filter, absolute, equals self"] = NullValues,
         ["filter, followed by child segment that selects multiple elements"] = NullValues,
         ["index selector, null element"] = NullValues,
-        ["filter, parenthesized expression is not comparable, right"] = NotComparable,
-        ["filter, not not exists"] = DoubleNegation,
     };
 
     private static readonly JsonPathSelectorLanguage Lang = new();
