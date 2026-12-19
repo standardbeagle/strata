@@ -112,8 +112,14 @@ atom       := NUMBER | STRING | 'true' | 'false' | 'null' | IDENT | '(' expr ')'
 .NET objects (a custom `ITreeNode` whose `Underlying` is your class). It does **not** see JSON
 properties (the JSON adapter's `Underlying` is a `JsonObject`) or PowerShell's adapted and script
 properties (the PSObject adapter's `Underlying` is the base object): an identifier that is not a CLR
-property throws `MissingMemberException` while matching. For those trees use the native attribute
-forms, which read the same values through `TryGetAttribute`.
+property makes the predicate not match. For those trees use the native attribute forms, which read
+the same values through `TryGetAttribute`.
+
+A predicate that cannot be evaluated against a node (a missing member, a getter that throws, a
+value that is not a number) does not match it. Method calls are limited to `ToString()`,
+`Equals(x)`, `CompareTo(x)` and pure string methods (`StartsWith`, `EndsWith`, `Contains`,
+`IndexOf`, `Substring`, `ToLower`, `Trim`, …), so a stylesheet from an untrusted source cannot act
+on the objects it styles (spec §5.6).
 
 ### Pseudo-classes
 
@@ -286,5 +292,5 @@ exactly that.
 - Read pseudo-states, classes or ids: a JSONPath only sees the JSON document.
 - Re-match incrementally: a JSONPath rule makes `Cascade.Update` re-cascade the whole tree.
 
-Strata runs the RFC 9535 compliance suite: 726 of 738 cases pass
+Strata runs the RFC 9535 compliance suite: 732 of 738 cases pass
 (`tests/Strata.JsonPath.Tests/RfcComplianceSuiteTests.cs` lists the others and why).

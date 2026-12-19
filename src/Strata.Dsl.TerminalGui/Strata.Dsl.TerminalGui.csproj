@@ -22,5 +22,7 @@
     <ProjectReference Include="..\Strata.Render.TerminalGui\Strata.Render.TerminalGui.csproj" />
     <ProjectReference Include="..\Strata.Dsl\Strata.Dsl.csproj" />
     <PackageReference Include="Terminal.Gui" />
+    <!-- Bounded JSONPath parse/evaluation and linear-time match()/search() (hostile input). -->
+    <Compile Include="..\Strata.JsonPath\JsonPathGuard.cs" Link="JsonPathGuard.cs" />
   </ItemGroup>
 </Project>

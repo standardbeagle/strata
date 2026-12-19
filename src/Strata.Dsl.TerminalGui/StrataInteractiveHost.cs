@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using Json.Path;
 using Strata.Core;
 using Strata.Css;
 using Strata.Interaction;
@@ -45,7 +44,7 @@ public sealed class StrataInteractiveHost
     /// <param name="state">The store state the paths are evaluated against.</param>
     /// <exception cref="ArgumentNullException"><paramref name="element"/> or <paramref name="state"/>
     /// is <see langword="null"/>.</exception>
-    /// <remarks>An invalid JSONPath in a binding throws JsonPath.Net's parse exception.</remarks>
+    /// <remarks>An invalid JSONPath in a binding, or one past the limits of <c>JsonPathSelectorLanguage.Parse</c>, throws a <see cref="FormatException"/>.</remarks>
     public static void BindListItems(StrataElement element, JsonObject state)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -79,7 +78,7 @@ public sealed class StrataInteractiveHost
     /// <param name="state">The store state the paths are evaluated against.</param>
     /// <exception cref="ArgumentNullException"><paramref name="element"/> or <paramref name="state"/>
     /// is <see langword="null"/>.</exception>
-    /// <remarks>An invalid JSONPath in a binding throws JsonPath.Net's parse exception.</remarks>
+    /// <remarks>An invalid JSONPath in a binding, or one past the limits of <c>JsonPathSelectorLanguage.Parse</c>, throws a <see cref="FormatException"/>.</remarks>
     public static void BindFieldValues(StrataElement element, JsonObject state)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -92,7 +91,7 @@ public sealed class StrataInteractiveHost
             if (current.Kind == "TextField" && current.TryGetAttribute("bind-value", out var path) && path is string p)
             {
                 var node = ResolveFirst(p, state);
-                var text = node is JsonValue value && value.TryGetValue<string>(out var s) ? s : node?.ToJsonString() ?? string.Empty;
+                var text = node is JsonValue value && value.TryGetValue<string>(out var s) ? s : JsonText(node);
                 current.SetAttribute("text", text);
             }
 
@@ -168,13 +167,30 @@ public sealed class StrataInteractiveHost
 
     private static JsonNode? ResolveFirst(string jsonPath, JsonObject state)
     {
-        var result = JsonPath.Parse(jsonPath).Evaluate(state);
+        var result = Strata.JsonPath.JsonPathGuard.Evaluate(Strata.JsonPath.JsonPathGuard.Parse(jsonPath), state);
+        if (result is null)
+        {
+            return null;
+        }
+
         foreach (var match in result.Matches)
         {
             return match.Value;
         }
 
         return null;
+    }
+
+    private static string JsonText(JsonNode? node)
+    {
+        try
+        {
+            return node?.ToJsonString() ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return string.Empty; // nested past the serializer's depth limit
+        }
     }
 
     /// <summary>

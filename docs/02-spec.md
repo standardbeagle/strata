@@ -285,6 +285,9 @@ The expression's free identifiers are resolved against the `Underlying` object's
 
 Compilation happens at stylesheet parse time. A compiled predicate is cached per `(selector, expected type)` pair.
 
+A predicate that cannot be evaluated against a node (a member its type lacks, a getter that throws, a
+value that is not a number) does not match that node. Method calls are limited to pure ones (§5.6).
+
 #### Pseudo-classes
 
 Built-in:
@@ -330,6 +333,7 @@ node without a parent is first, last and only: the root matches `:first-child`, 
 Functional pseudo-classes (`:not`, `:is`, `:where`, `:has`) nest at most 32 deep, and an `[expr]`
 predicate at most 256 levels; deeper is a syntax error. Parsing and matching recurse per level, and
 a stack overflow cannot be caught, so the bound keeps hostile input from taking the process down.
+See §5.6 for the other limits and what each API does with untrusted input.
 
 An unknown pseudo-class is a selector syntax error at **parse** time (`CssParseException`, with its
 position), including inside `:not()`/`:is()`/`:where()`/`:has()`. A pseudo-class must therefore be
@@ -610,6 +614,60 @@ instead (for tests, CI, linters); its `Diagnostic` has no `Recovery`, and it kee
 `Column`, `Position` and `Reason`. A declaration of a property in
 `CssParseOptions.IgnoredProperties` (ASCII case-insensitive) is dropped without a diagnostic, for a
 sheet that carries properties another consumer reads.
+
+### 5.6 Untrusted input
+
+Stylesheets, selectors and binding paths may come from a user's config file, and trees (JSON,
+PowerShell objects) from anywhere. No input may take the process down (a stack overflow cannot be
+caught), run without bound, or fail with anything but the documented error:
+
+| API | Contract for any input |
+|---|---|
+| `CssStylesheetParser.Parse` | Never throws (outside `Strict`): every problem is a diagnostic, at most `CssStylesheetParser.MaxDiagnostics` (1000) per source plus one saying the rest were not reported. Linear in the text. A descriptor's `Parse` may throw `FormatException`, `ArgumentException` or `OverflowException` for a bad value; anything else it throws is a bug in the descriptor and propagates. |
+| `CssSelectorLanguage.Parse` / `ParseList` | Returns a selector or throws `CssParseException`. |
+| `CssSelector.Matches` / `Find`, the cascade | Never throw because of the tree's data. An `[expr]` predicate that cannot be evaluated against a node (a missing member, a getter that throws, a value that is not a number) does not match it. |
+| `JsonPathSelectorLanguage.Parse` | Returns a selector or throws `FormatException`. |
+| `JsonPathSelector.Matches` / `Find` | Never throw; a document deeper than 256 levels, or one the path cannot be evaluated against, matches nothing. |
+| `StrataBinder.Apply` | Throws `FormatException` for a bad binding path; binds nothing from a state deeper than 256 levels. |
+| `StrataStore.Set` / `Append` | Throw `ArgumentException` for a value that contains itself or nests dictionaries/sequences more than `StrataStore.MaxValueDepth` (64) deep, or for a path of more than 64 segments; the store is unchanged. |
+| `PsObjectTreeAdapter` | A cyclic object graph wraps as a finite tree (a child already on the path from the root is not listed); a node `PsObjectTreeAdapter.MaxDepth` (1000) levels down lists no children. |
+| `JsonTreeAdapter` | A `JsonNode` tree cannot be cyclic; any depth is walked iteratively. |
+
+Limits (a deeper or larger input is rejected as the table above says: a syntax error, or an `ArgumentException` for the store):
+
+| Input | Limit | Why |
+|---|---|---|
+| `:not()`/`:is()`/`:where()`/`:has()` nesting | 32 | parsing and matching recurse per level |
+| `[expr]` predicate nesting (parentheses, `not`, operands, member chains) | 256 | parsing and evaluation recurse per level |
+| JSONPath `(`/`[` nesting | 12 | JsonPath.Net recurses, and re-parses a nested filter once per alternative it tries (time doubles per level) |
+| JSONPath descendant segments (`..`), filters included | 2 | each multiplies the work by the document's size |
+| JSONPath logical operators (`&&`, `\|\|`, `!`) | 64 | evaluation recurses per operator |
+| JSONPath segments (`.` and `[`), filters included | 128 | evaluation nests an enumerator per segment |
+| JSONPath fan-out: product of bracketed selector-list sizes (`[a,b,c]` is 3) | 16 | a list of n selectors multiplies the result by n |
+| JSON document depth for JSONPath evaluation | 256 | JsonPath.Net's `..` recurses per level |
+| `StrataStore` value nesting, and store path segments | 64 each | converting recurses per level; System.Text.Json walks a node's parents recursively |
+
+Costs that are bounded rather than limited:
+
+- **`[expr]` method calls.** Only `ToString()`, `Equals(x)` and `CompareTo(x)` on any receiver, and on
+  a string `StartsWith`, `EndsWith`, `Contains`, `IndexOf`, `LastIndexOf`, `Equals`, `CompareTo`,
+  `ToLower`, `ToUpper`, `ToLowerInvariant`, `ToUpperInvariant`, `Trim`, `TrimStart`, `TrimEnd`,
+  `Substring`, `ToString`: pure, and none returns a longer string. Any other call does not match, so
+  a stylesheet cannot call `Kill()`, reach reflection through `GetType()`, or allocate with
+  `PadLeft(2000000000)`.
+- **`:has()`.** Memoised per (relative selector, anchor) inside a `TreeQueryScope` (a cascade, a
+  `Find`, or one `Matches` call of a selector that uses `:has()`), and a walk under `:has()` never
+  climbs above the anchor's parent, so nesting costs O(levels × nodes × depth), not
+  O(nodes<sup>levels</sup>).
+- **`Find`** runs inside one `TreeQueryScope`, so sibling questions cost O(1) each.
+- **JSONPath `match()`/`search()`** run on .NET's `RegexOptions.NonBacktracking` engine (linear in
+  the input; patterns may come from the document). The first `JsonPathSelectorLanguage.Parse`
+  registers them in JsonPath.Net's static `FunctionRepository`, replacing its backtracking versions
+  process-wide. An invalid I-Regexp makes them false (RFC 9535 §2.4.6–7), and `match()` anchors the
+  whole pattern (`ab|cd` matches only `ab` or `cd`; `ab` does not match `"ab\n"`).
+- **A PowerShell object graph that shares an object under several parents** (a DAG) unfolds into a
+  tree with one node per path, which can be exponentially larger than the graph: the child accessor
+  decides what is listed.
 
 ## 6. Interactions (Phase 5+)
 

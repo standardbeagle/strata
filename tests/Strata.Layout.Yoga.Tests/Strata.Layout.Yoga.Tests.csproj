@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\Strata.Css\Strata.Css.csproj" />
     <ProjectReference Include="..\..\src\Strata.Properties.Styling\Strata.Properties.Styling.csproj" />
     <ProjectReference Include="..\..\src\Strata.Layout.Yoga\Strata.Layout.Yoga.csproj" />
+    <Compile Include="..\Strata.Core.Tests\TestFixtures\Fuzz.cs" Link="Shared\Fuzz.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Gentest\*.json" CopyToOutputDirectory="PreserveNewest" />

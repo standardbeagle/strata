@@ -19,22 +19,6 @@ public class RfcComplianceSuiteTests
         "The expected nodelist holds a JSON null. JsonNode represents null as a C# null, which "
         + "JsonTreeAdapter cannot wrap as a tree node, so Strata cannot return it.";
 
-    private const string NotComparable =
-        "JsonPath.Net accepts the invalid selector: RFC 9535 §2.3.5.1 allows only literals, "
-        + "singular queries and ValueType functions as comparables, not a parenthesized expression.";
-
-    private const string DoubleNegation =
-        "JsonPath.Net accepts the invalid selector: in RFC 9535 §2.3.5.1 a logical-not applies to a "
-        + "paren-expr, test-expr or comparison, so `!!@.a` is not in the grammar.";
-
-    private const string MatchAlternation =
-        "JsonPath.Net does not anchor the whole I-Regexp for match(): it wraps the pattern as "
-        + "^pattern$ without a group, so `ab|cd` becomes `^ab|cd$` (RFC 9535 §2.4.6; RFC 9485 §5).";
-
-    private const string MatchTrailingNewline =
-        "JsonPath.Net anchors match() with .NET `$`, which also matches before a final \\n, so "
-        + "'ab\\n' matches `ab` (RFC 9535 §2.4.6: the whole string must match).";
-
     /// <summary>
     /// Suite cases Strata fails, by name, with the reason. A listed case that passes fails
     /// <see cref="Every_case_passes_or_is_a_listed_divergence"/>: remove it from the list.
@@ -47,12 +31,6 @@ public class RfcComplianceSuiteTests
         ["filter, absolute, equals self"] = NullValues,
         ["filter, followed by child segment that selects multiple elements"] = NullValues,
         ["index selector, null element"] = NullValues,
-        ["filter, parenthesized expression is not comparable, right"] = NotComparable,
-        ["filter, not not exists"] = DoubleNegation,
-        ["functions, match, not matched before a trailing newline"] = MatchTrailingNewline,
-        ["functions, match, alternation"] = MatchAlternation,
-        ["functions, match, alternation, anchored at the start"] = MatchAlternation,
-        ["functions, match, alternation, anchored at the end"] = MatchAlternation,
     };
 
     private static readonly JsonPathSelectorLanguage Lang = new();

@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\Strata.Css\Strata.Css.csproj" />
     <ProjectReference Include="..\..\src\Strata.Core\Strata.Core.csproj" />
     <ProjectReference Include="..\..\src\Strata.Adapters.JsonNode\Strata.Adapters.JsonNode.csproj" />
+    <Compile Include="..\Strata.Core.Tests\TestFixtures\Fuzz.cs" Link="Shared\Fuzz.cs" />
   </ItemGroup>
 
   <!-- RFC 9535 JSONPath Compliance Test Suite (BSD-2; see ComplianceSuite/README.md). -->

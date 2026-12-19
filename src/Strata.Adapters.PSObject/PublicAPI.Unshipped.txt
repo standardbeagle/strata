@@ -46,3 +46,4 @@ virtual Strata.Adapters.PSObject.PsObjectTreeAdapter.IdSelector.Invoke(System.Ma
 virtual Strata.Adapters.PSObject.PsObjectTreeAdapter.KindHierarchySelector.Invoke(System.Management.Automation.PSObject! source) -> System.Collections.Generic.IReadOnlyList<string!>!
 virtual Strata.Adapters.PSObject.PsObjectTreeAdapter.KindSelector.Invoke(System.Management.Automation.PSObject! source) -> string!
 virtual Strata.Adapters.PSObject.PsObjectTreeAdapter.PseudoStateSelector.Invoke(System.Management.Automation.PSObject! source) -> System.Collections.Generic.IEnumerable<string!>!
+const Strata.Adapters.PSObject.PsObjectTreeAdapter.MaxDepth = 1000 -> int

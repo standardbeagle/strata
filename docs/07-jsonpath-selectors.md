@@ -23,9 +23,8 @@ package.
 
 It is backed by [JsonPath.Net](https://www.nuget.org/packages/JsonPath.Net) 2.2.0 (the last plain-MIT release), which
 implements RFC 9535. `RfcComplianceSuiteTests` runs the RFC 9535 Compliance Test Suite through
-Strata (726 of 738 cases pass) and lists each case Strata fails with the reason: six expect a JSON
-`null` in the result, which a tree node cannot carry, and six are JsonPath.Net's own (two invalid
-selectors it accepts, four `match()` anchoring cases).
+Strata (732 of 738 cases pass) and lists each case Strata fails with the reason: all six expect a
+JSON `null` in the result, which a tree node cannot carry.
 
 ## 2. The bridge: `ITreeNode.Underlying`
 

@@ -45,9 +45,14 @@ internal static class SelectorMatcher
 
         // Inside a cascade, "does some ancestor match the rest of the selector" is memoised per
         // ancestor, so a descendant combinator costs O(1) amortised instead of a walk to the
-        // root per candidate. Not under :has() (the rest may name the anchor), and not nested
-        // too deep (each memo lookup may re-enter here one level further left).
-        var scope = anchor is null && t_memoDepth < MaxMemoDepth ? TreeQueryScope.Current : null;
+        // root per candidate. Under :has() the rest may name the anchor, so the memo is kept per
+        // anchor. Not nested too deep (each memo lookup may re-enter here one level further left).
+        var scope = t_memoDepth < MaxMemoDepth ? TreeQueryScope.Current : null;
+
+        // Under :has() every compound of a relative selector lies in the anchor's subtree or
+        // among its later siblings' subtrees, so no ancestor walk need go above the anchor's
+        // parent: stopping there keeps a walk to the depth below the anchor.
+        var stop = anchor?.Parent;
         try
         {
             var result = Outcome.Matches;
@@ -86,7 +91,7 @@ internal static class SelectorMatcher
                         // matched, so an ancestor matching the rest completes the selector, and
                         // none means no farther candidate below can help either (a farther
                         // ancestor or a sibling has a subset of these ancestors).
-                        if (AncestorMatches(selector, f.Level + 1, f.Node.Parent, pseudos, scope))
+                        if (AncestorMatches(selector, f.Level + 1, f.Node.Parent, pseudos, scope, anchor, stop))
                         {
                             return true;
                         }
@@ -96,10 +101,10 @@ internal static class SelectorMatcher
                         haveResult = true;
                         continue;
                     case Combinator.Descendant:
-                        candidate = (f.Cursor ?? f.Node).Parent;
+                        candidate = Above((f.Cursor ?? f.Node).Parent, stop);
                         break;
                     case Combinator.Child:
-                        candidate = f.Started ? null : f.Node.Parent;
+                        candidate = f.Started ? null : Above(f.Node.Parent, stop);
                         break;
                     case Combinator.AdjacentSibling:
                         if (!f.Started && TryLocate(f.Node, out var adjacent, out var adjacentIndex) && adjacentIndex > 0)
@@ -167,12 +172,14 @@ internal static class SelectorMatcher
     /// walk up stops at the first node that matches or whose answer is known, and records the
     /// answer for every node it passed, so across a cascade each node is asked once per level.
     /// </summary>
-    private static bool AncestorMatches(ComplexSelector selector, int level, ITreeNode? start, IPseudoClassRegistry pseudos, TreeQueryScope scope)
+    private static bool AncestorMatches(
+        ComplexSelector selector, int level, ITreeNode? start, IPseudoClassRegistry pseudos, TreeQueryScope scope, ITreeNode? anchor, ITreeNode? stop)
     {
-        var key = selector.LevelKey(level);
+        // Under :has() the answer depends on the anchor too.
+        var key = anchor is null ? selector.LevelKey(level) : (selector.LevelKey(level), anchor);
         var found = false;
         List<MemoCell>? passed = null;
-        for (var cursor = start; cursor is not null; cursor = cursor.Parent)
+        for (var cursor = Above(start, stop); cursor is not null; cursor = Above(cursor.Parent, stop))
         {
             var cell = scope.GetOrAdd(key, cursor, NewCell);
             if (cell.State != MemoCell.Unknown)
@@ -186,7 +193,7 @@ internal static class SelectorMatcher
             t_memoDepth++;
             try
             {
-                found = MatchesFrom(selector, level, cursor, pseudos, anchor: null);
+                found = MatchesFrom(selector, level, cursor, pseudos, anchor);
             }
             finally
             {
@@ -210,6 +217,11 @@ internal static class SelectorMatcher
 
         return found;
     }
+
+    /// <summary><paramref name="node"/>, or <see langword="null"/> once a walk up reaches
+    /// <paramref name="stop"/> (the parent of a <c>:has()</c> anchor; null outside one).</summary>
+    private static ITreeNode? Above(ITreeNode? node, ITreeNode? stop)
+        => node is null || (stop is not null && (ReferenceEquals(node, stop) || node.Equals(stop))) ? null : node;
 
     private static readonly Func<MemoCell> NewCell = static () => new MemoCell();
 
@@ -437,6 +449,25 @@ internal static class SelectorMatcher
     }
 
     private static bool HasMatch(ComplexSelector relative, ITreeNode anchor, IPseudoClassRegistry pseudos)
+    {
+        // Inside a scope the answer for (relative selector, anchor) is memoised: it depends only
+        // on the tree. Without it, :has() nested in :has() re-walks each subtree once per outer
+        // candidate, O(nodes^k) for k levels; with it, each level walks each subtree once.
+        if (TreeQueryScope.Current is { } memoScope)
+        {
+            var cell = memoScope.GetOrAdd(relative, anchor, NewCell);
+            if (cell.State == MemoCell.Unknown)
+            {
+                cell.State = HasMatchUncached(relative, anchor, pseudos) ? MemoCell.Yes : MemoCell.No;
+            }
+
+            return cell.State == MemoCell.Yes;
+        }
+
+        return HasMatchUncached(relative, anchor, pseudos);
+    }
+
+    private static bool HasMatchUncached(ComplexSelector relative, ITreeNode anchor, IPseudoClassRegistry pseudos)
     {
         var combinators = relative.Combinators;
         var leading = combinators[^1];

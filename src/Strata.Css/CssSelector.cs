@@ -65,12 +65,13 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
         // the subject or has the subject's ancestors among its own (a sibling of an ancestor
         // shares its parent), so it is an ancestor of the subject.
         var ancestors = new List<SelectorKeys>();
+        var distinct = new HashSet<SelectorKeys>(); // a List.Contains here was O(compounds²)
         for (var i = 0; i < selector.Combinators.Length; i++)
         {
             if (selector.Combinators[i] is Combinator.Descendant or Combinator.Child)
             {
                 var keys = KeysOf(selector.Parts[i + 1]);
-                if (!keys.IsAny && !ancestors.Contains(keys))
+                if (!keys.IsAny && distinct.Add(keys))
                 {
                     ancestors.Add(keys);
                 }
@@ -258,20 +259,62 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
         return null;
     }
 
+    /// <summary>True when the selector uses <c>:has()</c> anywhere (memoised per call).</summary>
+    private bool UsesHas => _usesHas ??= ContainsHas(_compiled);
+
+    private bool? _usesHas;
+
+    private static bool ContainsHas(ComplexSelector selector)
+    {
+        foreach (var part in selector.Parts)
+        {
+            foreach (var pseudo in part.Pseudos)
+            {
+                var inner = pseudo switch
+                {
+                    HasPseudo => null,
+                    NotPseudo np => np.Inner,
+                    IsPseudo ip => ip.Inner,
+                    WherePseudo wp => wp.Inner,
+                    _ => Array.Empty<ComplexSelector>(),
+                };
+                if (inner is null || inner.Any(ContainsHas))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="node"/> is <see langword="null"/>.</exception>
-    /// <remarks>An exception thrown by a registered pseudo-class predicate, or by an
-    /// <c>[expr]</c> predicate's evaluation, propagates to the caller.</remarks>
+    /// <remarks>Outside a <see cref="TreeQueryScope"/>, a selector that uses <c>:has()</c> opens
+    /// one for the call, so <c>:has()</c> nested in <c>:has()</c> walks each subtree once per
+    /// level instead of once per outer candidate. An exception thrown by a registered
+    /// pseudo-class predicate propagates to the caller; an <c>[expr]</c> predicate that cannot be
+    /// evaluated against the node does not match it.</remarks>
     public bool Matches(ITreeNode node, out MatchContext context)
     {
         ArgumentNullException.ThrowIfNull(node);
         context = MatchContext.Empty;
+        if (TreeQueryScope.Current is null && UsesHas)
+        {
+            using (TreeQueryScope.Begin())
+            {
+                return SelectorMatcher.Matches(_compiled, node, _pseudos);
+            }
+        }
+
         return SelectorMatcher.Matches(_compiled, node, _pseudos);
     }
 
     /// <inheritdoc/>
-    /// <remarks>Pre-order, document order. The walk is iterative, so tree depth is unbounded;
-    /// the tree must not change shape while the result is being enumerated.</remarks>
+    /// <remarks>Pre-order, document order. The walk is iterative, so tree depth is unbounded.
+    /// The matches are found together, inside one <see cref="TreeQueryScope"/>, when the result
+    /// is first enumerated (so sibling questions such as <c>:last-child</c> cost O(1) each, not a
+    /// walk of the parent's children); the tree must not change shape while that runs.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="root"/> is <see langword="null"/>.</exception>
     public IEnumerable<Match> Find(ITreeNode root)
     {
@@ -281,13 +324,24 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
 
     private IEnumerable<Match> FindIterator(ITreeNode root)
     {
-        // An iterator's body runs in pieces on the caller's thread, so a TreeQueryScope cannot
-        // span it safely (the caller may interleave other queries). Sibling lookups fall back
-        // to walking the parent, which is correct; a cascade opens a scope for the fast path.
-        var pending = new Stack<IEnumerator<ITreeNode>>();
-        if (Matches(root, out var rootContext))
+        // An iterator's body runs in pieces on the caller's thread, so a TreeQueryScope must not
+        // span a yield (the caller may change the tree or interleave other queries between
+        // items). The whole walk runs inside one MoveNext instead: without a scope, every
+        // sibling lookup walked the parent's children, O(n²) over n siblings.
+        foreach (var match in FindAll(root))
         {
-            yield return new Match(root, rootContext);
+            yield return match;
+        }
+    }
+
+    private List<Match> FindAll(ITreeNode root)
+    {
+        var found = new List<Match>();
+        using var scope = TreeQueryScope.Begin();
+        var pending = new Stack<IEnumerator<ITreeNode>>();
+        if (SelectorMatcher.Matches(_compiled, root, _pseudos))
+        {
+            found.Add(new Match(root, MatchContext.Empty));
         }
 
         pending.Push(root.Children.GetEnumerator());
@@ -303,9 +357,9 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
                 }
 
                 var node = top.Current;
-                if (Matches(node, out var context))
+                if (SelectorMatcher.Matches(_compiled, node, _pseudos))
                 {
-                    yield return new Match(node, context);
+                    found.Add(new Match(node, MatchContext.Empty));
                 }
 
                 pending.Push(node.Children.GetEnumerator());
@@ -318,6 +372,8 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
                 pending.Pop().Dispose();
             }
         }
+
+        return found;
     }
 }
 
