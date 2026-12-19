@@ -51,3 +51,4 @@ static Strata.Layout.Yoga.YogaLayoutPass.Compute(Strata.ITreeNode! root, Strata.
 ~override Strata.Layout.Yoga.Rect.ToString() -> string
 ~override Strata.Layout.Yoga.Size.Equals(object obj) -> bool
 ~override Strata.Layout.Yoga.Size.ToString() -> string
+static Strata.Layout.Yoga.CellText.Wrap(string! text, int? wrapWidth) -> System.Collections.Generic.IReadOnlyList<string!>!

@@ -31,7 +31,8 @@ namespace Strata.Layout.Yoga;
 /// emulated with a wrapping flex row: each direct child is given an explicit width from the
 /// <c>grid-template-columns</c> track at its column index and a height from the
 /// <c>grid-template-rows</c> track at its row index, with <c>flex-shrink: 0</c> so the column
-/// widths hold; Yoga's flex-wrap then flows the cells into rows. This produces a real
+/// widths hold; Yoga's flex-wrap then flows the cells into rows, and a full-width row break
+/// after each row's last column starts the next row however wide the container is. This produces a real
 /// multi-column terminal grid. Native grid placement (spanning, named lines) is deferred to
 /// v1.1 once the port's grid algorithm lands.</para>
 ///
@@ -121,7 +122,7 @@ public static class YogaLayoutPass
 
         var rects = new Dictionary<ITreeNode, Rect>();
         var clipped = new HashSet<ITreeNode>();
-        Recover(root, yogaRoot, originX: 0d, originY: 0d, rects, clipped);
+        Recover(root, yogaRoot, originX: 0d, originY: 0d, rects, clipped, cascade);
 
         return new LayoutResult(rects, clipped, trivial: false);
     }
@@ -159,7 +160,10 @@ public static class YogaLayoutPass
         }
 
         var index = 0;
-        foreach (var child in node.Children)
+        var yogaIndex = 0;
+        var children = node.Children.ToList();
+        var columnCount = isGrid ? GridColumnCount(columns) : 0;
+        foreach (var child in children)
         {
             var childYoga = BuildNode(child, cascade, resolved, text, ref hasFrGrid);
             if (isGrid)
@@ -167,8 +171,15 @@ public static class YogaLayoutPass
                 ApplyGridCell(childYoga.Style, index, columns, rows, tracks);
             }
 
-            yoga.InsertChild(childYoga, (UIntPtr)index);
+            yoga.InsertChild(childYoga, (UIntPtr)yogaIndex++);
             index++;
+
+            // The end of a grid row: a full-width line break, so the next cell starts a row
+            // whatever width the container has left (see GridRowBreak).
+            if (isGrid && index % columnCount == 0 && index < children.Count)
+            {
+                yoga.InsertChild(GridRowBreak(node, cascade), (UIntPtr)yogaIndex++);
+            }
         }
 
         return yoga;
@@ -204,6 +215,42 @@ public static class YogaLayoutPass
 
             return value;
         }
+    }
+
+    /// <summary>The number of columns a grid's <c>grid-template-columns</c> declares (1 for none).</summary>
+    private static int GridColumnCount(TrackListValue columns)
+        => columns.Tracks.IsDefaultOrEmpty ? 1 : columns.Tracks.Length;
+
+    /// <summary>
+    /// The Yoga child index of a node's <paramref name="childIndex"/>-th child: in a grid, a row
+    /// break follows every full row (see <see cref="GridRowBreak"/>).
+    /// </summary>
+    private static int YogaChildIndex(ITreeNode node, ICascadeResult cascade, int childIndex)
+        => Enum(node, cascade, LayoutProperties.Display) == "grid"
+            ? childIndex + (childIndex / GridColumnCount(TrackList(node, cascade, LayoutProperties.GridTemplateColumns)))
+            : childIndex;
+
+    /// <summary>
+    /// A grid row break: an empty node as wide as the container, which the wrapping flex row puts
+    /// on a line of its own, so a row ends after its last column even when the container is wider
+    /// than the tracks. It is as tall as the row gap, which the grid draws this way instead of as a
+    /// Yoga row gap (that would count twice, around the break's line).
+    /// </summary>
+    private static YogaNode GridRowBreak(ITreeNode node, ICascadeResult cascade)
+    {
+        var spacer = new YogaNode(UnroundedConfig);
+        spacer.Style.FlexShrink = FloatOptional.Zero;
+        spacer.Style.SetDimension(Dimension.Width, StyleSizeLength.Percent(100));
+        var gap = Length(node, cascade, LayoutProperties.RowGap);
+        if (gap.Unit == LengthUnit.Auto)
+        {
+            gap = Length(node, cascade, LayoutProperties.Gap);
+        }
+
+        spacer.Style.SetDimension(Dimension.Height, gap.Unit is LengthUnit.Cells or LengthUnit.Percent
+            ? ToSizeLength(gap)
+            : StyleSizeLength.Points(0));
+        return spacer;
     }
 
     private static bool HasFr(TrackListValue tracks)
@@ -244,7 +291,7 @@ public static class YogaLayoutPass
         var i = 0;
         foreach (var child in node.Children)
         {
-            var childYoga = yoga.GetChild((UIntPtr)i)
+            var childYoga = yoga.GetChild((UIntPtr)YogaChildIndex(node, cascade, i))
                 ?? throw new InvalidOperationException(
                     $"Yoga child at index {i} was missing after layout; tree build is out of sync.");
             ResolveFrTracks(child, childYoga, cascade, resolved);
@@ -373,7 +420,8 @@ public static class YogaLayoutPass
         double originX,
         double originY,
         Dictionary<ITreeNode, Rect> rects,
-        HashSet<ITreeNode> clipped)
+        HashSet<ITreeNode> clipped,
+        ICascadeResult cascade)
     {
         var layout = yoga.Layout;
 
@@ -397,10 +445,10 @@ public static class YogaLayoutPass
         var i = 0;
         foreach (var child in node.Children)
         {
-            var childYoga = yoga.GetChild((UIntPtr)i)
+            var childYoga = yoga.GetChild((UIntPtr)YogaChildIndex(node, cascade, i))
                 ?? throw new InvalidOperationException(
                     $"Yoga child at index {i} was missing after layout; tree build is out of sync.");
-            Recover(child, childYoga, x, y, rects, clipped);
+            Recover(child, childYoga, x, y, rects, clipped, cascade);
             i++;
         }
     }
@@ -509,6 +557,12 @@ public static class YogaLayoutPass
         if (ToEdgeLength(Length(node, cascade, LayoutProperties.ColumnGap)) is { } columnGap)
         {
             style.SetGap(Gutter.Column, columnGap);
+        }
+
+        // A grid's row gap is the height of the row breaks between its rows (GridRowBreak).
+        if (display == "grid")
+        {
+            style.SetGap(Gutter.Row, StyleLength.Points(0));
         }
 
         // positioning

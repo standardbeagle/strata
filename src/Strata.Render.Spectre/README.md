@@ -26,19 +26,19 @@ IRenderable view = new SpectreProjection().Project(root, result);
 AnsiConsole.Write(view);
 ```
 
-To honor layout (`display: grid`, `position: absolute`), register `LayoutProperties` and give the
-projection the cell area; it runs the Yoga layout pass and sizes every `auto` leaf by the text it
+To honor layout (flexbox, grids, padding, sizes, `position`), register `LayoutProperties` and give
+the projection the cell area (a height of `-1` is as tall as the content needs); it runs the Yoga layout pass and sizes every `auto` leaf by the text it
 draws (`DrawnText`: tabs expanded, control characters replaced, a `Button`'s `[ … ]`):
 
 ```csharp
 LayoutProperties.RegisterAll(registry);
 var projection = new SpectreProjection();
-AnsiConsole.Write(projection.Project(root, result, new Strata.Layout.Yoga.Size(80, 24)));
+AnsiConsole.Write(projection.Project(root, result, new Strata.Layout.Yoga.Size(80, -1)));
 // or keep the rects: var layout = projection.ComputeLayout(root, result, size);
 ```
 
-With a layout, a container with `position: absolute` children is composed on a grid of cells: its
-in-flow children first, then each absolute child painted over them at its rect, in `z-index` order
+With a layout, the tree is composed on a grid of cells, each node at its rect: in-flow children
+first, then each absolute child painted over them, in `z-index` order
 (the later sibling on top among equals), so an overlay covers what is under it; inside a CSS
 `border`, absolute children are placed from the inner edge of the border. A `Dialog`, `Modal`
 or `Popup` is drawn the size of its box (rounded border, title in the top edge, a blank cell inside
@@ -62,9 +62,11 @@ overflow the stack.
 `StandardBeagle.Strata.Adapters.PSObject`, or your own adapter.
 
 What the projection draws: leaves show `TextSelector`'s text (by default `Underlying.ToString()`),
-containers stack their children one per line. With a layout it also draws `display: grid`
-containers as grids and `position: absolute` children at their rectangles; it does not place `flex`
-children side by side, hide `display: none` nodes or draw margins. The
+containers stack their children one per line. With a layout (`Project(root, styles, size)`) every
+node is drawn at the rectangle the layout pass computed: flex rows side by side, padding, margins,
+sizes, grids and `position: absolute` boxes, with `overflow: hidden`/`ellipsis` clipping and
+`display: none` nodes left out. Partially transparent colors blend with the background behind them
+(`TerminalBackground` stands for the terminal's own). The
 [property reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/properties.md) says which properties it reads.
 
 Documentation: the [quickstart](https://github.com/standardbeagle/strata/blob/main/docs/guide/quickstart.md) and the

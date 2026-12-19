@@ -10,8 +10,8 @@ the parser and the cascade use. Strata ships three sets:
 | Interaction (`command`) | `InteractionProperties.RegisterAll(registry)` | `StandardBeagle.Strata.Interaction` |
 
 A declaration of an unregistered property is dropped with the diagnostic
-`Unknown property 'name'`. The PowerShell module registers the styling and interaction sets, not the
-layout set, so `display`, `width` and the other layout properties draw that warning there.
+`Unknown property 'name'`. The PowerShell module registers all three sets, and lays its output out
+across the console's width.
 
 The tables below list every registered property, taken from the descriptors in
 `src/Strata.Properties.Styling` and `src/Strata.Interaction`
@@ -21,10 +21,14 @@ disagree on a name, an initial value or inheritance).
 **Renderer** says which code reads the computed value:
 
 - **Spectre**: `SpectreProjection` (`StandardBeagle.Strata.Render.Spectre`), inline console output.
-  "With layout" means one of the `Project` overloads that takes a size or a `LayoutResult`.
+  "With layout" means one of the `Project` overloads that takes a size or a `LayoutResult`: every
+  node is then drawn at the rectangle the layout pass computed, so every **Layout** property is drawn
+  as laid out. Without a layout (or when no node declares a layout property) nodes are drawn one per
+  line in document order.
 - **Terminal.Gui**: `TerminalGuiProjection` (`StandardBeagle.Strata.Render.TerminalGui`), full screen.
 - **Layout**: `YogaLayoutPass` (`StandardBeagle.Strata.Layout.Yoga`), which computes a rectangle in
-  cells for every node. A renderer draws a layout property only where the renderer column says so.
+  cells for every node. Spectre with layout draws these rectangles; Terminal.Gui reads only the layout
+  properties its column names.
 
 ## Value syntax
 
@@ -43,26 +47,38 @@ where `white` is `#ffffff` and `gray` is `#808080`; in Strata `white` is palette
 entry 8. Any other keyword or hex value is an RGB color. `hsl()`, `hwb()`, `currentColor` and other
 color functions are not supported: the declaration is dropped.
 
-Alpha is all or nothing. An alpha of 0 (`transparent`, `#0000`) means "no color": the terminal's
-default shows through. Any other alpha is ignored: `rgba(255, 0, 0, 0.5)` draws full red. There is
-no blending with the background.
+An alpha of 0 (`transparent`, `#0000`) means "no color": the terminal's default shows through. A
+partial alpha is blended (source-over) with the color behind it, since a cell holds one opaque
+color: `rgba(255, 0, 0, 0.5)` over a `#0000ff` background draws `#800080`.
+
+- **Spectre with layout**: a background blends with whatever background is already painted in its
+  cells (an ancestor's, or an earlier box it covers); a text or border color with the background of
+  its cell.
+- **Spectre without layout**: a text color blends with the node's own background; nothing else is
+  painted behind a node.
+- **Terminal.Gui**: a background blends with its ancestors' backgrounds, a text or border color with
+  the node's background. A node without a background shows its nearest ancestor's.
+- **Nothing behind it**: Terminal.Gui draws black behind everything, so blends with black. Spectre
+  cannot know the terminal's background: set `SpectreProjection.TerminalBackground` to blend with
+  it; left unset, a color with alpha 0.5 or more draws opaque and one below 0.5 is left out (the
+  terminal's default shows).
 
 ## Styling properties
 
 | Property | Values | Initial | Inherited | Renderer |
 |---|---|---|---|---|
 | `color` | color | `transparent` (the terminal's default foreground) | yes | Spectre; Terminal.Gui |
-| `background` | color | `transparent` (no background) | no | Spectre; Terminal.Gui |
-| `font-weight` | `normal`, `bold`; `100`–`500` and `lighter` read as `normal`, `600`–`900` and `bolder` as `bold` | `normal` | yes | Spectre |
-| `font-style` | `normal`, `italic`; `oblique` reads as `italic` | `normal` | yes | Spectre |
-| `text-decoration` | `none`, `underline`, `strikethrough`; `line-through` reads as `strikethrough` | `none` | yes | Spectre |
-| `text-align` | `left`, `right`, `center` | `left` | yes | Spectre with layout: aligns the columns of a `display: grid` container (each column takes the value of its first cell) |
-| `wrap` | `wrap`, `nowrap` | `wrap` | yes | Layout: whether a text leaf's measured height counts wrapped lines |
-| `overflow` | `visible`, `hidden`, `ellipsis` | `visible` | no | none: parsed and cascaded, but no renderer reads it yet |
-| `padding-top`, `padding-right`, `padding-bottom`, `padding-left` | length, not negative | `0` | no | Layout. Spectre draws it only inside a `Dialog`/`Modal`/`Popup` and inside a container whose children are `position: absolute` |
-| `margin-top`, `margin-right`, `margin-bottom`, `margin-left` | length, negative allowed | `0` | no | Layout |
-| `border-style` | `none`, `solid`, `double`, `dashed`, `dotted`, `rounded`, `heavy`, `ascii`; `hidden` reads as `none`; `groove`, `ridge`, `inset`, `outset` read as `solid` | `none` | no | Spectre: a box around the node (`dashed` and `dotted` draw solid). Layout: one cell on every side |
-| `border-color` | color | `transparent`, which draws the border in the node's `color` | no | Spectre |
+| `background` | color | `transparent` (no background) | no | Spectre (behind the text; with layout, over the whole box); Terminal.Gui |
+| `font-weight` | `normal`, `bold`; `100`–`500` and `lighter` read as `normal`, `600`–`900` and `bolder` as `bold` | `normal` | yes | Spectre; Terminal.Gui |
+| `font-style` | `normal`, `italic`; `oblique` reads as `italic` | `normal` | yes | Spectre; Terminal.Gui |
+| `text-decoration` | `none`, `underline`, `strikethrough`; `line-through` reads as `strikethrough` | `none` | yes | Spectre; Terminal.Gui |
+| `text-align` | `left`, `right`, `center` | `left` | yes | Spectre with layout: aligns each line of a text leaf in its content box |
+| `wrap` | `wrap`, `nowrap` | `wrap` | yes | Layout: whether a text leaf's measured height counts wrapped lines. Spectre with layout: whether its text wraps to the box |
+| `overflow` | `visible`, `hidden`, `ellipsis` | `visible` | no | Spectre with layout: `visible` lets text spill past the box; `hidden` clips the node's text and all its descendants to its padding box; `ellipsis` clips the same way and ends each of the node's own cut lines with `…`. Without a layout it has no effect |
+| `padding-top`, `padding-right`, `padding-bottom`, `padding-left` | length, not negative | `0` | no | Layout; Spectre with layout. Without a layout Spectre draws it only inside a `Dialog`/`Modal`/`Popup` |
+| `margin-top`, `margin-right`, `margin-bottom`, `margin-left` | length, negative allowed | `0` | no | Layout; Spectre with layout |
+| `border-style` | `none`, `solid`, `double`, `dashed`, `dotted`, `rounded`, `heavy`, `ascii`; `hidden` reads as `none`; `groove`, `ridge`, `inset`, `outset` read as `solid` | `none` | no | Spectre: a box around the node (`dashed` and `dotted` draw solid). Terminal.Gui: the view's border (`ascii` draws single lines). Layout: one cell on every side. A `Dialog`/`Modal`/`Popup` keeps its own frame |
+| `border-color` | color | `transparent`, which draws the border in the node's `color` | no | Spectre; Terminal.Gui |
 
 `text-decoration` inherits here, unlike CSS. CSS draws an ancestor's decoration through its
 descendants' text; a terminal can only do that by inheriting, so in Strata a descendant can turn it
@@ -87,34 +103,35 @@ None of these inherit.
 
 | Property | Values | Initial | Renderer |
 |---|---|---|---|
-| `display` | `block`, `flex`, `grid`, `none` | `block` | Layout. Spectre with layout draws a `grid` container as a grid; it draws `flex` children one per line in document order, and still draws `display: none` nodes |
-| `flex-direction` | `row`, `row-reverse`, `column`, `column-reverse` | `row` | Layout |
-| `flex-wrap` | `nowrap`, `wrap`, `wrap-reverse` | `nowrap` | Layout |
-| `align-items` | `stretch`, `flex-start`, `center`, `flex-end`, `baseline` | `stretch` | Layout |
-| `justify-content` | `flex-start`, `center`, `flex-end`, `space-between`, `space-around`, `space-evenly` | `flex-start` | Layout |
-| `flex-grow` | number | `0` | Layout |
-| `flex-shrink` | number | `1` | Layout |
-| `flex-basis` | length, not negative | `auto` | Layout |
-| `width`, `height` | length, not negative | `auto` | Layout. Terminal.Gui: cells, for `position: absolute` nodes and dialogs |
-| `min-width`, `min-height` | length, not negative | `auto` | Layout |
-| `max-width`, `max-height` | length, not negative, or `none` | `auto` (`none`) | Layout |
-| `position` | `static`, `relative`, `absolute` | `static` | Layout. Spectre with layout paints `absolute` children over their container at their rectangle. Terminal.Gui places `absolute` children at `top`/`left` |
-| `top`, `right`, `bottom`, `left` | length, negative allowed | `auto` | Layout. Terminal.Gui: `top` and `left`, in cells |
+| `display` | `block`, `flex`, `grid`, `none` | `block` | Layout; Spectre with layout. Spectre without a layout also leaves out `display: none` nodes |
+| `flex-direction` | `row`, `row-reverse`, `column`, `column-reverse` | `row` | Layout; Spectre with layout |
+| `flex-wrap` | `nowrap`, `wrap`, `wrap-reverse` | `nowrap` | Layout; Spectre with layout |
+| `align-items` | `stretch`, `flex-start`, `center`, `flex-end`, `baseline` | `stretch` | Layout; Spectre with layout |
+| `justify-content` | `flex-start`, `center`, `flex-end`, `space-between`, `space-around`, `space-evenly` | `flex-start` | Layout; Spectre with layout |
+| `flex-grow` | number | `0` | Layout; Spectre with layout |
+| `flex-shrink` | number | `1` | Layout; Spectre with layout |
+| `flex-basis` | length, not negative | `auto` | Layout; Spectre with layout |
+| `width`, `height` | length, not negative | `auto` | Layout; Spectre with layout. Terminal.Gui: cells, for `position: absolute` nodes and dialogs |
+| `min-width`, `min-height` | length, not negative | `auto` | Layout; Spectre with layout |
+| `max-width`, `max-height` | length, not negative, or `none` | `auto` (`none`) | Layout; Spectre with layout |
+| `position` | `static`, `relative`, `absolute` | `static` | Layout; Spectre with layout, which paints `absolute` children after (over) their in-flow siblings. Terminal.Gui places `absolute` children at `top`/`left` |
+| `top`, `right`, `bottom`, `left` | length, negative allowed | `auto` | Layout; Spectre with layout. Terminal.Gui: `top` and `left`, in cells |
 | `z-index` | number | `0` | Spectre with layout and Terminal.Gui: paint order of overlapping siblings (higher on top) |
-| `gap` | length, not negative | `0` | Layout |
-| `row-gap`, `column-gap` | length, not negative | `auto` (unset, so `gap` applies) | Layout. Spectre: `column-gap` spaces grid columns |
-| `grid-template-columns` | track list | none | Layout. Spectre: the number of grid columns and their widths in cells |
-| `grid-template-rows` | track list | none | Layout |
+| `gap` | length, not negative | `0` | Layout; Spectre with layout |
+| `row-gap`, `column-gap` | length, not negative | `auto` (unset, so `gap` applies) | Layout; Spectre with layout |
+| `grid-template-columns` | track list | none | Layout; Spectre with layout |
+| `grid-template-rows` | track list | none | Layout; Spectre with layout |
 
 `display: grid` is laid out as a wrapping flex row: each child gets the width of its column's track
-and the height of its row's track, so cells flow row by row. Spanning and named lines are not
+and the height of its row's track, and a new row starts after the last column, so cells flow row by row. Spanning and named lines are not
 supported. `flex`, `flex-flow`, `align-content`, `align-self`, `order` and `grid-area` are not
 properties in Strata.
 
-The Spectre projection draws what the table says and nothing more. In particular, with a layout it
-does not place children by their computed rectangles except inside a `grid` container or as
-`position: absolute` children; a `flex` row is drawn one child per line. Read the rectangles from
-`ComputeLayout` (or `YogaLayoutPass.Compute`) if you draw them yourself.
+With a layout the Spectre projection draws each node at its computed rectangle: its background over
+the whole box, then its border, then its text (a leaf, inside its border and padding, wrapped to the
+content width) or its children (in document order, then `position: absolute` children by
+`z-index`). Text that does not fit spills past the box unless `overflow` says otherwise. Read the
+rectangles from `ComputeLayout` (or `YogaLayoutPass.Compute`) if you draw them yourself.
 
 ## Interaction property
 

@@ -7,7 +7,7 @@ namespace Strata.Dsl;
 
 /// <summary>
 /// The one way the DSL reads a stylesheet: the same property registry for the console, live and
-/// interactive hosts (styling plus the interaction <c>command:</c> property), parsed with CSS error
+/// interactive hosts (styling, layout and the interaction <c>command:</c> property), parsed with CSS error
 /// recovery and its diagnostics kept, so a typo in the author's CSS file is reported with its
 /// line and column instead of silently dropped.
 /// </summary>
@@ -16,6 +16,7 @@ internal static class DslStylesheet
     public static IPropertyRegistry CreateRegistry()
     {
         var registry = StylingProperties.CreateRegistry();
+        LayoutProperties.RegisterAll(registry);
         InteractionProperties.RegisterAll(registry);
         return registry;
     }

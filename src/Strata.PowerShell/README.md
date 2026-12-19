@@ -81,7 +81,10 @@ made one shadow the other. No alias keeps the old name.
 - `Element -Kind <name>` — generic escape hatch for any element kind.
 
 ### Static render
-- `Show-StrataView -Stylesheet <path>` — cascade the layout against a CSS file and render it once.
+- `Show-StrataView -Stylesheet <path>` — cascade the layout against a CSS file, lay it out across
+  the console's width and render it once. Color is written only to a terminal: piped into another
+  command it sends plain text lines down the pipeline, and with `NO_COLOR` set or standard output
+  redirected it writes plain text. `-ForceColor` writes the escape sequences anyway.
 
 ### Reactive live dashboards
 - `New-StrataStore @{ ... }` — create a reactive state store from a hashtable.
@@ -148,4 +151,4 @@ section above and `samples/Strata.Demo.PowerShell/db-query.ps1`.
   `Get-ChildItem` objects as elements with classes and attributes, styled by a stylesheet.
 - [Selector reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/selectors.md) and
   [property reference](https://github.com/standardbeagle/strata/blob/main/docs/guide/properties.md).
-  The module registers the styling properties and `command`, not the layout properties.
+  The module registers the styling, layout and interaction (`command`) properties.

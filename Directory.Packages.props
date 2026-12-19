@@ -44,9 +44,11 @@
     <!-- Terminal.Gui 2.6.0: the latest stable v2 on nuget.org (MIT). It targets net10.0 only, so the
          two Terminal.Gui packages (Render.TerminalGui, Dsl.TerminalGui) are net10.0-only. It pulls
          Microsoft.Extensions.* 11.0.0 and, through Microsoft.Extensions.Configuration.Json,
-         System.Text.Json 11.0.0; the old System.Text.Json 8.0.5 security pin (for the prealpha's
-         8.0.4) is gone, since a pin below a dependency's minimum is a restore error. -->
+         System.Text.Json 11.0.0. -->
     <PackageVersion Include="Terminal.Gui" Version="2.6.0" />
+    <!-- Security pin: 11.0.0 has two high-severity denial-of-service advisories (GHSA-mr7c-36pq-2g89,
+         GHSA-jhxf-6qff-p2jg), fixed in 11.0.1. Drop it once Terminal.Gui brings 11.0.1 or later. -->
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
 
     <!-- Adapters -->
     <PackageVersion Include="PowerShellStandard.Library" Version="5.1.1" />

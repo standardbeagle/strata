@@ -139,11 +139,11 @@ The JSONPath rules come after the CSS rules, so they win a tie. They rarely need
 
 ```csharp
 var projection = new SpectreProjection();
-AnsiConsole.Write(projection.Project(root, styles, new Strata.Layout.Yoga.Size(60, 20)));
+AnsiConsole.Write(projection.Project(root, styles, new Strata.Layout.Yoga.Size(60, -1)));
 ```
 
-Passing a size runs the layout pass, which the grids need. Without a size the projection draws every
-leaf on its own line.
+Passing a size runs the layout pass and draws every node at the rectangle it computed: the grids'
+columns, padding, widths. Without a size the projection draws every leaf on its own line.
 
 Finally the sample prints what each JSONPath rule matched, from the `location` capture every match
 carries:
@@ -168,8 +168,8 @@ api       up           12
 worker    up          340
 cache     down          0
 search    up           85
-error   cache: connection refused     
-info    worker: queue depth 1200      
+error   cache: connection refused
+info    worker: queue depth 1200
 
 $.services[*].latency            $['services'][0]['latency']
 $.services[*].latency            $['services'][1]['latency']
@@ -188,8 +188,8 @@ ESC[38;5;2mapiESC[0m       ESC[38;5;2mupESC[0m           ESC[38;5;2m12ESC[0m
 ESC[38;5;3mworkerESC[0m    ESC[38;5;3mupESC[0m          ESC[38;5;3m340ESC[0m
 ESC[1;38;5;1mcacheESC[0m     ESC[1;38;5;1mdownESC[0m          ESC[1;38;5;1m0ESC[0m
 ESC[38;5;2msearchESC[0m    ESC[38;5;2mupESC[0m           ESC[38;5;2m85ESC[0m
-ESC[1;38;5;1merrorESC[0m   ESC[1;38;5;1mcache: connection refusedESC[0m     
-ESC[38;5;8minfoESC[0m    ESC[38;5;8mworker: queue depth 1200ESC[0m      
+ESC[1;38;5;1merrorESC[0m   ESC[1;38;5;1mcache: connection refusedESC[0m
+ESC[38;5;8minfoESC[0m    ESC[38;5;8mworker: queue depth 1200ESC[0m
 ```
 
 Reading the colors against the rules:
@@ -197,8 +197,8 @@ Reading the colors against the rules:
 - `api` and `search` are green (`Service`).
 - `worker` is yellow: `$.services[?@.latency > 200]` beats `Service`.
 - `cache` is bold red: `Service[status="down"]` (0,1,1) beats `Service` (0,0,1).
-- The latency column is right-aligned by `$.services[*].latency`; the Spectre projection aligns a
-  grid column by the `text-align` of its first cell.
+- The latency column is right-aligned by `$.services[*].latency`: with a layout the Spectre projection
+  aligns each text leaf in its box by its `text-align`.
 - The `error` alert is bold red from its JSONPath rule; the `info` alert stays gray.
 - The title is bold and underlined (`Report > value`).
 

@@ -96,7 +96,7 @@ public sealed class StrataLiveHost : IDisposable
         StrataBinder.Apply(_root, _store.State);
         var result = _tracker.Refresh();
         ClearScreen(_console);
-        _console.Write(_projection.Project(_root, result));
+        _console.Write(_projection.Project(_root, result, new Strata.Layout.Yoga.Size(_console.Profile.Width, -1)));
         foreach (var line in _diagnosticLines)
         {
             _console.Write(new Text(line + Environment.NewLine, new Style(Color.Yellow)));
