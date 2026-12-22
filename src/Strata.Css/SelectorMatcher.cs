@@ -655,13 +655,13 @@ internal static class SelectorMatcher
                 return false;
             }
 
-            var operand = attr.Number!.Value;
+            var order = ExactNumber.Compare(actual, attr.Number!.Value);
             return attr.Op switch
             {
-                AttrOp.GreaterThan => actual > operand,
-                AttrOp.GreaterOrEqual => actual >= operand,
-                AttrOp.LessThan => actual < operand,
-                _ => actual <= operand,
+                AttrOp.GreaterThan => order > 0,
+                AttrOp.GreaterOrEqual => order >= 0,
+                AttrOp.LessThan => order < 0,
+                _ => order <= 0,
             };
         }
 
@@ -682,7 +682,7 @@ internal static class SelectorMatcher
         return attr.Op switch
         {
             AttrOp.Equals => string.Equals(s, expected, value is bool ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
-                || (attr.Number is { } n && TryGetNumber(value, out var v) && v == n),
+                || (attr.Number is { } n && TryGetNumber(value, out var v) && ExactNumber.Compare(v, n) == 0),
             // Selectors 4 §6.2: an empty operand makes a substring selector match nothing.
             AttrOp.StartsWith => expected.Length > 0 && s.StartsWith(expected, StringComparison.Ordinal),
             AttrOp.EndsWith => expected.Length > 0 && s.EndsWith(expected, StringComparison.Ordinal),
@@ -803,34 +803,22 @@ internal static class SelectorMatcher
     /// <summary>
     /// Read an attribute value as a number: any CLR numeric type, or text that parses as a
     /// number in the invariant culture. Anything else (null, a date, "n/a") is not a number,
-    /// and a comparison against it does not match.
+    /// and a comparison against it does not match (nor does one against NaN).
     /// </summary>
-    private static bool TryGetNumber(object? value, out double number)
+    private static bool TryGetNumber(object? value, out ExactNumber number)
     {
-        switch (value)
+        if (ExactNumber.TryFrom(value, out number))
         {
-            case null:
-                number = 0;
-                return false;
-            case double d:
-                number = d;
-                return !double.IsNaN(d);
-            case float f:
-                number = f;
-                return !float.IsNaN(f);
-            case int or long or short or sbyte or byte or uint or ulong or ushort or decimal:
-                number = Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
-                return true;
-            case string s:
-                return double.TryParse(s.Trim(), System.Globalization.NumberStyles.Float,
-                    System.Globalization.CultureInfo.InvariantCulture, out number);
-            default:
-                var text = value is IFormattable formattable
-                    ? formattable.ToString(null, System.Globalization.CultureInfo.InvariantCulture)
-                    : value.ToString();
-                return double.TryParse(text, System.Globalization.NumberStyles.Float,
-                    System.Globalization.CultureInfo.InvariantCulture, out number);
+            return true;
         }
+
+        var text = value switch
+        {
+            string s => s.Trim(),
+            IFormattable formattable => formattable.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+            _ => value?.ToString(),
+        };
+        return ExactNumber.TryParse(text, out number);
     }
 
     private static int[] NearestMatches(IReadOnlyList<ITreeNode> siblings, CompoundSelector compound, IPseudoClassRegistry pseudos)

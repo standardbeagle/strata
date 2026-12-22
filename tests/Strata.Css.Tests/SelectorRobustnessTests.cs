@@ -54,6 +54,43 @@ public sealed class SelectorRobustnessTests
         Match("Row" + selector, node).Should().Be(expected);
     }
 
+    public static TheoryData<string, object, bool> ExactComparisons => new()
+    {
+        // 2^53 + 1: a double cannot hold it, and rounds it to 2^53.
+        { "[id=9007199254740992]", 9007199254740993L, false },
+        { "[id=9007199254740993]", 9007199254740993L, true },
+        { "[id>9007199254740992]", 9007199254740993L, true },
+        { "[id<=9007199254740992]", 9007199254740993L, false },
+        { "[id<-9007199254740992]", -9007199254740993L, true },
+        { "[id<18446744073709551615]", ulong.MaxValue - 1, true },
+        { "[id=18446744073709551615]", ulong.MaxValue, true },
+        { "[id>9007199254740992]", "9007199254740993", true },
+        { "[id=9007199254740992]", 9007199254740993m, false },
+        { "[id>0.1]", 0.10000000000000000001m, true },
+
+        // Unchanged: how the number is written does not matter, and a double compares as one.
+        { "[id=5]", 5.00m, true },
+        { "[id=5.0]", 5, true },
+        { "[id=0.1]", 0.1, true },
+        { "[id=0.1]", 0.1m, true },
+        { "[id=1000]", "1e3", true },
+        { "[id>0]", 1e300, true },
+        { "[id>0.00000000000000000000000000000000001]", 0, false },
+        { "[id=0.00000000000000000000000000000000001]", 0, false },
+        { "[id<=0]", double.NaN, false },
+        { "[id>=0]", double.NaN, false },
+        { "[id<=0]", float.NaN, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(ExactComparisons))]
+    public void Numeric_attribute_comparison_is_exact_for_integers_and_decimals(string selector, object value, bool expected)
+    {
+        // Before: both sides were converted to double, so neighbouring 64-bit ids were equal.
+        var node = new TestNode("Row", attributes: new Dictionary<string, object?> { ["id"] = value });
+        Match("Row" + selector, node).Should().Be(expected);
+    }
+
     [Fact]
     public void Numeric_attribute_comparison_counts_as_one_attribute_selector()
         => Css.Parse("Row[CPU > 50]").Specificity.Should().Be(new Specificity(0, 1, 1));

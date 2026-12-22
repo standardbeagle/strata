@@ -430,7 +430,7 @@ internal static class SelectorParser
         }
 
         string value;
-        double? numeric = null;
+        ExactNumber? numeric = null;
         if (src[i] == '"' || src[i] == '\'')
         {
             try
@@ -474,7 +474,7 @@ internal static class SelectorParser
         return true;
     }
 
-    private static bool TryReadNumber(ReadOnlySpan<char> src, ref int i, out double value)
+    private static bool TryReadNumber(ReadOnlySpan<char> src, ref int i, out ExactNumber value)
     {
         var start = i;
         var j = i;
@@ -500,11 +500,9 @@ internal static class SelectorParser
             }
         }
 
-        if (digits == 0
-            || !double.TryParse(src[start..j], System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out value))
+        if (digits == 0 || !ExactNumber.TryParse(src[start..j], out value))
         {
-            value = 0;
+            value = default;
             return false;
         }
 

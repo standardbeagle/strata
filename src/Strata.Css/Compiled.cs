@@ -65,7 +65,7 @@ internal sealed class AttributeMatcher
 
     /// <summary>The operand as a number: always set for the comparison ops, set for '=' when the
     /// operand was written as a bare number.</summary>
-    public double? Number { get; init; }
+    public ExactNumber? Number { get; init; }
 
     /// <summary>
     /// For a numeric comparison, the same text as an <c>[expr]</c> predicate. When the node has
