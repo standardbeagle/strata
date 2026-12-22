@@ -226,6 +226,63 @@ public sealed class CascadeIndexAndUpdateTests
         updated.GetComputed<StringValue>(grandchild, "color").Text.Should().Be("red", "inherited from the restyled root");
     }
 
+    [Theory]
+    [InlineData("a:focused b")]
+    [InlineData("b:is(.hot *)")]
+    [InlineData("a:has(b):focused b")] // unbounded: Update recomputes the tree
+    public void A_cascade_inside_a_callers_query_scope_sees_the_changes(string selector)
+    {
+        // Before: Compute and Update joined the caller's scope, where the selector's memo still
+        // said that the ancestor matched after its class and state were gone. (The ancestor
+        // filter hides it for a plain '.hot b': no ancestor has the class.)
+        var root = new TestNode("root");
+        var hot = new TestNode("a", classes: ["hot"], pseudoStates: ["focused"]);
+        var child = new TestNode("b");
+        root.Add(hot);
+        hot.Add(child);
+        var sheet = Sheet(selector + " { color: red }");
+        var engine = new Cascade(Registry());
+
+        using (TreeQueryScope.Begin())
+        {
+            sheet.Rules[0].Selector.Matches(child, out _).Should().BeTrue("and the caller's scope remembers why");
+            var prior = engine.Compute(root, sheet);
+            prior.GetComputed<StringValue>(child, "color").Text.Should().Be("red");
+
+            var changes = new[] { hot.SetClass("hot", false), hot.SetPseudoState("focused", false) };
+
+            engine.Update(prior, changes).GetComputed<StringValue>(child, "color").Text.Should().Be("black");
+            engine.Compute(root, sheet).GetComputed<StringValue>(child, "color").Text.Should().Be("black");
+        }
+    }
+
+    [Fact]
+    public void An_isolated_query_scope_starts_empty_and_gives_the_outer_one_back()
+    {
+        var node = new TestNode("a");
+        var key = new object();
+        using (var outer = TreeQueryScope.Begin())
+        {
+            outer.GetOrAdd(key, node, () => "outer");
+            using (var inner = TreeQueryScope.BeginIsolated())
+            {
+                TreeQueryScope.Current.Should().BeSameAs(inner).And.NotBeSameAs(outer);
+                inner.GetOrAdd(key, node, () => "inner").Should().Be("inner");
+                using (TreeQueryScope.Begin())
+                {
+                    TreeQueryScope.Current.Should().BeSameAs(inner);
+                }
+
+                TreeQueryScope.Current.Should().BeSameAs(inner);
+            }
+
+            TreeQueryScope.Current.Should().BeSameAs(outer);
+            outer.GetOrAdd(key, node, () => "again").Should().Be("outer");
+        }
+
+        TreeQueryScope.Current.Should().BeNull();
+    }
+
     [Fact]
     public void A_re_registered_pseudo_class_makes_updates_conservative()
     {

@@ -12,10 +12,14 @@ namespace Strata;
 /// per cascade over n siblings. Inside a scope the first question about a parent materialises its
 /// child list and an index once; every later question about any of its children is O(1).</para>
 ///
-/// <para>The tree MUST NOT change shape while a scope is open: a cached child list is never
-/// re-read. Scopes nest — an inner <see cref="Begin"/> joins the outer scope, and the cache is
-/// dropped when the outermost scope is disposed. A scope belongs to the thread that opened it
-/// (the cascade is single-threaded per NFR-6).</para>
+/// <para>The tree MUST NOT change while a scope is in use: a cached child list is never re-read,
+/// and a selector may keep its answers in the scope (<see cref="GetOrAdd"/>), which depend on the
+/// nodes' classes, states and attributes as well as on the tree's shape. Scopes nest: an inner
+/// <see cref="Begin"/> joins the outer scope, and the cache is dropped when the outermost scope is
+/// disposed. <see cref="BeginIsolated"/> does not join: an operation that must see the tree as it
+/// is now (a cascade) opens one, so a scope its caller holds across a change cannot give it
+/// answers from before. A scope belongs to the thread that opened it (the cascade is
+/// single-threaded per NFR-6).</para>
 ///
 /// <para>Outside any scope the static helpers still answer correctly, by walking the parent's
 /// children on every call.</para>
@@ -27,10 +31,12 @@ public sealed class TreeQueryScope : IDisposable
 
     private readonly Dictionary<ITreeNode, SiblingTable> _byParent = new();
     private readonly Dictionary<(object Key, ITreeNode Node), object> _memo = new();
+    private readonly TreeQueryScope? _outer;
     private int _depth;
 
-    private TreeQueryScope()
+    private TreeQueryScope(TreeQueryScope? outer)
     {
+        _outer = outer;
     }
 
     /// <summary>The scope open on this thread, or <see langword="null"/> if none is.</summary>
@@ -43,12 +49,21 @@ public sealed class TreeQueryScope : IDisposable
     /// <returns>The scope open on this thread; dispose it once per <see cref="Begin"/>.</returns>
     public static TreeQueryScope Begin()
     {
-        var scope = t_current ??= new TreeQueryScope();
+        var scope = t_current ??= new TreeQueryScope(outer: null);
         scope._depth++;
         return scope;
     }
 
-    /// <summary>Leave the scope; the outermost dispose drops the cache.</summary>
+    /// <summary>
+    /// Open a scope with an empty cache, whether or not one is open on this thread. It is
+    /// <see cref="Current"/> (and what <see cref="Begin"/> joins) until it is disposed; then the
+    /// scope that was open before is current again, with its cache as it was.
+    /// </summary>
+    /// <returns>The new scope; dispose it before the scope that was open before.</returns>
+    public static TreeQueryScope BeginIsolated()
+        => t_current = new TreeQueryScope(t_current) { _depth = 1 };
+
+    /// <summary>Leave the scope; the last dispose of a scope drops its cache.</summary>
     public void Dispose()
     {
         if (_depth == 0)
@@ -63,7 +78,14 @@ public sealed class TreeQueryScope : IDisposable
             _memo.Clear();
             if (ReferenceEquals(t_current, this))
             {
-                t_current = null;
+                // Skip an outer scope that was disposed early, while this one was open.
+                var outer = _outer;
+                while (outer is { _depth: 0 })
+                {
+                    outer = outer._outer;
+                }
+
+                t_current = outer;
             }
         }
     }
