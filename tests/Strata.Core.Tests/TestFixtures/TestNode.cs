@@ -36,6 +36,9 @@ internal sealed class TestNode : ITreeNode, IKindHierarchy
 
     public IReadOnlyList<TestNode> ChildNodes => _children;
 
+    /// <summary>Read by <c>[expr]</c> predicates, through <see cref="Underlying"/>.</summary>
+    public int ChildCount => _children.Count;
+
     public ITreeNode? Parent { get; private set; }
 
     public IEnumerable<ITreeNode> Children => _children;

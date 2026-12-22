@@ -188,6 +188,16 @@ public sealed class CssSelector : ISelector, ISummarizedSelector
 
         foreach (var part in selector.Parts)
         {
+            // An [expr] predicate reads the object behind the node, and what that object reports
+            // may follow from other nodes (a list's Count changes when a child is inserted), so
+            // any change may change its answer. A numeric comparison is one too for a node that
+            // lacks the attribute.
+            if (part.TypedPredicates.Length > 0
+                || (CssPredicates.IsEnabled && Array.Exists(part.Attributes, a => a.Fallback is not null)))
+            {
+                reach |= SelectorReach.Unbounded;
+            }
+
             foreach (var pseudo in part.Pseudos)
             {
                 reach |= pseudo switch

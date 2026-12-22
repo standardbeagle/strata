@@ -57,8 +57,8 @@ namespace Strata.Core;
 /// <see cref="SelectorReach.PrecedingSiblings"/> also N's later siblings (and, with ancestors,
 /// their descendants), and on removal every remaining child of the old parent. Conservative
 /// fallbacks to a full recompute: any rule whose selector gives no summary or reports
-/// <see cref="SelectorReach.Unbounded"/> (<c>:has()</c>, a caller-registered pseudo-class,
-/// JSONPath), removal of the root, and a changed stylesheet.</para>
+/// <see cref="SelectorReach.Unbounded"/> (<c>:has()</c>, a caller-registered pseudo-class, a CSS
+/// <c>[expr]</c> predicate, JSONPath), removal of the root, and a changed stylesheet.</para>
 /// <para>Inherited values need no invalidation: a result stores only each node's own winning
 /// declarations and resolves inheritance on read from the nearest declaring ancestor, memoised per
 /// (ancestor, property) for the life of that result (a thread-safe memo: results may be read

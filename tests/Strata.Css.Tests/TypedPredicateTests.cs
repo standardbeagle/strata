@@ -1,5 +1,6 @@
 namespace Strata.Css.Tests;
 
+using Strata.Core;
 using Strata.Core.Tests.TestFixtures;
 
 public sealed class TypedPredicateTests
@@ -214,5 +215,27 @@ public sealed class TypedPredicateTests
                 act.Should().Throw<CssParseException>();
             }
         });
+    }
+
+    [Theory]
+    [InlineData("list[ChildNodes.Count == 1]")]
+    [InlineData("list[ChildCount == 1 and true]")]
+    [InlineData("list:not([ChildNodes.Count == 2])")]
+    [InlineData("list[ChildCount < 2]")] // a native comparison, read by reflection: no such attribute
+    public void An_update_re_tests_a_predicate_that_reads_the_child_list(string selector)
+    {
+        // Before: the summary said the selector read only its own node, so inserting a child did
+        // not re-cascade the parent and it kept a rule a fresh Compute drops.
+        var list = new TestNode("list");
+        list.Add(new TestNode("item"));
+        var sheet = new Stylesheet([new Rule(Css.Parse(selector), [], 0)], version: 1);
+        var engine = new Cascade(new PropertyRegistry());
+        var prior = engine.Compute(list, sheet);
+        prior.GetMatchedRules(list).Should().ContainSingle();
+
+        var updated = engine.Update(prior, [list.Insert(1, new TestNode("item"))]);
+
+        engine.Compute(list, sheet).GetMatchedRules(list).Should().BeEmpty();
+        updated.GetMatchedRules(list).Should().BeEmpty();
     }
 }
