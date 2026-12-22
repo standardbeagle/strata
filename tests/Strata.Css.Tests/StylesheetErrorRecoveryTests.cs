@@ -112,6 +112,21 @@ public sealed class StylesheetErrorRecoveryTests
         ColorOf(css, new TestNode("B")).Should().Be("green");
     }
 
+    [Theory]
+    [InlineData("A { content: (x]; color: red; ); }")]
+    [InlineData("A { content: [x); color: red; ]; }")]
+    [InlineData("A { content: ([x); color: red; ]); }")]
+    [InlineData("A { content: ({)}; color: red; ); }")]
+    public void A_mismatched_closer_does_not_end_a_block_inside_a_value(string css)
+    {
+        // Before: any ')' or ']' closed the innermost block of either kind, so the 'color' inside
+        // it became a declaration of its own.
+        var (parser, _) = NewParser();
+        parser.Parse(css).Diagnostics.Should().BeEmpty();
+        ColorOf(css, new TestNode("A")).Should().Be("black");
+        ColorOf(css[..^1] + "color: blue; }", new TestNode("A")).Should().Be("blue");
+    }
+
     [Fact]
     public void Clean_sheet_has_no_diagnostics()
     {

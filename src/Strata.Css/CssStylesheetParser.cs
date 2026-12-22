@@ -488,7 +488,9 @@ public sealed class CssStylesheetParser
 
         /// <summary>
         /// Scan from <paramref name="i"/> for a stop character outside strings, comments and
-        /// parentheses/brackets. Returns <paramref name="limit"/> (default: the text length) if none.
+        /// blocks. Returns <paramref name="limit"/> (default: the text length) if none. Blocks nest
+        /// as in <see cref="MatchingBrace"/>: a closer that does not match the innermost open block
+        /// is ignored, so the ']' in <c>(x]; y)</c> does not end the '(' block.
         /// </summary>
         private int ScanTo(int i, bool stopAtOpenBrace, bool stopAtSemicolon, bool stopAtCloseBrace, int limit = -1)
         {
@@ -497,7 +499,7 @@ public sealed class CssStylesheetParser
                 limit = _s.Length;
             }
 
-            var depth = 0;
+            Stack<char>? closers = null;
             while (i < limit)
             {
                 var c = _s[i];
@@ -515,20 +517,22 @@ public sealed class CssStylesheetParser
                     case '\\':
                         i += 2;
                         continue;
-                    case '(' or '[':
-                        depth++;
-                        break;
-                    case ')' or ']':
-                        if (depth > 0)
-                        {
-                            depth--;
-                        }
-
-                        break;
-                    case '{' when stopAtOpenBrace && depth == 0:
-                    case ';' when stopAtSemicolon && depth == 0:
-                    case '}' when stopAtCloseBrace && depth == 0:
+                    case '{' when stopAtOpenBrace && closers is not { Count: > 0 }:
+                    case ';' when stopAtSemicolon && closers is not { Count: > 0 }:
+                    case '}' when stopAtCloseBrace && closers is not { Count: > 0 }:
                         return i;
+                    case '(':
+                        (closers ??= new Stack<char>()).Push(')');
+                        break;
+                    case '[':
+                        (closers ??= new Stack<char>()).Push(']');
+                        break;
+                    case '{':
+                        (closers ??= new Stack<char>()).Push('}');
+                        break;
+                    case ')' or ']' or '}' when closers is { Count: > 0 } && closers.Peek() == c:
+                        closers.Pop();
+                        break;
                 }
 
                 i++;
