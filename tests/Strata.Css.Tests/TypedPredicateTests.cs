@@ -284,4 +284,22 @@ public sealed class TypedPredicateTests
         };
         Match(selector, numbers).Should().Be(expected);
     }
+
+    [Theory]
+    [InlineData("S8")]
+    [InlineData("U8")]
+    [InlineData("S16")]
+    [InlineData("U16")]
+    [InlineData("S32")]
+    [InlineData("U32")]
+    [InlineData("S64")]
+    [InlineData("U64")]
+    [InlineData("Dec")]
+    [InlineData("Dbl")]
+    public void Zero_is_false_whatever_its_type(string property)
+    {
+        // Before: only for int, long and double.
+        Match($"A[{property} and true]", Fives).Should().BeTrue();
+        Match($"A[{property} and true]", new Numbers(0, 0, 0, 0, 0, 0, 0, 0, 0m, 0, "")).Should().BeFalse();
+    }
 }

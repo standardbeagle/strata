@@ -251,10 +251,7 @@ internal sealed class ExprEvaluator
     {
         null => false,
         bool b => b,
-        int i => i != 0,
-        long l => l != 0,
-        double d => d != 0,
         string s => s.Length > 0,
-        _ => true,
+        _ => !ExactNumber.TryFrom(value, out var n) || ExactNumber.Compare(n, default) != 0,
     };
 }
