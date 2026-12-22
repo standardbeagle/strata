@@ -629,8 +629,7 @@ internal static class SelectorParser
         }
 
         // Forms: 'n', '-n', 'an', 'an+b', 'an-b', 'b'.
-        int a = 0, b = 0;
-        var idx = 0;
+        int a, b = 0;
         var lower = s.ToLowerInvariant();
         var nPos = lower.IndexOf('n');
 
@@ -652,46 +651,23 @@ internal static class SelectorParser
         {
             "" or "+" => 1,
             "-" => -1,
-            _ => int.TryParse(coeff, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+            _ => int.TryParse(coeff, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
                 ? parsed
                 : throw new FormatException($":{name}() argument '{s}' is not valid."),
         };
 
-        idx = nPos + 1;
-        // optional + or - then digits
-        while (idx < s.Length && char.IsWhiteSpace(s[idx]))
+        // The offset is signed: 'n+2', 'n + 2' and 'n +2', but not 'n2' (an identifier), 'n 2' or 'n+'.
+        var rest = s[(nPos + 1)..].TrimStart();
+        if (rest.Length > 0)
         {
-            idx++;
-        }
-
-        if (idx < s.Length)
-        {
-            var sign = 1;
-            if (s[idx] == '+')
+            var sign = rest[0] switch { '+' => 1, '-' => -1, _ => 0 };
+            if (sign == 0
+                || !int.TryParse(rest[1..].TrimStart(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var offset))
             {
-                idx++;
-            }
-            else if (s[idx] == '-')
-            {
-                sign = -1;
-                idx++;
+                throw new FormatException($":{name}() argument '{s}' is not valid.");
             }
 
-            while (idx < s.Length && char.IsWhiteSpace(s[idx]))
-            {
-                idx++;
-            }
-
-            var rest = s[idx..].Trim();
-            if (rest.Length > 0)
-            {
-                if (!int.TryParse(rest, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedB))
-                {
-                    throw new FormatException($":{name}() argument '{s}' is not valid.");
-                }
-
-                b = sign * parsedB;
-            }
+            b = sign * offset;
         }
 
         return (a, b);
