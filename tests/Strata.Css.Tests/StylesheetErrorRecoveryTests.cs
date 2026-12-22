@@ -32,6 +32,63 @@ public sealed class StylesheetErrorRecoveryTests
     public void Comment_between_value_tokens_is_stripped()
         => ColorOf("A { color: /* before */ red; }", new TestNode("A")).Should().Be("red");
 
+    [Theory]
+    [InlineData("A/**/.hot { color: red; }")]
+    [InlineData("A/* a *//* b */.hot { color: red; }")]
+    [InlineData("A/**/:is(/**/.hot/**/) { color: red; }")]
+    [InlineData("A./**/hot { color: red; }")]
+    [InlineData("A/**/[n/**/=/**/1] { color: red; }")]
+    [InlineData("A:not(.\\\"x)/**/.hot { color: red; }")]
+    [InlineData("A:nth-child(2n/**/-1)/**/.hot { color: red; }")]
+    public void A_comment_inside_a_compound_selector_is_not_a_descendant_combinator(string css)
+    {
+        // Before: the comment became a space, so 'A/**/.hot' missed the A.hot and matched the
+        // '.hot' below it.
+        var (parser, props) = NewParser();
+        var sheet = parser.Parse(css).ThrowIfErrors();
+        var root = new TestNode("A", classes: ["hot"], attributes: new Dictionary<string, object?> { ["n"] = 1 });
+        var child = new TestNode("B", classes: ["hot"]);
+        root.Add(child);
+        var result = new Cascade(props).Compute(root, sheet);
+        result.GetMatchedRules(root).Should().ContainSingle();
+        result.GetMatchedRules(child).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("A /**/B")]
+    [InlineData("A/**/ B")]
+    [InlineData("A/**/>/**/B")]
+    public void A_comment_beside_a_combinator_changes_nothing(string selector)
+    {
+        var root = new TestNode("A");
+        var child = new TestNode("B");
+        root.Add(child);
+        ColorOf(selector + " { color: red; }", child, root).Should().Be("red");
+    }
+
+    [Theory]
+    [InlineData("A/**/B")]
+    [InlineData(".a/* c */b")]
+    [InlineData("A:not/**/(.x)")]
+    [InlineData("A/**//**/B")]
+    public void A_comment_between_two_names_drops_the_rule(string selector)
+    {
+        // Two adjacent names are no selector in CSS; one long name or a descendant would be a guess.
+        var (parser, _) = NewParser();
+        var result = parser.Parse(selector + " { color: red; } C { color: blue; }");
+        result.Diagnostics.Should().ContainSingle().Which.Message.Should().Contain("comment");
+        result.Stylesheet.Rules.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_problem_after_a_comment_in_a_selector_is_reported_where_it_is()
+    {
+        var (parser, _) = NewParser();
+        var diagnostic = parser.Parse("A/* c */:bogus { color: red; }").Diagnostics.Should().ContainSingle().Subject;
+        diagnostic.Offset.Should().Be(8);
+        diagnostic.Length.Should().Be(6);
+    }
+
     [Fact]
     public void Semicolon_inside_a_quoted_value_does_not_end_the_declaration()
     {
