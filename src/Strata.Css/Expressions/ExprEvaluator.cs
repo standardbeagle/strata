@@ -206,10 +206,10 @@ internal sealed class ExprEvaluator
     {
         BinaryOp.Equals => ValuesEqual(left, right),
         BinaryOp.NotEquals => !ValuesEqual(left, right),
-        BinaryOp.Less => Numeric(left) < Numeric(right),
-        BinaryOp.LessOrEqual => Numeric(left) <= Numeric(right),
-        BinaryOp.Greater => Numeric(left) > Numeric(right),
-        BinaryOp.GreaterOrEqual => Numeric(left) >= Numeric(right),
+        BinaryOp.Less => Order(left, right) < 0,
+        BinaryOp.LessOrEqual => Order(left, right) <= 0,
+        BinaryOp.Greater => Order(left, right) > 0,
+        BinaryOp.GreaterOrEqual => Order(left, right) >= 0,
         _ => false,
     };
 
@@ -220,29 +220,32 @@ internal sealed class ExprEvaluator
             return left is null && right is null;
         }
 
-        if (IsNumeric(left) && IsNumeric(right))
+        if (ExactNumber.TryFrom(left, out var l) && ExactNumber.TryFrom(right, out var r))
         {
-            return Numeric(left) == Numeric(right);
+            return ExactNumber.Compare(l, r) == 0;
         }
 
         return Equals(left, right);
     }
 
-    private static bool IsNumeric(object o) => o is int or long or short or byte or float or double or decimal;
+    private static int? Order(object? left, object? right) => ExactNumber.Compare(Numeric(left), Numeric(right));
 
-    private static double Numeric(object? o) => o switch
+    private static ExactNumber Numeric(object? o)
     {
-        null => throw new InvalidOperationException("Cannot compare null numerically."),
-        int i => i,
-        long l => l,
-        short s => s,
-        byte b => b,
-        float f => f,
-        double d => d,
-        decimal m => (double)m,
-        string s => double.Parse(s, CultureInfo.InvariantCulture),
-        _ => throw new InvalidOperationException($"Cannot coerce '{o.GetType().Name}' to number."),
-    };
+        if (ExactNumber.TryFrom(o, out var number))
+        {
+            return number;
+        }
+
+        return o switch
+        {
+            null => throw new InvalidOperationException("Cannot compare null numerically."),
+            string s => ExactNumber.TryParse(s, out var parsed)
+                ? parsed
+                : ExactNumber.FromDouble(double.Parse(s, CultureInfo.InvariantCulture)), // takes thousands separators too
+            _ => throw new InvalidOperationException($"Cannot coerce '{o.GetType().Name}' to number."),
+        };
+    }
 
     private static bool Truthy(object? value) => value switch
     {

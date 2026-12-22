@@ -283,6 +283,11 @@ internal static class ExprParser
             return l <= int.MaxValue && l >= int.MinValue ? (object)(int)l : (object)l;
         }
 
+        if (ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var u))
+        {
+            return u;
+        }
+
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
         {
             return d;

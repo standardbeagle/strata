@@ -238,4 +238,50 @@ public sealed class TypedPredicateTests
         engine.Compute(list, sheet).GetMatchedRules(list).Should().BeEmpty();
         updated.GetMatchedRules(list).Should().BeEmpty();
     }
+
+    private sealed record Numbers(sbyte S8, byte U8, short S16, ushort U16, int S32, uint U32, long S64, ulong U64, decimal Dec, double Dbl, string Text);
+
+    private static readonly Numbers Fives = new(5, 5, 5, 5, 5, 5, 5, 5, 5m, 5, "5");
+
+    [Theory]
+    [InlineData("S8")]
+    [InlineData("U8")]
+    [InlineData("S16")]
+    [InlineData("U16")]
+    [InlineData("S32")]
+    [InlineData("U32")]
+    [InlineData("S64")]
+    [InlineData("U64")]
+    [InlineData("Dec")]
+    [InlineData("Dbl")]
+    public void Every_clr_numeric_type_compares_by_value(string property)
+    {
+        // Before: sbyte, ushort, uint and ulong were no numbers here, so '==' compared a boxed
+        // UInt32 with a boxed Int32 and '>' did not match at all.
+        Match($"A[{property} == 5]", Fives).Should().BeTrue();
+        Match($"A[{property} != 5]", Fives).Should().BeFalse();
+        Match($"A[{property} > 4 and {property} >= 5 and {property} < 5.5 and {property} <= 5]", Fives).Should().BeTrue();
+        Match($"A[{property} > 5 or {property} < 5]", Fives).Should().BeFalse();
+        Match($"A[{property} == U32 and U64 == {property}]", Fives).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("A[S64 == 9007199254740992]", false)]
+    [InlineData("A[S64 == 9007199254740993]", true)]
+    [InlineData("A[S64 > 9007199254740992]", true)] // a native comparison, read by reflection
+    [InlineData("A[S64 > 9007199254740992 and true]", true)]
+    [InlineData("A[Text > 9007199254740992 and true]", true)]
+    [InlineData("A[U64 == 18446744073709551615]", false)]
+    [InlineData("A[U64 == 18446744073709551614]", true)]
+    [InlineData("A[U64 < 18446744073709551615 and U64 > S64]", true)]
+    [InlineData("A[Dec == S64]", false)]
+    public void Typed_comparisons_of_integers_and_decimals_are_exact(string selector, bool expected)
+    {
+        // Before: both sides were converted to double, which cannot tell 2^53 + 1 from 2^53.
+        var numbers = Fives with
+        {
+            S64 = 9007199254740993, U64 = ulong.MaxValue - 1, Dec = 9007199254740992m, Text = "9007199254740993",
+        };
+        Match(selector, numbers).Should().Be(expected);
+    }
 }
