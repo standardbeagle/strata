@@ -12,7 +12,7 @@ namespace Strata.Css.Expressions;
 /// AOT-compatible: no <c>LambdaExpression.Compile()</c>, no <c>Expression.Lambda</c>,
 /// no dynamic code emission. Member lookups go through
 /// <see cref="Type.GetProperty(string)"/> / <see cref="Type.GetMethod(string, Type[])"/>;
-/// results are cached per <c>(Type, Name)</c>.
+/// properties are cached per <c>(Type, Name)</c>.
 ///
 /// <para>Trim story: identifiers resolve against the runtime type of the supplied target
 /// object. Stylesheets that use <c>[expr]</c> against types whose properties have been
@@ -32,7 +32,6 @@ internal sealed class ExprEvaluator
 {
     private readonly ExprNode _root;
     private readonly ConcurrentDictionary<(Type, string), PropertyInfo?> _propCache = new();
-    private readonly ConcurrentDictionary<(Type, string, int), MethodInfo?> _methodCache = new();
 
     public ExprEvaluator(ExprNode root)
     {
@@ -145,8 +144,8 @@ internal sealed class ExprEvaluator
             argTypes[i] = args[i]?.GetType() ?? typeof(object);
         }
 
-        var key = (receiver.GetType(), call.Method, args.Length);
-        var method = _methodCache.GetOrAdd(key, _ => FindMethod(receiver.GetType(), call.Method, argTypes));
+        // Looked up per call: which overload fits depends on the argument types too.
+        var method = FindMethod(receiver.GetType(), call.Method, argTypes);
         if (method is null)
         {
             throw new MissingMethodException(receiver.GetType().FullName, call.Method);

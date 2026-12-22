@@ -302,4 +302,17 @@ public sealed class TypedPredicateTests
         Match($"A[{property} and true]", Fives).Should().BeTrue();
         Match($"A[{property} and true]", new Numbers(0, 0, 0, 0, 0, 0, 0, 0, 0m, 0, "")).Should().BeFalse();
     }
+
+    private sealed record Lettered(string Name, char Letter);
+
+    [Theory]
+    [InlineData("A[Name.Contains(\"a\") and Name.Contains(Letter)]")]
+    [InlineData("A[Name.Contains(Letter) and Name.Contains(\"a\")]")]
+    [InlineData("A[Name.IndexOf(\"c\") == 2 and Name.IndexOf(Letter) == 1]")]
+    public void Calls_of_one_method_with_different_argument_types_each_find_their_overload(string selector)
+    {
+        // Before: the overload found for the first call was reused for the second, which then
+        // threw on its argument, so the predicate did not match.
+        Match(selector, new Lettered("abc", 'b')).Should().BeTrue();
+    }
 }
