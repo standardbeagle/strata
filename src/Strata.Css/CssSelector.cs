@@ -502,7 +502,8 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
     /// Parse a comma-separated selector list, returning one <see cref="ISelector"/> per
     /// item. Use this to expand a CSS selector list into separate rules per spec §5.2.
     /// </summary>
-    /// <param name="source">The selector list. Commas inside parentheses or brackets do not split it.</param>
+    /// <param name="source">The selector list. Commas inside parentheses or brackets, and
+    /// escaped commas, do not split it.</param>
     /// <returns>One selector per item, in order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     /// <exception cref="CssParseException">An item is not a valid selector (see
@@ -520,7 +521,8 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
         return result;
     }
 
-    /// <summary>Split a selector list at top-level commas, keeping each item's offset.</summary>
+    /// <summary>Split a selector list at top-level commas, keeping each item's offset. An escaped
+    /// character (<c>.a\,b</c>, <c>.w\(1\)</c>) is part of a name and never a delimiter.</summary>
     internal static List<(string Text, int Offset)> SplitList(string source)
     {
         var parts = new List<(string, int)>();
@@ -530,6 +532,7 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
         {
             switch (source[i])
             {
+                case '\\': i++; break;
                 case '(': case '[': depth++; break;
                 case ')': case ']': depth--; break;
                 case '"': case '\'':
@@ -561,12 +564,24 @@ public sealed class CssSelectorLanguage : ISelectorLanguage
             start++;
         }
 
-        while (end > start && char.IsWhiteSpace(source[end - 1]))
+        while (end > start && char.IsWhiteSpace(source[end - 1]) && !IsEscaped(source, start, end - 1))
         {
             end--;
         }
 
         return (source[start..end], start);
+    }
+
+    /// <summary>Does an odd run of backslashes end just before <paramref name="i"/>?</summary>
+    private static bool IsEscaped(string source, int start, int i)
+    {
+        var first = i;
+        while (first > start && source[first - 1] == '\\')
+        {
+            first--;
+        }
+
+        return (i - first) % 2 == 1;
     }
 
     private static string[] SplitTopLevelCommas(string source)
