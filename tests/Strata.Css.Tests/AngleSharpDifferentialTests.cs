@@ -189,14 +189,6 @@ public sealed class AngleSharpDifferentialTests
             () => StrataMatches(":first-child", Tree(("a", 0))),
             () => AngleMatches(":first-child", Tree(("a", 0)))),
         new(
-            "not-in-not",
-            "Selectors 4 §4.3 (:not() takes a <complex-real-selector-list>; §4: logical combinations are "
-            + "allowed anywhere other pseudo-classes are)",
-            "AngleSharp rejects a :not() inside a :not() argument. Workaround: the generator never nests :not().",
-            "[0]",
-            () => StrataMatches("a:not(:not(a))", Tree(("a", 0))),
-            () => AngleMatches("a:not(:not(a))", Tree(("a", 0)))),
-        new(
             "has-anchor",
             "Selectors 4 §4.5 (:has() takes a <relative-selector-list>, anchored at the element) and §3.4 "
             + "(no leading combinator means the descendant combinator)",
@@ -449,8 +441,8 @@ public sealed class AngleSharpDifferentialTests
 
     // ---------------------------------------------------------------- selectors
 
-    /// <summary>Where a selector is being generated: :not() and :has() do not nest.</summary>
-    private sealed record Context(bool InNot = false, bool InHas = false);
+    /// <summary>Where a selector is being generated: :has() does not nest.</summary>
+    private sealed record Context(bool InHas = false);
 
     private abstract class Sel
     {
@@ -684,8 +676,8 @@ public sealed class AngleSharpDifferentialTests
         {
             case "nth":
                 return new Text($":{Pick(rnd, NthNames)}({Pick(rnd, NthArgs)})");
-            case "not" when !ctx.InNot:
-                return new Logical("not", GenList(rnd, depth + 1, ctx with { InNot = true }));
+            case "not":
+                return new Logical("not", GenList(rnd, depth + 1, ctx));
             case "has" when !ctx.InHas:
                 var inner = ctx with { InHas = true };
                 return new Has(Enumerable.Range(0, Pick(rnd, [1, 1, 2]))
