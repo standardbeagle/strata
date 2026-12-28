@@ -1,5 +1,6 @@
 namespace Strata.Css.Tests;
 
+using Strata.Core;
 using Strata.Core.Tests.TestFixtures;
 
 public sealed class TypedPredicateTests
@@ -214,5 +215,104 @@ public sealed class TypedPredicateTests
                 act.Should().Throw<CssParseException>();
             }
         });
+    }
+
+    [Theory]
+    [InlineData("list[ChildNodes.Count == 1]")]
+    [InlineData("list[ChildCount == 1 and true]")]
+    [InlineData("list:not([ChildNodes.Count == 2])")]
+    [InlineData("list[ChildCount < 2]")] // a native comparison, read by reflection: no such attribute
+    public void An_update_re_tests_a_predicate_that_reads_the_child_list(string selector)
+    {
+        // Before: the summary said the selector read only its own node, so inserting a child did
+        // not re-cascade the parent and it kept a rule a fresh Compute drops.
+        var list = new TestNode("list");
+        list.Add(new TestNode("item"));
+        var sheet = new Stylesheet([new Rule(Css.Parse(selector), [], 0)], version: 1);
+        var engine = new Cascade(new PropertyRegistry());
+        var prior = engine.Compute(list, sheet);
+        prior.GetMatchedRules(list).Should().ContainSingle();
+
+        var updated = engine.Update(prior, [list.Insert(1, new TestNode("item"))]);
+
+        engine.Compute(list, sheet).GetMatchedRules(list).Should().BeEmpty();
+        updated.GetMatchedRules(list).Should().BeEmpty();
+    }
+
+    private sealed record Numbers(sbyte S8, byte U8, short S16, ushort U16, int S32, uint U32, long S64, ulong U64, decimal Dec, double Dbl, string Text);
+
+    private static readonly Numbers Fives = new(5, 5, 5, 5, 5, 5, 5, 5, 5m, 5, "5");
+
+    [Theory]
+    [InlineData("S8")]
+    [InlineData("U8")]
+    [InlineData("S16")]
+    [InlineData("U16")]
+    [InlineData("S32")]
+    [InlineData("U32")]
+    [InlineData("S64")]
+    [InlineData("U64")]
+    [InlineData("Dec")]
+    [InlineData("Dbl")]
+    public void Every_clr_numeric_type_compares_by_value(string property)
+    {
+        // Before: sbyte, ushort, uint and ulong were no numbers here, so '==' compared a boxed
+        // UInt32 with a boxed Int32 and '>' did not match at all.
+        Match($"Process[{property} == 5]", Fives).Should().BeTrue();
+        Match($"Process[{property} != 5]", Fives).Should().BeFalse();
+        Match($"Process[{property} > 4 and {property} >= 5 and {property} < 5.5 and {property} <= 5]", Fives).Should().BeTrue();
+        Match($"Process[{property} > 5 or {property} < 5]", Fives).Should().BeFalse();
+        Match($"Process[{property} == U32 and U64 == {property}]", Fives).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("Process[S64 == 9007199254740992]", false)]
+    [InlineData("Process[S64 == 9007199254740993]", true)]
+    [InlineData("Process[S64 > 9007199254740992]", true)] // a native comparison, read by reflection
+    [InlineData("Process[S64 > 9007199254740992 and true]", true)]
+    [InlineData("Process[Text > 9007199254740992 and true]", true)]
+    [InlineData("Process[U64 == 18446744073709551615]", false)]
+    [InlineData("Process[U64 == 18446744073709551614]", true)]
+    [InlineData("Process[U64 < 18446744073709551615 and U64 > S64]", true)]
+    [InlineData("Process[Dec == S64]", false)]
+    public void Typed_comparisons_of_integers_and_decimals_are_exact(string selector, bool expected)
+    {
+        // Before: both sides were converted to double, which cannot tell 2^53 + 1 from 2^53.
+        var numbers = Fives with
+        {
+            S64 = 9007199254740993, U64 = ulong.MaxValue - 1, Dec = 9007199254740992m, Text = "9007199254740993",
+        };
+        Match(selector, numbers).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("S8")]
+    [InlineData("U8")]
+    [InlineData("S16")]
+    [InlineData("U16")]
+    [InlineData("S32")]
+    [InlineData("U32")]
+    [InlineData("S64")]
+    [InlineData("U64")]
+    [InlineData("Dec")]
+    [InlineData("Dbl")]
+    public void Zero_is_false_whatever_its_type(string property)
+    {
+        // Before: only for int, long and double.
+        Match($"Process[{property} and true]", Fives).Should().BeTrue();
+        Match($"Process[{property} and true]", new Numbers(0, 0, 0, 0, 0, 0, 0, 0, 0m, 0, "")).Should().BeFalse();
+    }
+
+    private sealed record Lettered(string Name, char Letter);
+
+    [Theory]
+    [InlineData("Process[Name.Contains(\"a\") and Name.Contains(Letter)]")]
+    [InlineData("Process[Name.Contains(Letter) and Name.Contains(\"a\")]")]
+    [InlineData("Process[Name.IndexOf(\"c\") == 2 and Name.IndexOf(Letter) == 1]")]
+    public void Calls_of_one_method_with_different_argument_types_each_find_their_overload(string selector)
+    {
+        // Before: the overload found for the first call was reused for the second, which then
+        // threw on its argument, so the predicate did not match.
+        Match(selector, new Lettered("abc", 'b')).Should().BeTrue();
     }
 }

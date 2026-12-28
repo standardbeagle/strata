@@ -57,8 +57,8 @@ namespace Strata.Core;
 /// <see cref="SelectorReach.PrecedingSiblings"/> also N's later siblings (and, with ancestors,
 /// their descendants), and on removal every remaining child of the old parent. Conservative
 /// fallbacks to a full recompute: any rule whose selector gives no summary or reports
-/// <see cref="SelectorReach.Unbounded"/> (<c>:has()</c>, a caller-registered pseudo-class,
-/// JSONPath), removal of the root, and a changed stylesheet.</para>
+/// <see cref="SelectorReach.Unbounded"/> (<c>:has()</c>, a caller-registered pseudo-class, a CSS
+/// <c>[expr]</c> predicate, JSONPath), removal of the root, and a changed stylesheet.</para>
 /// <para>Inherited values need no invalidation: a result stores only each node's own winning
 /// declarations and resolves inheritance on read from the nearest declaring ancestor, memoised per
 /// (ancestor, property) for the life of that result (a thread-safe memo: results may be read
@@ -96,8 +96,10 @@ public sealed class Cascade : ICascade
         var byNode = new Dictionary<ITreeNode, NodeResult>();
 
         // Sibling questions (:last-child, A + B, :nth-child) are answered from a per-parent
-        // index built once for the whole cascade instead of re-walking the parent each time.
-        using (TreeQueryScope.Begin())
+        // index built once for the whole cascade instead of re-walking the parent each time. The
+        // scope is the cascade's own: one the caller holds open may keep selector answers from
+        // before the tree last changed.
+        using (TreeQueryScope.BeginIsolated())
         {
             var walk = new SubtreeWalk(index, byNode);
             walk.Subtree(root);
@@ -148,8 +150,8 @@ public sealed class Cascade : ICascade
         }
 
         // The tree already has its new shape, so one scope serves the plan's sibling lookups and
-        // the re-cascade.
-        using var scope = TreeQueryScope.Begin();
+        // the re-cascade: its own scope, not the caller's, whose answers may predate the changes.
+        using var scope = TreeQueryScope.BeginIsolated();
         var plan = new Invalidation(cr, reach, index.Paths);
         foreach (var change in treeChanges)
         {

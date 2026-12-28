@@ -108,6 +108,48 @@ public sealed class FunctionalPseudoTests
         Match($":nth-child({arg})", rows[childIndex]).Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("n+3", 2, 1)]
+    [InlineData("n + 3", 2, 1)]
+    [InlineData("n +3", 2, 1)]
+    [InlineData("-n+2", 1, 2)]
+    [InlineData("+n - 0", 0, null)]
+    [InlineData(" 2n- 1 ", 2, 1)]
+    public void Nth_child_offset_is_signed(string arg, int matching, int? other)
+    {
+        var parent = new TestNode("Window");
+        var rows = Enumerable.Range(0, 6).Select(_ => new TestNode("Row")).ToArray();
+        foreach (var r in rows)
+        {
+            parent.Add(r);
+        }
+
+        Match($":nth-child({arg})", rows[matching]).Should().BeTrue();
+        if (other is { } index)
+        {
+            Match($":nth-child({arg})", rows[index]).Should().BeFalse();
+        }
+    }
+
+    [Theory]
+    [InlineData("n+")]
+    [InlineData("n-")]
+    [InlineData("2n +")]
+    [InlineData("n2")]
+    [InlineData("n 2")]
+    [InlineData("n+-2")]
+    [InlineData("2 n")]
+    [InlineData("+ n")]
+    public void An_invalid_nth_formula_is_a_syntax_error(string arg)
+    {
+        // Before: a missing offset read as 0 and a missing sign as '+', so ':nth-child(n+)'
+        // matched every child and ':nth-child(n2)' was 'n+2'.
+        foreach (var name in new[] { "nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type" })
+        {
+            FluentActions.Invoking(() => Css.Parse($"Row:{name}({arg})")).Should().Throw<CssParseException>();
+        }
+    }
+
     [Fact]
     public void Specificity_for_not_is_max_of_inner()
     {

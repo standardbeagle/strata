@@ -64,4 +64,29 @@ public sealed class SelectorEscapeTests
         sheet.Rules.Should().ContainSingle();
         sheet.Rules[0].Selector.Matches(WithAttr("first name", "Ada"), out _).Should().BeTrue();
     }
+
+    [Theory]
+    [InlineData(""".a\,b""", "a,b")]
+    [InlineData(""".w\(1""", "w(1")]
+    [InlineData(""".w\)1""", "w)1")]
+    [InlineData(""".w\[1""", "w[1")]
+    [InlineData(""".it\'s""", "it's")]
+    [InlineData(""".a\ """, "a ")]
+    public void An_escaped_delimiter_does_not_split_a_selector_list(string selector, string cls)
+    {
+        // Before: the list was split (or the rest of it swallowed) at the escaped character, so
+        // ParseList threw and a stylesheet dropped the rule, though Parse took the selector.
+        var node = new TestNode("Row", classes: new[] { cls });
+        var other = new TestNode("Cell");
+
+        var list = Css.ParseList(selector + ", Cell");
+        list.Should().HaveCount(2);
+        list[0].Matches(node, out _).Should().BeTrue();
+        list[1].Matches(other, out _).Should().BeTrue();
+
+        var result = new CssStylesheetParser(Css, new Strata.Core.PropertyRegistry()).Parse(selector + ", Cell { }");
+        result.Diagnostics.Should().BeEmpty();
+        result.Stylesheet.Rules.Should().HaveCount(2);
+        result.Stylesheet.Rules[0].Selector.Matches(node, out _).Should().BeTrue();
+    }
 }

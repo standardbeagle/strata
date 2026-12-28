@@ -27,7 +27,9 @@ namespace Strata.Css;
 /// <item>a rule still open at the end of the text is closed there; an unterminated comment
 /// runs to the end of the text.</item>
 /// </list>
-/// <para>Comments are allowed anywhere whitespace is, including inside values. Property names
+/// <para>Comments are allowed anywhere whitespace is, including inside values. In a selector a
+/// comment is not itself whitespace, as in CSS: <c>A/**/.b</c> is <c>A.b</c>, not <c>A .b</c>, and
+/// two names with only a comment between them (<c>A/**/B</c>) are an error. Property names
 /// are ASCII case-insensitive (looked up exactly first, then lower-cased). Values are passed,
 /// comment-free and trimmed, to the <see cref="IPropertyDescriptor.Parse"/> of the
 /// descriptor registered in the <see cref="IPropertyRegistry"/>. Within one rule a later
@@ -228,7 +230,11 @@ public sealed class CssStylesheetParser
         /// <summary>Parse a rule's selector list; <see langword="null"/> (rule dropped) if any item is bad.</summary>
         private List<ISelector>? ParseSelectors(int start, int end)
         {
-            var prelude = StripComments(start, end, out var offsets);
+            if (StripSelectorComments(start, end, out var offsets) is not { } prelude)
+            {
+                return null;
+            }
+
             var items = CssSelectorLanguage.SplitList(prelude);
             var result = new List<ISelector>(items.Count);
             foreach (var (text, offset) in items)
@@ -329,7 +335,7 @@ public sealed class CssStylesheetParser
                 }
 
                 i = Math.Min(valueEnd + 1, end);
-                var rawValue = StripComments(valueStart, valueEnd, out _).Trim();
+                var rawValue = StripValueComments(valueStart, valueEnd).Trim();
                 var important = TrimImportant(ref rawValue);
 
                 if (IsIgnored(propertyName))
@@ -488,7 +494,9 @@ public sealed class CssStylesheetParser
 
         /// <summary>
         /// Scan from <paramref name="i"/> for a stop character outside strings, comments and
-        /// parentheses/brackets. Returns <paramref name="limit"/> (default: the text length) if none.
+        /// blocks. Returns <paramref name="limit"/> (default: the text length) if none. Blocks nest
+        /// as in <see cref="MatchingBrace"/>: a closer that does not match the innermost open block
+        /// is ignored, so the ']' in <c>(x]; y)</c> does not end the '(' block.
         /// </summary>
         private int ScanTo(int i, bool stopAtOpenBrace, bool stopAtSemicolon, bool stopAtCloseBrace, int limit = -1)
         {
@@ -497,7 +505,7 @@ public sealed class CssStylesheetParser
                 limit = _s.Length;
             }
 
-            var depth = 0;
+            Stack<char>? closers = null;
             while (i < limit)
             {
                 var c = _s[i];
@@ -515,20 +523,22 @@ public sealed class CssStylesheetParser
                     case '\\':
                         i += 2;
                         continue;
-                    case '(' or '[':
-                        depth++;
-                        break;
-                    case ')' or ']':
-                        if (depth > 0)
-                        {
-                            depth--;
-                        }
-
-                        break;
-                    case '{' when stopAtOpenBrace && depth == 0:
-                    case ';' when stopAtSemicolon && depth == 0:
-                    case '}' when stopAtCloseBrace && depth == 0:
+                    case '{' when stopAtOpenBrace && closers is not { Count: > 0 }:
+                    case ';' when stopAtSemicolon && closers is not { Count: > 0 }:
+                    case '}' when stopAtCloseBrace && closers is not { Count: > 0 }:
                         return i;
+                    case '(':
+                        (closers ??= new Stack<char>()).Push(')');
+                        break;
+                    case '[':
+                        (closers ??= new Stack<char>()).Push(']');
+                        break;
+                    case '{':
+                        (closers ??= new Stack<char>()).Push('}');
+                        break;
+                    case ')' or ']' or '}' when closers is { Count: > 0 } && closers.Peek() == c:
+                        closers.Pop();
+                        break;
                 }
 
                 i++;
@@ -673,10 +683,45 @@ public sealed class CssStylesheetParser
         }
 
         /// <summary>
-        /// The text in [start, end) with each comment replaced by one space (CSS: a comment
-        /// separates tokens), plus a map from offsets in the result back to offsets in the source.
+        /// A value's text, [start, end), with each comment replaced by one space (CSS: a comment
+        /// separates tokens).
         /// </summary>
-        private string StripComments(int start, int end, out Func<int, int> toSource)
+        private string StripValueComments(int start, int end)
+        {
+            if (_s.IndexOf("/*", start, end - start, StringComparison.Ordinal) < 0)
+            {
+                return _s[start..end];
+            }
+
+            var sb = new StringBuilder(end - start);
+            var i = start;
+            while (i < end)
+            {
+                var c = _s[i];
+                if (c == '/' && i + 1 < end && _s[i + 1] == '*')
+                {
+                    sb.Append(' ');
+                    i = CommentEnd(i, end);
+                    continue;
+                }
+
+                var next = VerbatimEnd(i, end);
+                sb.Append(_s, i, next - i);
+                i = next;
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// A selector list's text, [start, end), without its comments, plus a map from offsets in the
+        /// result back to offsets in the source. Whitespace is a combinator in a selector and a
+        /// comment is not, so a comment leaves nothing behind: <c>A/**/.b</c> is one compound. Two
+        /// names it alone keeps apart (<c>A/**/B</c>, or <c>:not/**/(</c>) are no valid selector:
+        /// that is reported, and the result is <see langword="null"/>. Inside <c>[…]</c>, where
+        /// whitespace only separates, a comment becomes a space.
+        /// </summary>
+        private string? StripSelectorComments(int start, int end, out Func<int, int> toSource)
         {
             if (_s.IndexOf("/*", start, end - start, StringComparison.Ordinal) < 0)
             {
@@ -686,39 +731,62 @@ public sealed class CssStylesheetParser
 
             var sb = new StringBuilder(end - start);
             var map = new List<int>(end - start);
+            toSource = o => o < map.Count ? map[o] : end;
+            var brackets = 0;
+            var inName = false; // the last character kept is part of a name, or the '#' before one
             var i = start;
             while (i < end)
             {
                 var c = _s[i];
                 if (c == '/' && i + 1 < end && _s[i + 1] == '*')
                 {
-                    map.Add(i);
-                    sb.Append(' ');
-                    i = CommentEnd(i, end);
-                    continue;
-                }
-
-                if (c is '"' or '\'')
-                {
-                    var stringEnd = StringEnd(i, end);
-                    for (; i < stringEnd; i++)
+                    var after = CommentEnd(i, end);
+                    var next = after < end ? _s[after] : ' ';
+                    if (brackets > 0 || (inName && StartsNumber(after, end)))
                     {
+                        // A number is a token of its own: ':nth-child(2n/**/-1)' is '2n -1'.
                         map.Add(i);
-                        sb.Append(_s[i]);
+                        sb.Append(' ');
+                        inName = false;
+                    }
+                    else if (inName && (IsIdentPart(next) || next is '\\' or '('))
+                    {
+                        Report(i, after - i, "A comment does not separate two names in a selector; a space does", "the rule was dropped");
+                        return null;
                     }
 
+                    i = after;
                     continue;
                 }
 
-                map.Add(i);
-                sb.Append(c);
-                i++;
+                brackets += c switch
+                {
+                    '[' => 1,
+                    ']' when brackets > 0 => -1,
+                    _ => 0,
+                };
+                inName = IsIdentPart(c) || c is '#' or '\\';
+                for (var stop = VerbatimEnd(i, end); i < stop; i++)
+                {
+                    map.Add(i);
+                    sb.Append(_s[i]);
+                }
             }
 
-            var captured = map;
-            toSource = o => o < captured.Count ? captured[o] : end;
             return sb.ToString();
         }
+
+        /// <summary>The end of what starts at <paramref name="i"/> and is copied as it is: a string
+        /// or an escaped character (neither can hold a comment or a delimiter), or one character.</summary>
+        private int VerbatimEnd(int i, int limit) => _s[i] switch
+        {
+            '"' or '\'' => StringEnd(i, limit),
+            '\\' => Math.Min(i + 2, limit),
+            _ => i + 1,
+        };
+
+        private bool StartsNumber(int i, int limit)
+            => i < limit && (char.IsAsciiDigit(_s[i]) || (_s[i] == '-' && i + 1 < limit && char.IsAsciiDigit(_s[i + 1])));
 
         private bool IsIgnored(string propertyName) => _owner._ignored?.Contains(propertyName) == true;
 

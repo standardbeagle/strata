@@ -293,6 +293,7 @@ static Strata.TreeChange.Removed.operator ==(Strata.TreeChange.Removed? left, St
 static Strata.TreeChange.operator !=(Strata.TreeChange? left, Strata.TreeChange? right) -> bool
 static Strata.TreeChange.operator ==(Strata.TreeChange? left, Strata.TreeChange? right) -> bool
 static Strata.TreeQueryScope.Begin() -> Strata.TreeQueryScope!
+static Strata.TreeQueryScope.BeginIsolated() -> Strata.TreeQueryScope!
 static Strata.TreeQueryScope.Current.get -> Strata.TreeQueryScope?
 static Strata.TreeQueryScope.TryLocate(Strata.ITreeNode! node, out System.Collections.Generic.IReadOnlyList<Strata.ITreeNode!>! siblings, out int index) -> bool
 virtual Strata.TreeChange.EqualityContract.get -> System.Type!
