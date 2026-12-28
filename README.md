@@ -52,6 +52,7 @@ Design documents:
 - [Specification](docs/02-spec.md)
 - [Technical design](docs/03-tech-design.md)
 - [Plan](docs/04-plan.md)
+- [Benchmarks](docs/benchmarks.md): measured cascade, update, projection and layout times against the v1.0 targets
 - [Interaction redesign](docs/05-interaction-redesign.md) — supersedes the Phase 5/6 behavior model
 
 ## Target framework

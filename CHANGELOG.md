@@ -17,6 +17,23 @@ The public API is tracked and documented ahead of 1.0. Breaking changes are mark
   against; the defaults are unchanged.
 - **The `i` and `s` flags of attribute selectors** (`[lang=en i]`); `i` compares ASCII case-insensitively.
 - `LengthSyntax.NoAuto`, and a `minimum` for `NumberPropertyDescriptor`.
+- **Benchmark suite** (`benchmarks/Strata.Benchmarks`, BenchmarkDotNet 0.15.8, tech-design §10.4): a
+  seeded 100-rule sheet (type, class, id, attribute, pseudo-state, structural, descendant, child,
+  sibling, `:not`/`:is`/`:where` and `:has` selectors) over 1k/10k/100k-node trees; full re-cascade
+  against `Cascade.Update` for a pseudo-state toggle, class toggle and attribute change, each checked
+  against a fresh cascade before it is timed; the Spectre projection next to the cascade; the Yoga
+  layout of a flexbox table. `--alloc-breakdown` prints where a cascade's bytes go. Results, machine
+  and the command to reproduce: [docs/benchmarks.md](docs/benchmarks.md). A `benchmarks` workflow
+  runs it on demand (`workflow_dispatch`), not on every push. `CascadeBudgetTests` keep the budgets
+  with deterministic counts (bytes allocated, `Matches` calls), never timings.
+- **`:has()` no longer makes every incremental update a full recompute.** `SelectorReach.Descendants`
+  (`:has(x)`, `:has(> x)`) and `SelectorReach.FollowingSiblings` (`:has(+ x)`, `:has(~ x)`) replace
+  `Unbounded` for a `:has()` whose argument reads only the anchor's descendants or later siblings
+  (anything else, such as `:has(:is(.a .b))`, stays `Unbounded`). A class, pseudo-state or attribute
+  change on N then recomputes N's ancestors (or earlier siblings) and follows the paths out of them
+  whose source compound holds a `:has()` (`SelectorPath.SourceReadsBelow`, a new optional
+  constructor parameter). An insertion or removal under such a sheet still recomputes the tree. On the
+  benchmark tree a `:hovered` toggle went from re-matching all 16,050 candidate rules to 243.
 - **Strata.PowerShell on the PowerShell Gallery.** `publish.yml` packs the module with
   `Publish-PSResource`, installs that package and smoke-tests it on PowerShell 7.4, 7.5 and 7.6 (Linux
   and Windows), then pushes it to the Gallery when the `PSGALLERY_API_KEY` secret is set (otherwise it
@@ -58,6 +75,15 @@ The public API is tracked and documented ahead of 1.0. Breaking changes are mark
   CSS: the declaration is dropped with a diagnostic.
 - `StrataElement` moves a child that already has a parent instead of listing it under both, and refuses
   to add an element under itself or one of its descendants.
+- **Cascade performance** (results unchanged; the Update-equals-Compute property test and the AngleSharp
+  differential test pass as before): a node's result keeps exact-size arrays instead of a list and a
+  dictionary, and nodes that match the same rules share them; the walk reuses its work lists and, on
+  a full cascade, the result table itself as its visited set; `TreeQueryScope` keeps the last closed
+  scope's tables (capacity capped) for the thread's next query instead of regrowing them; the
+  descendant-combinator memo reuses its scratch list; `CssSelector.Summary` is cached until its
+  `PseudoClassRegistry` changes; incremental updates start a dependency path only at a node with the
+  source compound's id and classes (a class the batch toggles counts as present), not every node of
+  its kind. A 1k-node, 100-rule cascade takes 1.53 ms and allocates 750 KB, from 4.56 ms and 3.89 MB.
 - CI builds and tests on macOS as well as Linux and Windows, and smoke-tests the module on Windows
   PowerShell 7.6 too. The module smoke jobs now install the Gallery package instead of importing the
   build output.
