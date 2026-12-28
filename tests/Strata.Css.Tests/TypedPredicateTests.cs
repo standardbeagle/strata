@@ -258,23 +258,23 @@ public sealed class TypedPredicateTests
     {
         // Before: sbyte, ushort, uint and ulong were no numbers here, so '==' compared a boxed
         // UInt32 with a boxed Int32 and '>' did not match at all.
-        Match($"A[{property} == 5]", Fives).Should().BeTrue();
-        Match($"A[{property} != 5]", Fives).Should().BeFalse();
-        Match($"A[{property} > 4 and {property} >= 5 and {property} < 5.5 and {property} <= 5]", Fives).Should().BeTrue();
-        Match($"A[{property} > 5 or {property} < 5]", Fives).Should().BeFalse();
-        Match($"A[{property} == U32 and U64 == {property}]", Fives).Should().BeTrue();
+        Match($"Process[{property} == 5]", Fives).Should().BeTrue();
+        Match($"Process[{property} != 5]", Fives).Should().BeFalse();
+        Match($"Process[{property} > 4 and {property} >= 5 and {property} < 5.5 and {property} <= 5]", Fives).Should().BeTrue();
+        Match($"Process[{property} > 5 or {property} < 5]", Fives).Should().BeFalse();
+        Match($"Process[{property} == U32 and U64 == {property}]", Fives).Should().BeTrue();
     }
 
     [Theory]
-    [InlineData("A[S64 == 9007199254740992]", false)]
-    [InlineData("A[S64 == 9007199254740993]", true)]
-    [InlineData("A[S64 > 9007199254740992]", true)] // a native comparison, read by reflection
-    [InlineData("A[S64 > 9007199254740992 and true]", true)]
-    [InlineData("A[Text > 9007199254740992 and true]", true)]
-    [InlineData("A[U64 == 18446744073709551615]", false)]
-    [InlineData("A[U64 == 18446744073709551614]", true)]
-    [InlineData("A[U64 < 18446744073709551615 and U64 > S64]", true)]
-    [InlineData("A[Dec == S64]", false)]
+    [InlineData("Process[S64 == 9007199254740992]", false)]
+    [InlineData("Process[S64 == 9007199254740993]", true)]
+    [InlineData("Process[S64 > 9007199254740992]", true)] // a native comparison, read by reflection
+    [InlineData("Process[S64 > 9007199254740992 and true]", true)]
+    [InlineData("Process[Text > 9007199254740992 and true]", true)]
+    [InlineData("Process[U64 == 18446744073709551615]", false)]
+    [InlineData("Process[U64 == 18446744073709551614]", true)]
+    [InlineData("Process[U64 < 18446744073709551615 and U64 > S64]", true)]
+    [InlineData("Process[Dec == S64]", false)]
     public void Typed_comparisons_of_integers_and_decimals_are_exact(string selector, bool expected)
     {
         // Before: both sides were converted to double, which cannot tell 2^53 + 1 from 2^53.
@@ -299,16 +299,16 @@ public sealed class TypedPredicateTests
     public void Zero_is_false_whatever_its_type(string property)
     {
         // Before: only for int, long and double.
-        Match($"A[{property} and true]", Fives).Should().BeTrue();
-        Match($"A[{property} and true]", new Numbers(0, 0, 0, 0, 0, 0, 0, 0, 0m, 0, "")).Should().BeFalse();
+        Match($"Process[{property} and true]", Fives).Should().BeTrue();
+        Match($"Process[{property} and true]", new Numbers(0, 0, 0, 0, 0, 0, 0, 0, 0m, 0, "")).Should().BeFalse();
     }
 
     private sealed record Lettered(string Name, char Letter);
 
     [Theory]
-    [InlineData("A[Name.Contains(\"a\") and Name.Contains(Letter)]")]
-    [InlineData("A[Name.Contains(Letter) and Name.Contains(\"a\")]")]
-    [InlineData("A[Name.IndexOf(\"c\") == 2 and Name.IndexOf(Letter) == 1]")]
+    [InlineData("Process[Name.Contains(\"a\") and Name.Contains(Letter)]")]
+    [InlineData("Process[Name.Contains(Letter) and Name.Contains(\"a\")]")]
+    [InlineData("Process[Name.IndexOf(\"c\") == 2 and Name.IndexOf(Letter) == 1]")]
     public void Calls_of_one_method_with_different_argument_types_each_find_their_overload(string selector)
     {
         // Before: the overload found for the first call was reused for the second, which then
