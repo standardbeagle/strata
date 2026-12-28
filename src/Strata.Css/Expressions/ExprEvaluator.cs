@@ -1,7 +1,10 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Strata.Css.Expressions;
 
@@ -14,8 +17,14 @@ namespace Strata.Css.Expressions;
 /// <see cref="Type.GetProperty(string)"/> / <see cref="Type.GetMethod(string, Type[])"/>;
 /// properties are cached per <c>(Type, Name)</c>.
 ///
-/// <para>Trim story: identifiers resolve against the runtime type of the supplied target
-/// object. Stylesheets that use <c>[expr]</c> against types whose properties have been
+/// <para>Names: a bare name is the node's attribute (<see cref="ITreeNode.TryGetAttribute"/>: a
+/// JSON property, a PowerShell property or hashtable key) when it has one, else a public property
+/// of <see cref="ITreeNode.Underlying"/>. A member of a value (<c>Owner.Name</c>) is a JSON
+/// object's property, a dictionary's key, a PowerShell object's property, or a public CLR
+/// property. Numbers compare by value across <see cref="int"/>, <see cref="long"/>,
+/// <see cref="double"/>, <see cref="decimal"/> and the other numeric types.</para>
+///
+/// <para>Trim story: CLR members resolve against the runtime type of the value. Stylesheets that use <c>[expr]</c> against types whose properties have been
 /// trimmed do not match (the member is missing at match time). To preserve
 /// members under trimming, annotate the source type with
 /// <see cref="DynamicallyAccessedMembersAttribute"/> on the adapter registration site.</para>
@@ -41,7 +50,7 @@ internal sealed class ExprEvaluator
     [RequiresUnreferencedCode(
         "Strata.Css [expr] DSL uses reflection-based property/method lookup. " +
         "Trim-aware callers should preserve referenced members on the source type.")]
-    public bool EvaluateBool(object target)
+    public bool EvaluateBool(ITreeNode target)
     {
         try
         {
@@ -82,7 +91,7 @@ internal sealed class ExprEvaluator
     }
 
     [RequiresUnreferencedCode("Reflection-based member access; preserve members via DynamicallyAccessedMembersAttribute on the source type.")]
-    private object? Evaluate(ExprNode node, object target) => node switch
+    private object? Evaluate(ExprNode node, ITreeNode target) => node switch
     {
         LiteralNode l => l.Value,
         IdentNode id => ResolveIdent(id.Name, target),
@@ -94,15 +103,42 @@ internal sealed class ExprEvaluator
         _ => throw new InvalidOperationException($"Unknown expression node {node.GetType().Name}"),
     };
 
+    /// <summary>
+    /// A bare name: the node's attribute of that name (a JSON property, a PowerShell property or
+    /// hashtable key, whatever the adapter exposes), else a member of
+    /// <see cref="ITreeNode.Underlying"/>.
+    /// </summary>
     [RequiresUnreferencedCode("Reflection-based property access.")]
-    private object? ResolveIdent(string name, object target) => Member(target, name);
+    private object? ResolveIdent(string name, ITreeNode target)
+    {
+        if (target.TryGetAttribute(name, out var value))
+        {
+            return Normalize(value);
+        }
+
+        return Member(target.Underlying ?? throw new MissingMemberException(target.Kind, name), name);
+    }
 
     [RequiresUnreferencedCode("Reflection-based property access.")]
     private object? Member(object? receiver, string name)
     {
-        if (receiver is null)
+        switch (receiver)
         {
-            return null;
+            case null:
+                return null;
+            case JsonObject json:
+                return json.TryGetPropertyValue(name, out var child)
+                    ? Normalize(child)
+                    : throw new MissingMemberException(nameof(JsonObject), name);
+            case System.Collections.IDictionary dictionary when HasKey(dictionary, name):
+                return Normalize(dictionary[name]);
+        }
+
+        // A PowerShell object's properties (note, script, alias and adapted ones) are not CLR
+        // properties of PSObject; its TypeDescriptionProvider lists them.
+        if (IsPsObject(receiver) && TryDescriptorProperty(receiver, name, out var adapted))
+        {
+            return adapted;
         }
 
         var type = receiver.GetType();
@@ -113,7 +149,7 @@ internal sealed class ExprEvaluator
             throw new MissingMemberException(type.FullName, name);
         }
 
-        return prop.GetValue(receiver);
+        return Normalize(prop.GetValue(receiver));
     }
 
     [RequiresUnreferencedCode("Reflection-based property lookup is not trim-safe by default.")]
@@ -122,8 +158,84 @@ internal sealed class ExprEvaluator
         string name)
         => type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
 
+    private static bool HasKey(System.Collections.IDictionary dictionary, string name)
+    {
+        try
+        {
+            return dictionary.Contains(name);
+        }
+        catch (ArgumentException)
+        {
+            // Keys of another type (Dictionary<int, T>): the name is not a key.
+            return false;
+        }
+    }
+
+    [RequiresUnreferencedCode("TypeDescriptor reflects over the object's type.")]
+    private static bool TryDescriptorProperty(object receiver, string name, out object? value)
+    {
+        var descriptor = TypeDescriptor.GetProperties(receiver).Find(name, ignoreCase: true);
+        if (descriptor is null)
+        {
+            value = null;
+            return false;
+        }
+
+        value = Normalize(descriptor.GetValue(receiver));
+        return true;
+    }
+
+    private static bool IsPsObject(object value)
+        => value.GetType().FullName is "System.Management.Automation.PSObject";
+
+    /// <summary>
+    /// A value as predicates compare it: a JSON scalar as its .NET value (a number as
+    /// <see cref="int"/> when it fits, else <see cref="long"/>, <see cref="double"/> or
+    /// <see cref="decimal"/>), a PowerShell <c>PSObject</c> as the object it wraps (unless that is a
+    /// <c>PSCustomObject</c>, whose properties live on the wrapper).
+    /// </summary>
+    [RequiresUnreferencedCode("Reads PSObject.BaseObject by reflection.")]
+    private static object? Normalize(object? value)
+    {
+        switch (value)
+        {
+            case JsonValue json:
+                return json.GetValueKind() switch
+                {
+                    JsonValueKind.String => json.GetValue<string>(),
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    JsonValueKind.Null => null,
+                    JsonValueKind.Number => JsonNumber(json),
+                    _ => json,
+                };
+            case not null when IsPsObject(value):
+                var baseObject = value.GetType().GetProperty("BaseObject")?.GetValue(value);
+                return baseObject is null || baseObject.GetType().FullName is "System.Management.Automation.PSCustomObject"
+                    ? value
+                    : baseObject;
+            default:
+                return value;
+        }
+    }
+
+    private static object JsonNumber(JsonValue value)
+    {
+        if (value.TryGetValue<long>(out var l))
+        {
+            return l is >= int.MinValue and <= int.MaxValue ? (int)l : l;
+        }
+
+        if (value.TryGetValue<decimal>(out var m))
+        {
+            return m;
+        }
+
+        return value.TryGetValue<double>(out var d) ? d : value;
+    }
+
     [RequiresUnreferencedCode("Reflection-based method dispatch.")]
-    private object? Call(MethodCallNode call, object target)
+    private object? Call(MethodCallNode call, ITreeNode target)
     {
         var receiver = Evaluate(call.Target, target);
         if (receiver is null)
@@ -142,6 +254,22 @@ internal sealed class ExprEvaluator
         {
             args[i] = Evaluate(call.Arguments[i], target);
             argTypes[i] = args[i]?.GetType() ?? typeof(object);
+        }
+
+        // Numbers compare by value whatever their CLR types: 5L.Equals(5) is false and
+        // 5L.CompareTo(5) throws, but a JSON whole number is a long and a literal an int.
+        if (args.Length == 1 && ExactNumber.TryFrom(receiver, out var self) && ExactNumber.TryFrom(args[0], out var arg))
+        {
+            if (string.Equals(call.Method, "Equals", StringComparison.OrdinalIgnoreCase))
+            {
+                return ExactNumber.Compare(self, arg) == 0;
+            }
+
+            if (string.Equals(call.Method, "CompareTo", StringComparison.OrdinalIgnoreCase))
+            {
+                return ExactNumber.Compare(self, arg)
+                    ?? Convert.ToDouble(receiver, CultureInfo.InvariantCulture).CompareTo(Convert.ToDouble(args[0], CultureInfo.InvariantCulture));
+            }
         }
 
         // Looked up per call: which overload fits depends on the argument types too.
@@ -190,7 +318,7 @@ internal sealed class ExprEvaluator
     }
 
     [RequiresUnreferencedCode("Inner evaluation chains reflection.")]
-    private bool Logical(LogicalNode node, object target)
+    private bool Logical(LogicalNode node, ITreeNode target)
     {
         var left = Truthy(Evaluate(node.Left, target));
         return node.Op switch
@@ -242,6 +370,7 @@ internal sealed class ExprEvaluator
             string s => ExactNumber.TryParse(s, out var parsed)
                 ? parsed
                 : ExactNumber.FromDouble(double.Parse(s, CultureInfo.InvariantCulture)), // takes thousands separators too
+            IFormattable f when ExactNumber.TryParse(f.ToString(null, CultureInfo.InvariantCulture), out var shown) => shown, // a PowerShell object
             _ => throw new InvalidOperationException($"Cannot coerce '{o.GetType().Name}' to number."),
         };
     }
@@ -251,6 +380,6 @@ internal sealed class ExprEvaluator
         null => false,
         bool b => b,
         string s => s.Length > 0,
-        _ => !ExactNumber.TryFrom(value, out var n) || ExactNumber.Compare(n, default) != 0,
+        _ => !ExactNumber.TryFrom(value, out var n) || ExactNumber.Compare(n, default) is not (null or 0),
     };
 }

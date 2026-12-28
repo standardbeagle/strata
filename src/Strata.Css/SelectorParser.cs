@@ -299,9 +299,13 @@ internal static class SelectorParser
         var content = src[start..i].ToString();
         i++; // consume ']'
 
-        if (TryParseSimpleAttribute(content, out var attr))
+        if (TryParseSimpleAttribute(content, out var attr, out var modifierError))
         {
             attributes.Add(attr);
+        }
+        else if (modifierError is not null)
+        {
+            throw Error(modifierError, open);
         }
         else
         {
@@ -333,9 +337,10 @@ internal static class SelectorParser
     /// <c>IDENT (op (STRING|IDENT))?</c>. Returns false if the content uses any other
     /// operator or extra tokens — caller treats those as a typed predicate.
     /// </summary>
-    private static bool TryParseSimpleAttribute(string content, out AttributeMatcher attr)
+    private static bool TryParseSimpleAttribute(string content, out AttributeMatcher attr, out string? modifierError)
     {
         attr = null!;
+        modifierError = null;
         var src = content.AsSpan();
         var i = 0;
         SkipWhitespace(src, ref i);
@@ -465,13 +470,64 @@ internal static class SelectorParser
         }
 
         SkipWhitespace(src, ref i);
+
+        // Selectors 4 §6.3: a trailing 'i' compares the value ASCII case-insensitively, 's'
+        // case-sensitively (the default here). The flag itself is ASCII case-insensitive.
+        var ignoreCase = false;
+        if (i < src.Length && (IsIdentStart(src[i]) || StartsEscape(src, i)))
+        {
+            var flagStart = i;
+            var flag = ReadIdent(src, ref i);
+            SkipWhitespace(src, ref i);
+            if (i < src.Length)
+            {
+                return false; // more tokens → typed predicate
+            }
+
+            if (flag is "i" or "I")
+            {
+                ignoreCase = true;
+            }
+            else if (flag is not ("s" or "S"))
+            {
+                modifierError = $"Unknown attribute selector modifier '{flag}' at offset {flagStart} of [{content.Trim()}]; expected 'i' (ignore case) or 's'";
+                return false;
+            }
+        }
+
         if (i < src.Length)
         {
             return false; // trailing tokens → typed predicate
         }
 
-        attr = new AttributeMatcher { Name = name, Op = op, Value = value, Number = numeric };
+        attr = new AttributeMatcher
+        {
+            Name = name,
+            Op = op,
+            Value = ignoreCase ? AsciiLower(value) : value,
+            Number = numeric,
+            IgnoreCase = ignoreCase,
+        };
         return true;
+    }
+
+    /// <summary><paramref name="s"/> with A–Z lowered and every other character kept (CSS's
+    /// ASCII case-insensitivity).</summary>
+    internal static string AsciiLower(string s)
+    {
+        if (!s.AsSpan().ContainsAnyInRange('A', 'Z'))
+        {
+            return s;
+        }
+
+        return string.Create(s.Length, s, static (span, source) =>
+        {
+            for (var k = 0; k < source.Length; k++)
+            {
+                var c = source[k];
+                span[k] = char.IsAsciiLetterUpper(c) ? (char)(c + ('a' - 'A')) : c;
+            }
+        });
     }
 
     private static bool TryReadNumber(ReadOnlySpan<char> src, ref int i, out ExactNumber value)

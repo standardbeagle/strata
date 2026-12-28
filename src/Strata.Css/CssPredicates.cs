@@ -25,7 +25,7 @@ namespace Strata.Css;
 /// </remarks>
 public static class CssPredicates
 {
-    internal static Func<ExprNode, object, bool>? Evaluator;
+    internal static Func<ExprNode, ITreeNode, bool>? Evaluator;
 
     /// <summary>Whether <see cref="Enable"/> has been called in this process.</summary>
     public static bool IsEnabled => Evaluator is not null;

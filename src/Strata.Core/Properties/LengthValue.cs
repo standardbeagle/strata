@@ -47,6 +47,10 @@ public enum LengthSyntax
 
     /// <summary>The <c>none</c> keyword, read as <see cref="LengthValue.Auto"/> (<c>max-width: none</c>).</summary>
     NoneKeyword = 4,
+
+    /// <summary>Reject <c>auto</c>, which every other length accepts: CSS gives <c>padding</c> no
+    /// <c>auto</c> value.</summary>
+    NoAuto = 8,
 }
 
 /// <summary>Descriptor for length-valued properties.</summary>
@@ -56,7 +60,8 @@ public sealed class LengthPropertyDescriptor : IPropertyDescriptor
 
     /// <summary>
     /// Create a length descriptor that accepts the forms in <paramref name="syntax"/> plus
-    /// non-negative cells, percentages and <c>auto</c>, which every length takes. A value outside
+    /// non-negative cells, percentages and <c>auto</c> (unless <see cref="LengthSyntax.NoAuto"/>),
+    /// which every length takes. A value outside
     /// them (<c>width: -5</c>, <c>width: 1fr</c>) makes <see cref="Parse"/> throw, so a stylesheet
     /// parser drops the declaration with a diagnostic rather than applying it as something else.
     /// </summary>
@@ -95,13 +100,15 @@ public sealed class LengthPropertyDescriptor : IPropertyDescriptor
     /// <inheritdoc/>
     /// <exception cref="FormatException"><paramref name="source"/> is not a finite number with an
     /// optional <c>%</c> or <c>fr</c> suffix, <c>auto</c>, or a form the descriptor's syntax excludes
-    /// (a negative value, <c>fr</c>, <c>none</c>).</exception>
+    /// (a negative value, <c>fr</c>, <c>none</c>, <c>auto</c>).</exception>
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var t = source.Trim();
         if (t.Equals("auto", StringComparison.OrdinalIgnoreCase))
         {
-            return LengthValue.Auto;
+            return (_syntax & LengthSyntax.NoAuto) == 0
+                ? LengthValue.Auto
+                : throw new FormatException($"'{t}': '{Name}' does not take 'auto'.");
         }
 
         if ((_syntax & LengthSyntax.NoneKeyword) != 0 && t.Equals("none", StringComparison.OrdinalIgnoreCase))

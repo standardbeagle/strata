@@ -124,4 +124,39 @@ public sealed class PropertyDescriptorTests
         Action act = () => d.Parse("kill,,meter".AsSpan());
         act.Should().Throw<FormatException>();
     }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("NONE")]
+    [InlineData("None")]
+    [InlineData("  nOnE ")]
+    public void Track_list_none_is_ascii_case_insensitive(string text)
+    {
+        var d = new TrackListPropertyDescriptor("grid-template-columns");
+        d.Parse(text.AsSpan()).Should().Be(TrackListValue.Empty);
+    }
+
+    [Fact]
+    public void Number_descriptor_with_a_minimum_rejects_smaller_values()
+    {
+        var d = new NumberPropertyDescriptor("flex-grow", 0, inherits: false, minimum: 0);
+        ((NumberValue)d.Parse("0".AsSpan())).Value.Should().Be(0);
+        ((NumberValue)d.Parse("2.5".AsSpan())).Value.Should().Be(2.5);
+        d.Minimum.Should().Be(0);
+        var negative = () => d.Parse("-1".AsSpan());
+        negative.Should().Throw<FormatException>().WithMessage("*flex-grow*less than 0*");
+        new NumberPropertyDescriptor("z-index", 0, inherits: false).Parse("-5".AsSpan())
+            .Should().Be(new NumberValue(-5), "no minimum by default");
+    }
+
+    [Theory]
+    [InlineData("auto")]
+    [InlineData("AUTO")]
+    public void Length_descriptor_with_no_auto_rejects_auto(string text)
+    {
+        var d = new LengthPropertyDescriptor("padding-top", new LengthValue(0, LengthUnit.Cells), inherits: false, LengthSyntax.NoAuto);
+        var act = () => d.Parse(text.AsSpan());
+        act.Should().Throw<FormatException>().WithMessage("*padding-top*auto*");
+        ((LengthValue)d.Parse("2".AsSpan())).Should().Be(new LengthValue(2, LengthUnit.Cells));
+    }
 }

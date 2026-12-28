@@ -362,7 +362,7 @@ internal static class SelectorMatcher
 
         foreach (var pred in compound.TypedPredicates)
         {
-            if (!pred.Evaluate(node.Underlying))
+            if (!pred.Evaluate(node))
             {
                 return false;
             }
@@ -640,7 +640,7 @@ internal static class SelectorMatcher
         {
             // No such attribute: a comparison may still read the typed object, if the host
             // opted into reflection-based [expr] evaluation.
-            return attr.Fallback is not null && CssPredicates.IsEnabled && attr.Fallback.Evaluate(node.Underlying);
+            return attr.Fallback is not null && CssPredicates.IsEnabled && attr.Fallback.Evaluate(node);
         }
 
         if (attr.Op == AttrOp.Exists)
@@ -679,6 +679,11 @@ internal static class SelectorMatcher
         }
 
         var expected = attr.Value ?? string.Empty;
+        if (attr.IgnoreCase)
+        {
+            s = SelectorParser.AsciiLower(s);
+        }
+
         return attr.Op switch
         {
             AttrOp.Equals => string.Equals(s, expected, value is bool ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)

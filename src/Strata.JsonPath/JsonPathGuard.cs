@@ -21,21 +21,34 @@ namespace Strata.JsonPath;
 /// </remarks>
 internal static class JsonPathGuard
 {
-    /// <summary>The deepest nesting of <c>(</c> and <c>[</c> a path may have.</summary>
-    internal const int MaxNesting = 12;
+    /// <summary>The limits a path is checked against: the defaults, or a caller's
+    /// <c>JsonPathLimits</c> (Strata.JsonPath).</summary>
+    /// <param name="MaxNesting">The deepest nesting of <c>(</c> and <c>[</c> a path may have.</param>
+    /// <param name="MaxDescendantSegments">The most descendant segments (<c>..</c>) a path may have, filters included.</param>
+    /// <param name="MaxLogicalOperators">The most logical operators (<c>&amp;&amp;</c>, <c>||</c>, <c>!</c>) a path may have.</param>
+    /// <param name="MaxSegments">The most segments (counted as <c>.</c> and <c>[</c>) a path may have, filters included.</param>
+    /// <param name="MaxFanOut">The largest product of the selector counts of the bracketed selector
+    /// lists (<c>[a,b,c]</c> counts 3): a list of n selectors can multiply the result by n.</param>
+    internal readonly record struct Limits(
+        int MaxNesting,
+        int MaxDescendantSegments,
+        int MaxLogicalOperators,
+        int MaxSegments,
+        int MaxFanOut)
+    {
+        public static Limits Default { get; } = new(
+            DefaultMaxNesting,
+            DefaultMaxDescendantSegments,
+            DefaultMaxLogicalOperators,
+            DefaultMaxSegments,
+            DefaultMaxFanOut);
+    }
 
-    /// <summary>The most descendant segments (<c>..</c>) a path may have, filters included.</summary>
-    internal const int MaxDescendantSegments = 2;
-
-    /// <summary>The most logical operators (<c>&amp;&amp;</c>, <c>||</c>, <c>!</c>) a path may have.</summary>
-    internal const int MaxLogicalOperators = 64;
-
-    /// <summary>The most segments (counted as <c>.</c> and <c>[</c>) a path may have, filters included.</summary>
-    internal const int MaxSegments = 128;
-
-    /// <summary>The largest product of the selector counts of the bracketed selector lists
-    /// (<c>[a,b,c]</c> counts 3): a list of n selectors can multiply the result by n.</summary>
-    internal const int MaxFanOut = 16;
+    internal const int DefaultMaxNesting = 12;
+    internal const int DefaultMaxDescendantSegments = 2;
+    internal const int DefaultMaxLogicalOperators = 64;
+    internal const int DefaultMaxSegments = 128;
+    internal const int DefaultMaxFanOut = 16;
 
     /// <summary>The deepest document evaluated; a deeper one matches nothing.</summary>
     internal const int MaxDocumentDepth = 256;
@@ -43,11 +56,14 @@ internal static class JsonPathGuard
     private static readonly object RegisterLock = new();
     private static bool s_registered;
 
-    /// <summary>Parse <paramref name="source"/>, or throw a <see cref="FormatException"/>.</summary>
-    public static Json.Path.JsonPath Parse(string source)
+    /// <summary>Parse <paramref name="source"/> within the default limits, or throw a <see cref="FormatException"/>.</summary>
+    public static Json.Path.JsonPath Parse(string source) => Parse(source, Limits.Default);
+
+    /// <summary>Parse <paramref name="source"/> within <paramref name="limits"/>, or throw a <see cref="FormatException"/>.</summary>
+    public static Json.Path.JsonPath Parse(string source, Limits limits)
     {
         ArgumentNullException.ThrowIfNull(source);
-        CheckLimits(source);
+        CheckLimits(source, limits);
         EnsureSafeFunctions();
         try
         {
@@ -135,8 +151,12 @@ internal static class JsonPathGuard
     }
 
     /// <summary>Reject a path past any limit, scanning outside string literals.</summary>
-    internal static void CheckLimits(string source)
+    internal static void CheckLimits(string source) => CheckLimits(source, Limits.Default);
+
+    /// <summary>Reject a path past any of <paramref name="limits"/>, scanning outside string literals.</summary>
+    internal static void CheckLimits(string source, Limits limits)
     {
+        var (maxNesting, maxDescendantSegments, maxLogicalOperators, maxSegments, maxFanOut) = limits;
         var openers = new Stack<(char Opener, int Commas)>();
         var descendants = 0;
         var operators = 0;
@@ -164,9 +184,9 @@ internal static class JsonPathGuard
                     }
 
                     openers.Push((c, 0));
-                    if (openers.Count > MaxNesting)
+                    if (openers.Count > maxNesting)
                     {
-                        throw Limit(source, $"it nests '(' and '[' more than {MaxNesting} deep");
+                        throw Limit(source, $"it nests '(' and '[' more than {maxNesting} deep");
                     }
 
                     break;
@@ -177,9 +197,9 @@ internal static class JsonPathGuard
                         if (opener == '[')
                         {
                             fanOut *= commas + 1;
-                            if (fanOut > MaxFanOut)
+                            if (fanOut > maxFanOut)
                             {
-                                throw Limit(source, $"its selector lists multiply the result by more than {MaxFanOut}");
+                                throw Limit(source, $"its selector lists multiply the result by more than {maxFanOut}");
                             }
                         }
                     }
@@ -197,9 +217,9 @@ internal static class JsonPathGuard
                     if (i + 1 < source.Length && source[i + 1] == '.')
                     {
                         i++;
-                        if (++descendants > MaxDescendantSegments)
+                        if (++descendants > maxDescendantSegments)
                         {
-                            throw Limit(source, $"it has more than {MaxDescendantSegments} descendant segments ('..')");
+                            throw Limit(source, $"it has more than {maxDescendantSegments} descendant segments ('..')");
                         }
                     }
 
@@ -222,14 +242,14 @@ internal static class JsonPathGuard
                     break;
             }
 
-            if (operators > MaxLogicalOperators)
+            if (operators > maxLogicalOperators)
             {
-                throw Limit(source, $"it has more than {MaxLogicalOperators} logical operators");
+                throw Limit(source, $"it has more than {maxLogicalOperators} logical operators");
             }
 
-            if (segments > MaxSegments)
+            if (segments > maxSegments)
             {
-                throw Limit(source, $"it has more than {MaxSegments} segments");
+                throw Limit(source, $"it has more than {maxSegments} segments");
             }
         }
     }

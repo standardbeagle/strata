@@ -66,19 +66,16 @@ public readonly record struct Specificity(int A, int B, int C) : IComparable<Spe
     /// positive when higher.</returns>
     public int CompareTo(Specificity other)
     {
-        var dA = A - other.A;
-        if (dA != 0)
+        // Component-wise, not by subtraction: A - other.A overflows for counts of opposite sign
+        // near int.MinValue/MaxValue and would order them backwards.
+        var a = A.CompareTo(other.A);
+        if (a != 0)
         {
-            return dA;
+            return a;
         }
 
-        var dB = B - other.B;
-        if (dB != 0)
-        {
-            return dB;
-        }
-
-        return C - other.C;
+        var b = B.CompareTo(other.B);
+        return b != 0 ? b : C.CompareTo(other.C);
     }
 
     /// <summary>Component-wise specificity addition.</summary>
@@ -127,16 +124,23 @@ public readonly record struct Match(ITreeNode Node, MatchContext Context);
 /// values here so projections can read them (e.g. routing parameters from JSONPath).
 /// </summary>
 /// <remarks>Equality is reference equality of <see cref="Captures"/>: two contexts with equal but
-/// separate dictionaries are not equal. A <c>default</c> instance has <see langword="null"/>
-/// captures; use <see cref="Empty"/> instead.</remarks>
+/// separate dictionaries are not equal. A <c>default</c> instance has empty captures and equals
+/// <see cref="Empty"/>.</remarks>
 public readonly struct MatchContext : IEquatable<MatchContext>
 {
     /// <summary>An empty <see cref="MatchContext"/> with no captures.</summary>
     public static MatchContext Empty { get; } = new() { Captures = EmptyCaptures.Instance };
 
-    /// <summary>Captured key/value pairs produced by selector matching. Never <see langword="null"/>
-    /// for a context a selector produced.</summary>
-    public required IReadOnlyDictionary<string, object?> Captures { get; init; }
+    private readonly IReadOnlyDictionary<string, object?>? _captures;
+
+    /// <summary>Captured key/value pairs produced by selector matching. Never
+    /// <see langword="null"/>: empty for <c>default</c>, <see cref="Empty"/>, and a context
+    /// initialised with <see langword="null"/>.</summary>
+    public required IReadOnlyDictionary<string, object?> Captures
+    {
+        get => _captures ?? EmptyCaptures.Instance;
+        init => _captures = value;
+    }
 
     /// <inheritdoc/>
     public bool Equals(MatchContext other) => ReferenceEquals(Captures, other.Captures);
@@ -145,7 +149,7 @@ public readonly struct MatchContext : IEquatable<MatchContext>
     public override bool Equals(object? obj) => obj is MatchContext other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => Captures?.GetHashCode() ?? 0;
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Captures);
 
     /// <summary>Reference equality on the captures dictionary.</summary>
     /// <param name="left">The left operand.</param>

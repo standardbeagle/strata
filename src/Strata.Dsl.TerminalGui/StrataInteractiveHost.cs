@@ -20,6 +20,9 @@ namespace Strata.Dsl.TerminalGui;
 /// </summary>
 public sealed class StrataInteractiveHost
 {
+    /// <summary>The most stylesheet diagnostics listed at the bottom of the window.</summary>
+    private const int MaxDiagnosticLines = 5;
+
     private readonly StrataElement _root;
     private readonly StrataStore _store;
     private readonly Action<string, StrataUiEvent> _invokeHandler;
@@ -200,14 +203,16 @@ public sealed class StrataInteractiveHost
     /// are marshalled onto the UI loop.
     /// </summary>
     /// <param name="root">The element tree to show.</param>
-    /// <param name="cssPath">Path of the stylesheet file, read once (problems in it are recovered
-    /// from silently).</param>
+    /// <param name="cssPath">Path of the stylesheet file, read once. Problems in it are recovered
+    /// from as CSS does and reported: listed at the bottom of the window (the first
+    /// <c>5</c>), or after the summary when headless, each as <c>path:line:column: message</c>.</param>
     /// <param name="store">The reactive store; each change repaints.</param>
     /// <param name="invokeHandler">Called with a handler id (a widget's <c>on-select</c>,
     /// <c>on-change</c> or <c>on-enter</c> value, or <c>cmd:&lt;name&gt;</c>) and the event.</param>
     /// <param name="commandNames">The <c>command:</c> names to route to
     /// <paramref name="invokeHandler"/>, or <see langword="null"/> for none.</param>
-    /// <returns><c>ok</c> after the interactive loop ends, or a one-line summary when headless.</returns>
+    /// <returns><c>ok</c> after the interactive loop ends, or when headless a one-line summary
+    /// followed by the stylesheet's diagnostics, one per line.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="root"/>, <paramref name="cssPath"/>,
     /// <paramref name="store"/> or <paramref name="invokeHandler"/> is <see langword="null"/>.</exception>
     /// <exception cref="IOException">The stylesheet cannot be read.</exception>
@@ -224,12 +229,7 @@ public sealed class StrataInteractiveHost
         ArgumentNullException.ThrowIfNull(invokeHandler);
 
         var host = new StrataInteractiveHost(root, store, invokeHandler, commandNames);
-
-        var registry = StylingProperties.CreateRegistry();
-        LayoutProperties.RegisterAll(registry);
-        InteractionProperties.RegisterAll(registry);
-        var css = File.ReadAllText(cssPath);
-        var stylesheet = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css, cssPath).Stylesheet;
+        var (registry, parsed) = LoadStylesheet(cssPath);
         var cascade = new Cascade(registry);
         using var projection = new TerminalGuiProjection { TextSelector = StrataText.ForNode };
 
@@ -242,17 +242,46 @@ public sealed class StrataInteractiveHost
 
         if (Console.IsOutputRedirected || Console.IsInputRedirected)
         {
-            Rebind();
-            var view = projection.Project(root, cascade.Compute(root, stylesheet));
-            return $"Strata interactive (headless): projected {projection.LiveViewCount} views, " +
-                   $"root has {view.SubViews.Count} children. Run in a real terminal for the UI.";
+            return RunHeadless(root, parsed, cascade, projection, Rebind);
         }
 
-        return host.RunLoop(stylesheet, cascade, projection, Rebind);
+        return host.RunLoop(parsed, cascade, projection, Rebind);
     }
 
+    /// <summary>Read and parse the stylesheet with the registry the host cascades with.</summary>
+    internal static (IPropertyRegistry Registry, CssParseResult Parsed) LoadStylesheet(string cssPath)
+    {
+        var registry = StylingProperties.CreateRegistry();
+        LayoutProperties.RegisterAll(registry);
+        InteractionProperties.RegisterAll(registry);
+        var css = File.ReadAllText(cssPath);
+        return (registry, new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse(css, cssPath));
+    }
+
+    /// <summary>Project once and describe the result, followed by the stylesheet's diagnostics,
+    /// one per line (<c>path:line:column: message</c>).</summary>
+    internal static string RunHeadless(
+        StrataElement root,
+        CssParseResult parsed,
+        Cascade cascade,
+        TerminalGuiProjection projection,
+        Action rebind)
+    {
+        rebind();
+        var view = projection.Project(root, cascade.Compute(root, parsed.Stylesheet));
+        var summary = $"Strata interactive (headless): projected {projection.LiveViewCount} views, " +
+                      $"root has {view.SubViews.Count} children. Run in a real terminal for the UI.";
+        return parsed.Diagnostics.Count == 0
+            ? summary
+            : summary + Environment.NewLine + DiagnosticsText(parsed.Diagnostics);
+    }
+
+    /// <summary>The diagnostics, one per line, as <see cref="CssDiagnostic.ToString"/> gives them.</summary>
+    internal static string DiagnosticsText(IReadOnlyList<CssDiagnostic> diagnostics)
+        => string.Join(Environment.NewLine, diagnostics.Select(d => d.ToString()));
+
     private string RunLoop(
-        IStylesheet stylesheet,
+        CssParseResult parsed,
         Cascade cascade,
         TerminalGuiProjection projection,
         Action rebind)
@@ -273,7 +302,7 @@ public sealed class StrataInteractiveHost
 
             // The first frame is a full cascade; each store-driven repaint updates it with the
             // tree changes since (rebound attributes and classes, mutations made by handlers).
-            var tracker = new StrataCascadeTracker(cascade, stylesheet, _root);
+            var tracker = new StrataCascadeTracker(cascade, parsed.Stylesheet, _root);
 
             void Render()
             {
@@ -292,6 +321,30 @@ public sealed class StrataInteractiveHost
             var initial = tracker.Refresh();
             var rootView = projection.Project(_root, initial);
             window.Add(rootView);
+
+            // The stylesheet's problems stay on screen, below the UI, until the file is fixed: the
+            // full-screen app hides anything written to the console before it started (the live
+            // host lists them after every frame for the same reason).
+            if (parsed.Diagnostics.Count > 0)
+            {
+                var lines = Math.Min(parsed.Diagnostics.Count, MaxDiagnosticLines);
+                var text = DiagnosticsText(parsed.Diagnostics.Take(lines).ToArray());
+                if (parsed.Diagnostics.Count > lines)
+                {
+                    text += Environment.NewLine + $"… and {parsed.Diagnostics.Count - lines} more stylesheet problems";
+                    lines++;
+                }
+
+                window.Add(new Label
+                {
+                    HotKeySpecifier = new System.Text.Rune(0xFFFF), // an '_' in a message is text
+                    Text = text,
+                    X = 0,
+                    Y = Pos.AnchorEnd(lines),
+                    Width = Dim.Fill(),
+                    Height = lines,
+                });
+            }
             interaction.Reconcile(_root, initial);
             WireWidgetEvents(projection);
 

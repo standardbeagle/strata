@@ -63,6 +63,10 @@ internal sealed class AttributeMatcher
     public AttrOp Op { get; init; }
     public string? Value { get; init; }
 
+    /// <summary>The <c>i</c> flag (<c>[a=b i]</c>): compare ASCII case-insensitively. <see cref="Value"/>
+    /// is then stored ASCII-lowercased.</summary>
+    public bool IgnoreCase { get; init; }
+
     /// <summary>The operand as a number: always set for the comparison ops, set for '=' when the
     /// operand was written as a bare number.</summary>
     public ExactNumber? Number { get; init; }

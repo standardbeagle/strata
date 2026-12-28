@@ -49,14 +49,14 @@ public sealed class TrackListPropertyDescriptor : IPropertyDescriptor
     public IPropertyValue Initial => TrackListValue.Empty;
 
     /// <inheritdoc/>
-    /// <remarks>Empty text and <c>none</c> (lower case only) parse to
+    /// <remarks>Empty text and <c>none</c> (ASCII case-insensitive, as every CSS keyword) parse to
     /// <see cref="TrackListValue.Empty"/>.</remarks>
     /// <exception cref="FormatException">A track is not a non-negative length (cells, <c>%</c>,
     /// <c>fr</c> or <c>auto</c>).</exception>
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var text = source.Trim();
-        if (text.IsEmpty || text.SequenceEqual("none"))
+        if (text.IsEmpty || text.Equals("none", StringComparison.OrdinalIgnoreCase))
         {
             return TrackListValue.Empty;
         }

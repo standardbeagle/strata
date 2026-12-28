@@ -119,6 +119,30 @@ public sealed class StrataCascadeTrackerTests
     }
 
     [Fact]
+    public void Moving_an_element_between_parents_updates_like_a_fresh_compute()
+    {
+        var registry = DslStylesheet.CreateRegistry();
+        var sheet = Parse(registry);
+        var root = new StrataElement("Stack");
+        var left = BuildTree(out var texts);
+        var right = new StrataElement("Stack");
+        right.Add(new StrataElement("Text"));
+        root.Add(left).Add(right);
+        var tracker = new StrataCascadeTracker(new Cascade(registry), sheet, root);
+        tracker.Refresh();
+
+        // The last Text leaves `left` (its new last child gains :last-child) and becomes the last
+        // child of `right`.
+        right.Add(texts[^1]);
+        var result = tracker.Refresh();
+
+        tracker.UpdateCount.Should().Be(1);
+        left.Children.Should().NotContain(texts[^1]);
+        AssertSameAsFreshCompute(result, root, new Cascade(registry).Compute(root, sheet));
+        result.GetMatchedRules(texts[^2]).Select(a => a.Rule.SourceOrder).Should().Contain(5);
+    }
+
+    [Fact]
     public void A_rebind_rematches_only_the_rebound_element()
     {
         // No combinators or structural pseudo-classes: a change re-matches its node only.
