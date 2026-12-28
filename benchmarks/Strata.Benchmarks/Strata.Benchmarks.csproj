@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- BenchmarkDotNet suite (tech-design §10.4). Not packed, not a test project; docs/benchmarks.md
+       says how to run it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- BenchmarkDotNet derives a runner type from each benchmark class: they stay public and unsealed.
+         CA5394: seeded System.Random is the point (reproducible workloads), not security. -->
+    <NoWarn>$(NoWarn);CA1001;CA1515;CA1707;CA1822;CA1852;CA2007;CA1303;CA5394;CA1062</NoWarn>
+    <Optimize>true</Optimize>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Strata.Core\Strata.Core.csproj" />
+    <ProjectReference Include="..\..\src\Strata.Css\Strata.Css.csproj" />
+    <ProjectReference Include="..\..\src\Strata.Properties.Styling\Strata.Properties.Styling.csproj" />
+    <ProjectReference Include="..\..\src\Strata.Layout.Yoga\Strata.Layout.Yoga.csproj" />
+    <ProjectReference Include="..\..\src\Strata.Render.Spectre\Strata.Render.Spectre.csproj" />
+  </ItemGroup>
+</Project>

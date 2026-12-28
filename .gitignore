@@ -45,6 +45,9 @@ Thumbs.db
 # tman run logs
 /.tman/
 
+# BenchmarkDotNet output
+BenchmarkDotNet.Artifacts/
+
 # tman shims
 /test
 /test.cmd

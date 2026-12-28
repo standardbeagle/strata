@@ -34,7 +34,12 @@ public sealed class CascadeIndexAndUpdateTests
         ":is(:last-of-type + *)",
     ];
 
-    private static readonly string[] HasPseudos = [":has(.p)", ":has(> b)", ":has(+ .q)", ":has(~ c .r)"];
+    private static readonly string[] HasPseudos =
+    [
+        ":has(.p)", ":has(> b)", ":has(+ .q)", ":has(~ c .r)",
+        ":has(> b:first-child)", ":has(.p:not(.q))", ":has(.q:has(+ b))", ":has(~ .p:focused)",
+        ":has(:is(.p c))", ":has(> .q + .r)", ":has(b:hovered > .p)",
+    ];
 
     private readonly ITestOutputHelper _output;
 
@@ -51,8 +56,13 @@ public sealed class CascadeIndexAndUpdateTests
         /// <summary>Combinators and structural pseudo-classes, no <c>:has()</c>.</summary>
         Structural,
 
-        /// <summary>Some rules use <c>:has()</c>: every update recomputes the whole tree.</summary>
+        /// <summary>Some rules use <c>:has()</c>: a structure change recomputes the whole tree, a
+        /// state change the ancestors' and earlier siblings' reach.</summary>
         WithHas,
+
+        /// <summary>As <see cref="WithHas"/>, changing only classes, pseudo-states and
+        /// attributes, so every update takes the bounded <c>:has()</c> path.</summary>
+        WithHasStateChanges,
 
         /// <summary>Some rules come from a language with no summary: universal, unbounded.</summary>
         WithOpaque,
@@ -66,6 +76,7 @@ public sealed class CascadeIndexAndUpdateTests
     [InlineData(SheetShape.NoCombinators)]
     [InlineData(SheetShape.Structural)]
     [InlineData(SheetShape.WithHas)]
+    [InlineData(SheetShape.WithHasStateChanges)]
     [InlineData(SheetShape.WithOpaque)]
     [InlineData(SheetShape.Siblings)]
     public void Indexed_compute_equals_a_scan_of_every_rule_and_update_equals_compute(SheetShape shape)
@@ -87,7 +98,7 @@ public sealed class CascadeIndexAndUpdateTests
             for (var b = 0; b < 12; b++)
             {
                 var detached = new List<TestNode>();
-                var batch = Mutate(rnd, root, rnd.Next(1, 5), detached);
+                var batch = Mutate(rnd, root, rnd.Next(1, 5), detached, stateOnly: shape == SheetShape.WithHasStateChanges);
                 current = engine.Update(current, batch);
                 batches++;
                 changes += batch.Count;
@@ -112,6 +123,7 @@ public sealed class CascadeIndexAndUpdateTests
     [InlineData(SheetShape.Structural)]
     [InlineData(SheetShape.Siblings)]
     [InlineData(SheetShape.WithHas)]
+    [InlineData(SheetShape.WithHasStateChanges)]
     public void Update_equals_compute_on_deep_trees(SheetShape shape)
     {
         // Depth >= 200: a spine with short side branches, so descendant combinators, inherited
@@ -129,7 +141,7 @@ public sealed class CascadeIndexAndUpdateTests
             for (var b = 0; b < 8; b++)
             {
                 var detached = new List<TestNode>();
-                var batch = Mutate(rnd, root, rnd.Next(1, 5), detached);
+                var batch = Mutate(rnd, root, rnd.Next(1, 5), detached, stateOnly: shape == SheetShape.WithHasStateChanges);
                 current = engine.Update(current, batch);
                 var context = $"deep tree {t} batch {b}: {Describe(batch)}";
                 AssertSame(engine.Compute(root, sheet), current, Attached(root), context);
@@ -208,7 +220,54 @@ public sealed class CascadeIndexAndUpdateTests
     }
 
     [Fact]
-    public void Update_with_has_recomputes_everything_and_stays_correct()
+    public void Update_with_has_recomputes_only_the_changed_nodes_ancestors_reach()
+    {
+        // 40 tables of 25 rows of 4 cells; "Row:has(.error)" and "Table:has(Row:focused) Cell".
+        // A class change on a cell can change its row (via :has) and, through its table, the
+        // table's cells: not the other 39 tables.
+        var root = new TestNode("App");
+        var cells = new List<TestNode>();
+        for (var t = 0; t < 40; t++)
+        {
+            var table = new TestNode("Table");
+            for (var r = 0; r < 25; r++)
+            {
+                var row = new TestNode("Row");
+                for (var c = 0; c < 4; c++)
+                {
+                    var cell = new TestNode("Cell");
+                    row.Add(cell);
+                    cells.Add(cell);
+                }
+
+                table.Add(row);
+            }
+
+            root.Add(table);
+        }
+
+        var counter = new Counter();
+        var sheet = Counted(Sheet("Cell { width: c } Row:has(.error) { color: red } Table:has(Row:focused) Cell { width: hot } .error { width: e }"), counter);
+        var engine = new Cascade(Registry());
+        var prior = engine.Compute(root, sheet);
+        var computeCalls = counter.Calls;
+
+        var target = cells[(20 * 100) + 50];
+        counter.Calls = 0;
+        var updated = engine.Update(prior, [target.SetClass("error", true)]);
+        var updateCalls = counter.Calls;
+
+        var nodes = Attached(root).ToList();
+        AssertSame(engine.Compute(root, sheet), updated, nodes, "class change under :has");
+        updated.GetComputed<StringValue>(target.Parent!, "color").Text.Should().Be("red");
+        _output.WriteLine($"Compute {computeCalls}; Update after a class change under :has() {updateCalls} Matches calls");
+
+        // The cell, its row, its table and the table's 100 cells; before, all 5,041 nodes.
+        (updateCalls * 20).Should().BeLessThan(computeCalls);
+    }
+
+    [Fact]
+    public void Update_with_has_restyles_an_ancestor_when_a_descendant_changes()
     {
         var root = new TestNode("a");
         var child = new TestNode("b");
@@ -311,8 +370,12 @@ public sealed class CascadeIndexAndUpdateTests
     [InlineData(".q ~ .p:first-child", null, null, "p", SelectorReach.PrecedingSiblings | SelectorReach.SiblingPosition)]
     [InlineData("a:is(.p + b):empty", "a", null, "", SelectorReach.PrecedingSiblings | SelectorReach.ChildPresence)]
     [InlineData("a:nth-child(2)", "a", null, "", SelectorReach.SiblingPosition)]
-    [InlineData("a:has(.p)", "a", null, "", SelectorReach.Unbounded)]
-    [InlineData(":not(:has(b))", null, null, "", SelectorReach.Unbounded)]
+    [InlineData("a:has(.p)", "a", null, "", SelectorReach.Descendants)]
+    [InlineData(":not(:has(b))", null, null, "", SelectorReach.Descendants)]
+    [InlineData("a:has(+ .p) b", "b", null, "", SelectorReach.Ancestors | SelectorReach.FollowingSiblings)]
+    [InlineData("a:has(> b:first-child, ~ c .p:not(.q))", "a", null, "", SelectorReach.Descendants | SelectorReach.FollowingSiblings)]
+    [InlineData("a:has(.p:has(~ b))", "a", null, "", SelectorReach.Descendants)]
+    [InlineData("a:has(:is(.p b))", "a", null, "", SelectorReach.Unbounded)]
     public void Css_selectors_summarise_their_subject_and_reach(string source, string? kind, string? id, string classes, SelectorReach reach)
     {
         var summary = ((ISummarizedSelector)Css.Parse(source)).Summary;
@@ -510,7 +573,7 @@ public sealed class CascadeIndexAndUpdateTests
 
     private static string GenSelector(Random rnd, SheetShape shape)
     {
-        var allowHas = shape == SheetShape.WithHas;
+        var allowHas = shape is SheetShape.WithHas or SheetShape.WithHasStateChanges;
         var sb = new StringBuilder(GenCompound(rnd, allowHas));
         if (shape == SheetShape.NoCombinators)
         {
@@ -557,14 +620,14 @@ public sealed class CascadeIndexAndUpdateTests
         return new Stylesheet(rules, version: 1);
     }
 
-    private static List<TreeChange> Mutate(Random rnd, TestNode root, int count, List<TestNode> detached)
+    private static List<TreeChange> Mutate(Random rnd, TestNode root, int count, List<TestNode> detached, bool stateOnly = false)
     {
         var changes = new List<TreeChange>();
         for (var i = 0; i < count; i++)
         {
             var nodes = Attached(root).ToList();
             var node = nodes[rnd.Next(nodes.Count)];
-            switch (rnd.Next(6))
+            switch (stateOnly ? rnd.Next(3) : rnd.Next(6))
             {
                 case 0:
                     var cls = Classes[rnd.Next(Classes.Length)];

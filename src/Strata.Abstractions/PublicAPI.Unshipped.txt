@@ -129,12 +129,15 @@ Strata.SelectorKeys.IsAny.get -> bool
 Strata.SelectorKeys.Kind.get -> string?
 Strata.SelectorKeys.SelectorKeys(string? kind, string? id, System.Collections.Generic.IReadOnlyList<string!>? classes) -> void
 Strata.SelectorPath
-Strata.SelectorPath.SelectorPath(Strata.SelectorKeys! source, System.Collections.Generic.IReadOnlyList<Strata.SelectorStep!>! steps) -> void
+Strata.SelectorPath.SelectorPath(Strata.SelectorKeys! source, System.Collections.Generic.IReadOnlyList<Strata.SelectorStep!>! steps, bool sourceReadsBelow = false) -> void
+Strata.SelectorPath.SourceReadsBelow.get -> bool
 Strata.SelectorPath.Source.get -> Strata.SelectorKeys!
 Strata.SelectorPath.Steps.get -> System.Collections.Generic.IReadOnlyList<Strata.SelectorStep!>!
 Strata.SelectorReach
 Strata.SelectorReach.Ancestors = 1 -> Strata.SelectorReach
 Strata.SelectorReach.ChildPresence = 8 -> Strata.SelectorReach
+Strata.SelectorReach.Descendants = 16 -> Strata.SelectorReach
+Strata.SelectorReach.FollowingSiblings = 32 -> Strata.SelectorReach
 Strata.SelectorReach.None = 0 -> Strata.SelectorReach
 Strata.SelectorReach.PrecedingSiblings = 2 -> Strata.SelectorReach
 Strata.SelectorReach.SiblingPosition = 4 -> Strata.SelectorReach

@@ -178,41 +178,49 @@ internal static class SelectorMatcher
         // Under :has() the answer depends on the anchor too.
         var key = anchor is null ? selector.LevelKey(level) : (selector.LevelKey(level), anchor);
         var found = false;
-        List<MemoCell>? passed = null;
-        for (var cursor = Above(start, stop); cursor is not null; cursor = Above(cursor.Parent, stop))
+
+        // The cells passed on the way up, on a per-thread list shared by nested calls (each
+        // works above the depth it found), so asking allocates only the cells themselves.
+        var passed = t_passed ??= new List<MemoCell>();
+        var bottom = passed.Count;
+        try
         {
-            var cell = scope.GetOrAdd(key, cursor, NewCell);
-            if (cell.State != MemoCell.Unknown)
+            for (var cursor = Above(start, stop); cursor is not null; cursor = Above(cursor.Parent, stop))
             {
-                found = cell.State == MemoCell.Yes;
-                break;
+                var cell = scope.GetOrAdd(key, cursor, NewCell);
+                if (cell.State != MemoCell.Unknown)
+                {
+                    found = cell.State == MemoCell.Yes;
+                    break;
+                }
+
+                passed.Add(cell);
+
+                t_memoDepth++;
+                try
+                {
+                    found = MatchesFrom(selector, level, cursor, pseudos, anchor);
+                }
+                finally
+                {
+                    t_memoDepth--;
+                }
+
+                if (found)
+                {
+                    break;
+                }
             }
 
-            (passed ??= new List<MemoCell>()).Add(cell);
-
-            t_memoDepth++;
-            try
+            var state = found ? MemoCell.Yes : MemoCell.No;
+            for (var i = bottom; i < passed.Count; i++)
             {
-                found = MatchesFrom(selector, level, cursor, pseudos, anchor);
-            }
-            finally
-            {
-                t_memoDepth--;
-            }
-
-            if (found)
-            {
-                break;
+                passed[i].State = state;
             }
         }
-
-        if (passed is not null)
+        finally
         {
-            var state = found ? MemoCell.Yes : MemoCell.No;
-            foreach (var cell in passed)
-            {
-                cell.State = state;
-            }
+            passed.RemoveRange(bottom, passed.Count - bottom);
         }
 
         return found;
@@ -222,6 +230,9 @@ internal static class SelectorMatcher
     /// <paramref name="stop"/> (the parent of a <c>:has()</c> anchor; null outside one).</summary>
     private static ITreeNode? Above(ITreeNode? node, ITreeNode? stop)
         => node is null || (stop is not null && (ReferenceEquals(node, stop) || node.Equals(stop))) ? null : node;
+
+    [ThreadStatic]
+    private static List<MemoCell>? t_passed;
 
     private static readonly Func<MemoCell> NewCell = static () => new MemoCell();
 

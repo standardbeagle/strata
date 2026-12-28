@@ -120,8 +120,22 @@ public enum SelectorReach
     /// <summary>Whether the candidate has children (<c>:empty</c>), not their state.</summary>
     ChildPresence = 8,
 
-    /// <summary>Anything else, or unknown (<c>:has()</c>, a custom pseudo-class): any change
-    /// anywhere may change the match.</summary>
+    /// <summary>The state of the descendants of a node the selector reads (<c>:has()</c> whose
+    /// argument starts with a descendant or child combinator, e.g. <c>Row:has(.error)</c>): a
+    /// change to a node's state counts as a change to each of its ancestors for the compound that
+    /// holds the <c>:has()</c>. What is below such a node is read, not described, so an insertion
+    /// or removal anywhere recomputes the whole tree.</summary>
+    Descendants = 16,
+
+    /// <summary>The state of the later siblings, and of their descendants, of a node the selector
+    /// reads (<c>:has(+ x)</c>, <c>:has(~ x)</c>): a change to a node's state counts as a change
+    /// to the earlier siblings of the node and of each of its ancestors. An insertion or removal
+    /// anywhere recomputes the whole tree.</summary>
+    FollowingSiblings = 32,
+
+    /// <summary>Anything else, or unknown (a custom pseudo-class, a <c>:has()</c> whose argument
+    /// reads outside the anchor's descendants and later siblings): any change anywhere may change
+    /// the match.</summary>
     Unbounded = 1 << 30,
 }
 
@@ -289,14 +303,15 @@ public sealed record SelectorStep(SelectorCombinator Combinator, SelectorKeys Ta
 public sealed class SelectorPath
 {
     /// <summary>Create a path.</summary>
-    /// <param name="source">What the read node must satisfy. The cascade uses only its
-    /// <see cref="SelectorKeys.Kind"/> to choose paths, since a node's kind does not change while
-    /// it is in the tree but its classes and attributes may be what changed.</param>
+    /// <param name="source">What the read node must satisfy: the cascade starts the path only at
+    /// a node with its kind, id and classes (a class the change toggles counts as present).</param>
     /// <param name="steps">The steps from the read node to the subject; not empty.</param>
+    /// <param name="sourceReadsBelow">Whether the source compound reads below or after the read
+    /// node (see <see cref="SourceReadsBelow"/>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="steps"/> is
     /// <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="steps"/> is empty.</exception>
-    public SelectorPath(SelectorKeys source, IReadOnlyList<SelectorStep> steps)
+    public SelectorPath(SelectorKeys source, IReadOnlyList<SelectorStep> steps, bool sourceReadsBelow = false)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(steps);
@@ -307,7 +322,16 @@ public sealed class SelectorPath
 
         Source = source;
         Steps = steps;
+        SourceReadsBelow = sourceReadsBelow;
     }
+
+    /// <summary>
+    /// Whether the source compound reads the state of the read node's descendants or later
+    /// siblings (it holds a <c>:has()</c>, see <see cref="SelectorReach.Descendants"/>): a change
+    /// below or after a node can change whether that node satisfies the compound, so the cascade
+    /// follows this path from such a node too. Paths without it start only at the changed node.
+    /// </summary>
+    public bool SourceReadsBelow { get; }
 
     /// <summary>What the read node must satisfy.</summary>
     public SelectorKeys Source { get; }

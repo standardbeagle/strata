@@ -29,14 +29,31 @@ public sealed class TreeQueryScope : IDisposable
     [ThreadStatic]
     private static TreeQueryScope? t_current;
 
+    // The last closed scope, kept for the thread's next query so its tables keep their capacity
+    // instead of regrowing from empty on every cascade (most of a cascade's allocations otherwise).
+    [ThreadStatic]
+    private static TreeQueryScope? t_spare;
+
+    // A spare keeps at most this many entries' worth of capacity per table, so one huge tree
+    // does not pin its tables for the life of the thread.
+    private const int RetainedCapacity = 8192;
+
     private readonly Dictionary<ITreeNode, SiblingTable> _byParent = new();
     private readonly Dictionary<(object Key, ITreeNode Node), object> _memo = new();
-    private readonly TreeQueryScope? _outer;
+    private TreeQueryScope? _outer;
     private int _depth;
 
-    private TreeQueryScope(TreeQueryScope? outer)
+    private TreeQueryScope()
     {
-        _outer = outer;
+    }
+
+    /// <summary>The spare scope if there is one, else a new one; either has an empty cache.</summary>
+    private static TreeQueryScope Rent(TreeQueryScope? outer)
+    {
+        var scope = t_spare ?? new TreeQueryScope();
+        t_spare = null;
+        scope._outer = outer;
+        return scope;
     }
 
     /// <summary>The scope open on this thread, or <see langword="null"/> if none is.</summary>
@@ -49,7 +66,7 @@ public sealed class TreeQueryScope : IDisposable
     /// <returns>The scope open on this thread; dispose it once per <see cref="Begin"/>.</returns>
     public static TreeQueryScope Begin()
     {
-        var scope = t_current ??= new TreeQueryScope(outer: null);
+        var scope = t_current ??= Rent(outer: null);
         scope._depth++;
         return scope;
     }
@@ -61,7 +78,11 @@ public sealed class TreeQueryScope : IDisposable
     /// </summary>
     /// <returns>The new scope; dispose it before the scope that was open before.</returns>
     public static TreeQueryScope BeginIsolated()
-        => t_current = new TreeQueryScope(t_current) { _depth = 1 };
+    {
+        var scope = Rent(outer: t_current);
+        scope._depth = 1;
+        return t_current = scope;
+    }
 
     /// <summary>Leave the scope; the last dispose of a scope drops its cache.</summary>
     public void Dispose()
@@ -76,6 +97,8 @@ public sealed class TreeQueryScope : IDisposable
         {
             _byParent.Clear();
             _memo.Clear();
+            _byParent.TrimExcess(Math.Min(_byParent.EnsureCapacity(0), RetainedCapacity));
+            _memo.TrimExcess(Math.Min(_memo.EnsureCapacity(0), RetainedCapacity));
             if (ReferenceEquals(t_current, this))
             {
                 // Skip an outer scope that was disposed early, while this one was open.
@@ -86,6 +109,8 @@ public sealed class TreeQueryScope : IDisposable
                 }
 
                 t_current = outer;
+                _outer = null;
+                t_spare = this;
             }
         }
     }

@@ -1,0 +1,59 @@
+name: benchmarks
+
+# Runs the BenchmarkDotNet suite (benchmarks/Strata.Benchmarks, docs/benchmarks.md) on demand only:
+# shared CI runners are too noisy for per-push timing, and a full run takes tens of minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: 'BenchmarkDotNet --filter (e.g. "*Update*")'
+        required: false
+        default: '*'
+      job:
+        description: 'BenchmarkDotNet --job (default, short, medium)'
+        required: false
+        default: 'short'
+      runtimes:
+        description: 'BenchmarkDotNet --runtimes (e.g. "net10.0 nativeaot10.0"); empty = the host runtime'
+        required: false
+        default: ''
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  bench:
+    name: benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Run
+        env:
+          FILTER: ${{ inputs.filter }}
+          JOB: ${{ inputs.job }}
+          RUNTIMES: ${{ inputs.runtimes }}
+        run: |
+          set -e
+          args=(--filter "$FILTER" --job "$JOB")
+          if [ -n "$RUNTIMES" ]; then
+            # shellcheck disable=SC2206
+            args+=(--runtimes $RUNTIMES)
+          fi
+          dotnet run -c Release --project benchmarks/Strata.Benchmarks -- "${args[@]}"
+          cat BenchmarkDotNet.Artifacts/results/*-report-github.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: BenchmarkDotNet.Artifacts/

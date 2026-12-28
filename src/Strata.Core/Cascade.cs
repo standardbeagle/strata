@@ -32,8 +32,9 @@ namespace Strata.Core;
 /// (<see cref="SelectorSummary.Paths"/>; CSS selectors do), they are merged into one trie and a
 /// changed node N re-cascades N plus the nodes its paths reach:</para>
 /// <list type="bullet">
-/// <item>Paths start only at a node whose kind the read compound names (or at any node, for a
-/// compound with no type). Each step lands only on nodes that satisfy the next compound's kind, id
+/// <item>Paths start only at a node with the read compound's kind, id and classes (any kind, for
+/// a compound with no type; a class the batch toggles counts as present, since the node may have
+/// had it before). Each step lands only on nodes that satisfy the next compound's kind, id
 /// and classes, the last step on the subject's. <c>A + B</c> reaches N's next sibling if it is a
 /// <c>B</c>; <c>A ~ .b</c> reaches the later siblings with class <c>b</c>; <c>A + B C</c> the
 /// <c>C</c> descendants of the next sibling; <c>A C</c> the <c>C</c> descendants of N.</item>
@@ -57,8 +58,17 @@ namespace Strata.Core;
 /// <see cref="SelectorReach.PrecedingSiblings"/> also N's later siblings (and, with ancestors,
 /// their descendants), and on removal every remaining child of the old parent. Conservative
 /// fallbacks to a full recompute: any rule whose selector gives no summary or reports
-/// <see cref="SelectorReach.Unbounded"/> (<c>:has()</c>, a caller-registered pseudo-class, a CSS
-/// <c>[expr]</c> predicate, JSONPath), removal of the root, and a changed stylesheet.</para>
+/// <see cref="SelectorReach.Unbounded"/> (a caller-registered pseudo-class, a CSS <c>[expr]</c>
+/// predicate, JSONPath, a
+/// <c>:has()</c> whose argument reads outside its region), removal of the root, and a changed
+/// stylesheet.</para>
+/// <para><b><c>:has()</c></b> (<see cref="SelectorReach.Descendants"/>,
+/// <see cref="SelectorReach.FollowingSiblings"/>). The compound holding a <c>:has()</c> reads
+/// the state of nodes below (or after) the node it lands on. After a class, pseudo-state or
+/// attribute change on N, each ancestor A of N (and, for <c>:has(+ x)</c>/<c>:has(~ x)</c>, each
+/// earlier sibling of N and of its ancestors) is recomputed, and the paths whose source compound
+/// holds a <c>:has()</c> (<see cref="SelectorPath.SourceReadsBelow"/>) are followed out of A. <b>Conservative:</b> an
+/// insertion or removal in a batch under such a sheet recomputes the whole tree.</para>
 /// <para>Inherited values need no invalidation: a result stores only each node's own winning
 /// declarations and resolves inheritance on read from the nearest declaring ancestor, memoised per
 /// (ancestor, property) for the life of that result (a thread-safe memo: results may be read
@@ -101,7 +111,7 @@ public sealed class Cascade : ICascade
         // before the tree last changed.
         using (TreeQueryScope.BeginIsolated())
         {
-            var walk = new SubtreeWalk(index, byNode);
+            var walk = new SubtreeWalk(index, byNode, fresh: true);
             walk.Subtree(root);
         }
 
@@ -149,10 +159,23 @@ public sealed class Cascade : ICascade
             return Compute(cr.Root, nextSheet);
         }
 
+        // A :has() reads what is below or after a node: the structure there is not described,
+        // so an insertion or removal recomputes everything.
+        if ((reach & (SelectorReach.Descendants | SelectorReach.FollowingSiblings)) != 0)
+        {
+            foreach (var change in treeChanges)
+            {
+                if (change is TreeChange.Inserted or TreeChange.Removed)
+                {
+                    return Compute(cr.Root, nextSheet);
+                }
+            }
+        }
+
         // The tree already has its new shape, so one scope serves the plan's sibling lookups and
         // the re-cascade: its own scope, not the caller's, whose answers may predate the changes.
         using var scope = TreeQueryScope.BeginIsolated();
-        var plan = new Invalidation(cr, reach, index.Paths);
+        var plan = new Invalidation(cr, reach, index.Paths, ToggledClasses(treeChanges));
         foreach (var change in treeChanges)
         {
             ArgumentNullException.ThrowIfNull(change, nameof(treeChanges));
@@ -170,7 +193,7 @@ public sealed class Cascade : ICascade
         }
 
         {
-            var walk = new SubtreeWalk(index, byNode);
+            var walk = new SubtreeWalk(index, byNode, fresh: false);
             foreach (var (node, subtree) in plan.Roots)
             {
                 if (subtree)
@@ -185,6 +208,22 @@ public sealed class Cascade : ICascade
         }
 
         return new CascadeResult(cr.Root, byNode, _properties, nextSheet, cr.StylesheetVersion);
+    }
+
+    // Every class a batch adds or removes: a node's classes before the batch differ from its
+    // classes now only by these.
+    private static HashSet<string>? ToggledClasses(IReadOnlyList<TreeChange> changes)
+    {
+        HashSet<string>? toggled = null;
+        foreach (var change in changes)
+        {
+            if (change is TreeChange.ClassChanged classChanged)
+            {
+                (toggled ??= new HashSet<string>(StringComparer.Ordinal)).Add(classChanged.Class);
+            }
+        }
+
+        return toggled;
     }
 
     private RuleIndex IndexFor(IStylesheet stylesheet)
@@ -222,12 +261,17 @@ public sealed class Cascade : ICascade
         }
     }
 
-    internal static NodeResult ComputeNode(ITreeNode node, ITreeNode? parent, RuleIndex index, List<int> candidates, AncestorFilter? ancestors)
+    /// <summary>Match <paramref name="node"/> against its candidate rules and pick each property's
+    /// winning declaration. The work lists are reused from node to node; the result keeps exact-size
+    /// arrays only, so a node costs its matched rules and winning declarations and little else.</summary>
+    internal static NodeResult ComputeNode(ITreeNode node, ITreeNode? parent, RuleIndex index, NodeScratch scratch, AncestorFilter? ancestors)
     {
-        var matched = new List<MatchedRule>();
+        var matched = scratch.Matched;
+        matched.Clear();
 
         // Candidates come back in stylesheet order, so the matched list (and the unstable sort
         // below) sees rules in the same order a scan of every rule would.
+        var candidates = scratch.Candidates;
         index.Candidates(node, candidates);
         var rules = index.Rules;
         var required = index.Ancestors;
@@ -248,44 +292,160 @@ public sealed class Cascade : ICascade
             }
         }
 
+        if (matched.Count == 0)
+        {
+            return new NodeResult(parent, Array.Empty<RuleApplication>(), Array.Empty<Winner>());
+        }
+
         matched.Sort(RulePrecedenceComparer.Instance);
 
-        var winning = new Dictionary<string, ResolvedDeclaration>(StringComparer.Ordinal);
+        // Nodes that match the same rules in the same order get the same winners: share one
+        // immutable pair of arrays between them (most rows of a table, most cells of a column).
+        if (scratch.TryShared(matched, out var shared))
+        {
+            return new NodeResult(parent, shared.MatchedOrdered, shared.Winning);
+        }
 
         // Walk every (rule, declaration) pair; track per-property best per CompareForProperty.
+        var winners = scratch.Winners;
+        var slots = scratch.Slots;
+        winners.Clear();
+        slots.Clear();
         foreach (var mr in matched)
         {
             foreach (var d in mr.Rule.Declarations)
             {
                 var candidate = new ResolvedDeclaration(mr.Rule, d, mr.Specificity, mr.SourceOrder);
-                if (!winning.TryGetValue(d.Property, out var current))
+                if (!slots.TryGetValue(d.Property, out var slot))
                 {
-                    winning[d.Property] = candidate;
+                    slots[d.Property] = winners.Count;
+                    winners.Add(candidate);
                 }
-                else if (RulePrecedenceComparer.CompareForProperty(candidate, current) <= 0)
+                else if (RulePrecedenceComparer.CompareForProperty(candidate, winners[slot]) <= 0)
                 {
                     // A tie means the same rule (same importance, specificity and source order):
                     // the declaration later in the block wins (CSS Cascade 4 §6.1, order of
                     // appearance).
-                    winning[d.Property] = candidate;
+                    winners[slot] = candidate;
                 }
             }
         }
 
-        return new NodeResult(parent, matched, winning);
+        var applications = new RuleApplication[matched.Count];
+        for (var i = 0; i < applications.Length; i++)
+        {
+            applications[i] = new RuleApplication(matched[i].Rule, matched[i].Context);
+        }
+
+        var result = new NodeResult(parent, applications, NodeResult.Freeze(winners));
+        scratch.Share(matched, result);
+        return result;
+    }
+
+    /// <summary>Work lists <see cref="ComputeNode"/> reuses from node to node within a walk.</summary>
+    internal sealed class NodeScratch
+    {
+        public List<int> Candidates { get; } = new();
+
+        public List<MatchedRule> Matched { get; } = new();
+
+        public List<ResolvedDeclaration> Winners { get; } = new();
+
+        public Dictionary<string, int> Slots { get; } = new(StringComparer.Ordinal);
+
+        // Shared results by a hash of their matched-rule sequence. Bounded, so a walk over a tree
+        // whose nodes all match differently does not keep a second table of everything.
+        private const int MaxShared = 4096;
+        private readonly Dictionary<int, List<NodeResult>> _shared = new();
+        private int _sharedCount;
+
+        public bool TryShared(List<MatchedRule> matched, out NodeResult shared)
+        {
+            if (Shareable(matched, out var hash) && _shared.TryGetValue(hash, out var bucket))
+            {
+                foreach (var candidate in bucket)
+                {
+                    if (SameRules(candidate.MatchedOrdered, matched))
+                    {
+                        shared = candidate;
+                        return true;
+                    }
+                }
+            }
+
+            shared = null!;
+            return false;
+        }
+
+        public void Share(List<MatchedRule> matched, NodeResult result)
+        {
+            if (_sharedCount >= MaxShared || !Shareable(matched, out var hash))
+            {
+                return;
+            }
+
+            if (!_shared.TryGetValue(hash, out var bucket))
+            {
+                bucket = new List<NodeResult>(1);
+                _shared[hash] = bucket;
+            }
+
+            bucket.Add(result);
+            _sharedCount++;
+        }
+
+        // Only matches without captures are shared: a capture belongs to its node.
+        private static bool Shareable(List<MatchedRule> matched, out int hash)
+        {
+            var h = new HashCode();
+            foreach (var mr in matched)
+            {
+                if (mr.Context != MatchContext.Empty)
+                {
+                    hash = 0;
+                    return false;
+                }
+
+                h.Add(RuntimeHelpers.GetHashCode(mr.Rule));
+            }
+
+            hash = h.ToHashCode();
+            return true;
+        }
+
+        private static bool SameRules(RuleApplication[] stored, List<MatchedRule> matched)
+        {
+            if (stored.Length != matched.Count)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < stored.Length; i++)
+            {
+                if (!ReferenceEquals(stored[i].Rule, matched[i].Rule) || stored[i].Context != MatchContext.Empty)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     /// <summary>Computes nodes into a table, each at most once per walk.</summary>
     /// <remarks>Keeps an <see cref="AncestorFilter"/> of the current node's ancestors: a pre-order
     /// walk adds a node before its children and drops nodes as it leaves their subtrees, so the
     /// filter costs O(1) amortised per node; a single node elsewhere rebuilds it
-    /// from its ancestors (O(depth)), and siblings computed one after another share it.</remarks>
-    private sealed class SubtreeWalk(RuleIndex index, Dictionary<ITreeNode, NodeResult> byNode)
+    /// from its ancestors (O(depth)), and siblings computed one after another share it. On a fresh
+    /// table (<c>fresh</c>: a full cascade) the table itself records what was computed and walked,
+    /// since every walked node is computed as it is reached; an update's table holds the prior
+    /// results, so it keeps its own sets.</remarks>
+    private sealed class SubtreeWalk(RuleIndex index, Dictionary<ITreeNode, NodeResult> byNode, bool fresh)
     {
-        private readonly HashSet<ITreeNode> _computed = new();
-        private readonly HashSet<ITreeNode> _walked = new();
+        private readonly HashSet<ITreeNode>? _computed = fresh ? null : new();
+        private readonly HashSet<ITreeNode>? _walked = fresh ? null : new();
         private readonly Stack<ITreeNode> _pending = new();
-        private readonly List<int> _candidates = new();
+        private readonly NodeScratch _scratch = new();
         private readonly AncestorFilter? _filter = index.HasAncestorKeys ? new AncestorFilter() : null;
 
         public void Single(ITreeNode node) => Single(node, node.Parent);
@@ -293,9 +453,9 @@ public sealed class Cascade : ICascade
         private void Single(ITreeNode node, ITreeNode? parent)
         {
             _filter?.Align(parent);
-            if (_computed.Add(node))
+            if (_computed is null ? !byNode.ContainsKey(node) : _computed.Add(node))
             {
-                byNode[node] = ComputeNode(node, parent, index, _candidates, _filter);
+                byNode[node] = ComputeNode(node, parent, index, _scratch, _filter);
             }
         }
 
@@ -307,7 +467,7 @@ public sealed class Cascade : ICascade
             while (_pending.Count > 0)
             {
                 var node = _pending.Pop();
-                if (!_walked.Add(node))
+                if (_walked is null ? byNode.ContainsKey(node) : !_walked.Add(node))
                 {
                     continue; // its whole subtree was (or is being) walked already
                 }
@@ -344,19 +504,25 @@ public sealed class Cascade : ICascade
         private readonly bool _precedingSiblings;
         private readonly bool _siblingPosition;
         private readonly bool _childPresence;
+        private readonly bool _descendants;
+        private readonly bool _followingSiblings;
         private readonly HashSet<(ITreeNode Node, PathTrie.Node State)> _visited = new();
         private readonly Stack<(ITreeNode Node, PathTrie.Node State)> _work = new();
         private readonly Stack<ITreeNode> _descend = new();
         private readonly List<PathTrie.Node> _starts = new();
+        private readonly HashSet<string>? _toggled;
 
-        public Invalidation(CascadeResult prior, SelectorReach reach, PathTrie? paths)
+        public Invalidation(CascadeResult prior, SelectorReach reach, PathTrie? paths, HashSet<string>? toggled)
         {
             _prior = prior;
             _paths = paths;
+            _toggled = toggled;
             _ancestors = (reach & SelectorReach.Ancestors) != 0;
             _precedingSiblings = (reach & SelectorReach.PrecedingSiblings) != 0;
             _siblingPosition = (reach & SelectorReach.SiblingPosition) != 0;
             _childPresence = (reach & SelectorReach.ChildPresence) != 0;
+            _descendants = (reach & SelectorReach.Descendants) != 0;
+            _followingSiblings = (reach & SelectorReach.FollowingSiblings) != 0;
         }
 
         /// <summary>The nodes to recompute; <c>Subtree</c> means with all their descendants.</summary>
@@ -390,10 +556,58 @@ public sealed class Cascade : ICascade
                     if (IsAttached(node))
                     {
                         Affected(node);
+                        if (_descendants || _followingSiblings)
+                        {
+                            HasReaders(node);
+                        }
                     }
 
                     break;
             }
+        }
+
+        // A :has() compound landing on A reads the state of A's descendants (and, for '+' and
+        // '~' arguments, of A's later siblings and their descendants). To it, a change of node is
+        // a change of every such A: node's ancestors, and the earlier siblings of node and of
+        // each ancestor. Only state changes come here; structure changes recompute everything.
+        private void HasReaders(ITreeNode node)
+        {
+            for (var x = node; x is not null; x = x.Parent)
+            {
+                if (_descendants && !ReferenceEquals(x, node))
+                {
+                    ChangedBelow(x);
+                }
+
+                if (_followingSiblings && TreeQueryScope.TryLocate(x, out var siblings, out var index))
+                {
+                    for (var i = 0; i < index; i++)
+                    {
+                        ChangedBelow(siblings[i]);
+                    }
+                }
+            }
+        }
+
+        // What is below or after reader changed, not reader itself: a :has() on its own compound
+        // may now match differently (recompute it), and so may every :has() compound a path
+        // starts from (follow those paths). Without paths, as a change of reader.
+        private void ChangedBelow(ITreeNode reader)
+        {
+            if (_paths is null)
+            {
+                Affected(reader);
+                return;
+            }
+
+            Roots.Add((reader, false));
+            _paths.StartsReadingBelow(reader, _starts, _toggled);
+            foreach (var start in _starts)
+            {
+                _work.Push((reader, start));
+            }
+
+            Drain();
         }
 
         private void Inserted(ITreeNode node)
@@ -510,7 +724,7 @@ public sealed class Cascade : ICascade
             if (_paths is not null)
             {
                 Roots.Add((node, false));
-                _paths.Starts(node, _starts);
+                _paths.Starts(node, _starts, _toggled);
                 foreach (var start in _starts)
                 {
                     _work.Push((node, start));
@@ -561,7 +775,7 @@ public sealed class Cascade : ICascade
                 }
             }
 
-            _paths.Starts(removed, _starts);
+            _paths.Starts(removed, _starts, _toggled);
             foreach (var start in _starts)
             {
                 foreach (var edge in start.Edges)
@@ -713,19 +927,94 @@ public sealed class Cascade : ICascade
 
 internal sealed class NodeResult
 {
-    public NodeResult(ITreeNode? parent, List<MatchedRule> matchedOrdered, Dictionary<string, ResolvedDeclaration> winningByProperty)
+    // Up to this many winning declarations are searched in order; more are sorted by property
+    // name and binary-searched.
+    private const int LinearLimit = 8;
+
+    public NodeResult(ITreeNode? parent, RuleApplication[] matchedOrdered, Winner[] winning)
     {
         Parent = parent;
         MatchedOrdered = matchedOrdered;
-        WinningByProperty = winningByProperty;
+        Winning = winning;
     }
 
     /// <summary>The node's parent when it was cascaded: where a later removal took it from.</summary>
     public ITreeNode? Parent { get; }
 
-    public List<MatchedRule> MatchedOrdered { get; }
+    /// <summary>The matched rules, winner first. Shared between nodes: never mutated.</summary>
+    public RuleApplication[] MatchedOrdered { get; }
 
-    public Dictionary<string, ResolvedDeclaration> WinningByProperty { get; }
+    /// <summary>Each declared property's winning declaration (see <see cref="Freeze"/>). Shared
+    /// between nodes: never mutated.</summary>
+    public Winner[] Winning { get; }
+
+    /// <summary>The winners as an exact-size array: in first-declared order when short, sorted
+    /// by property name (ordinal) when longer than <see cref="LinearLimit"/>.</summary>
+    public static Winner[] Freeze(List<ResolvedDeclaration> winners)
+    {
+        var array = new Winner[winners.Count];
+        for (var i = 0; i < array.Length; i++)
+        {
+            array[i] = new Winner(winners[i].Rule, winners[i].Declaration);
+        }
+
+        if (array.Length > LinearLimit)
+        {
+            Array.Sort(array, static (a, b) => string.CompareOrdinal(a.Property, b.Property));
+        }
+
+        return array;
+    }
+
+    public bool TryGetWinning(string property, out Winner declaration)
+    {
+        var winning = Winning;
+        if (winning.Length <= LinearLimit)
+        {
+            foreach (var w in winning)
+            {
+                if (string.Equals(w.Property, property, StringComparison.Ordinal))
+                {
+                    declaration = w;
+                    return true;
+                }
+            }
+        }
+        else
+        {
+            int lo = 0, hi = winning.Length - 1;
+            while (lo <= hi)
+            {
+                var mid = lo + ((hi - lo) >> 1);
+                var c = string.CompareOrdinal(winning[mid].Property, property);
+                if (c == 0)
+                {
+                    declaration = winning[mid];
+                    return true;
+                }
+
+                if (c < 0)
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    hi = mid - 1;
+                }
+            }
+        }
+
+        declaration = default;
+        return false;
+    }
+}
+
+/// <summary>A property's winning declaration on a node and the rule it came from.</summary>
+internal readonly record struct Winner(IRule Rule, Declaration Declaration)
+{
+    public string Property => Declaration.Property;
+
+    public IPropertyValue Value => Declaration.Value;
 }
 
 internal sealed class CascadeResult : ICascadeResult
@@ -794,7 +1083,7 @@ internal sealed class CascadeResult : ICascadeResult
         for (var cursor = node; cursor is not null; cursor = cursor.Parent)
         {
             if (_byNode.TryGetValue(cursor, out var result)
-                && result.WinningByProperty.TryGetValue(property, out var declared))
+                && result.TryGetWinning(property, out var declared))
             {
                 if (declared.Value is not CascadeKeywordValue keyword)
                 {
@@ -847,7 +1136,7 @@ internal sealed class CascadeResult : ICascadeResult
 
             (passed ??= new List<ITreeNode>()).Add(cursor);
             if (_byNode.TryGetValue(cursor, out var result)
-                && result.WinningByProperty.TryGetValue(property, out var declared))
+                && result.TryGetWinning(property, out var declared))
             {
                 if (declared.Value is not CascadeKeywordValue keyword)
                 {
@@ -925,7 +1214,7 @@ internal sealed class CascadeResult : ICascadeResult
         for (var cursor = node.Parent; cursor is not null; cursor = cursor.Parent)
         {
             if (_byNode.TryGetValue(cursor, out var ancestor)
-                && ancestor.WinningByProperty.TryGetValue(property, out var declared))
+                && ancestor.TryGetWinning(property, out var declared))
             {
                 found = new Inherited(cursor, declared);
                 break;
@@ -954,31 +1243,25 @@ internal sealed class CascadeResult : ICascadeResult
     private ConcurrentDictionary<(ITreeNode, string), Inherited>? _inherited;
 
     /// <summary>Where an inherited value comes from: the ancestor and its declaration.</summary>
-    private sealed class Inherited(ITreeNode? from, ResolvedDeclaration? declaration)
+    private sealed class Inherited(ITreeNode? from, Winner? declaration)
     {
         public static readonly Inherited None = new(null, null);
 
         public ITreeNode? From { get; } = from;
 
-        public ResolvedDeclaration? Declaration { get; } = declaration;
+        public Winner? Declaration { get; } = declaration;
     }
 
     public IReadOnlyList<RuleApplication> GetMatchedRules(ITreeNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        if (!_byNode.TryGetValue(node, out var result))
+        if (!_byNode.TryGetValue(node, out var result) || result.MatchedOrdered.Length == 0)
         {
             return Array.Empty<RuleApplication>();
         }
 
-        var applications = new RuleApplication[result.MatchedOrdered.Count];
-        for (var i = 0; i < applications.Length; i++)
-        {
-            var mr = result.MatchedOrdered[i];
-            applications[i] = new RuleApplication(mr.Rule, mr.Context);
-        }
-
-        return applications;
+        // The stored array is shared between nodes: hand out a copy.
+        return (RuleApplication[])result.MatchedOrdered.Clone();
     }
 
     public PropertyOrigin GetOrigin(ITreeNode node, string property)
@@ -987,7 +1270,7 @@ internal sealed class CascadeResult : ICascadeResult
         ArgumentNullException.ThrowIfNull(property);
 
         if (_byNode.TryGetValue(node, out var local)
-            && local.WinningByProperty.TryGetValue(property, out var rd))
+            && local.TryGetWinning(property, out var rd))
         {
             return new PropertyOrigin(OriginKind.Declared, rd.Rule, null);
         }
