@@ -20,14 +20,22 @@ public sealed class NumberPropertyDescriptor : IPropertyDescriptor
     /// <param name="name">The property name.</param>
     /// <param name="initial">The initial value.</param>
     /// <param name="inherits">Whether the property inherits.</param>
+    /// <param name="minimum">The smallest value <see cref="Parse"/> accepts (<c>0</c> for
+    /// <c>flex-grow</c>, which CSS gives no negative values), or <see langword="null"/> for no
+    /// lower bound.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
-    public NumberPropertyDescriptor(string name, double initial, bool inherits)
+    public NumberPropertyDescriptor(string name, double initial, bool inherits, double? minimum = null)
     {
         ArgumentNullException.ThrowIfNull(name);
         Name = name;
         Initial = new NumberValue(initial);
         Inherits = inherits;
+        Minimum = minimum;
     }
+
+    /// <summary>The smallest value <see cref="Parse"/> accepts, or <see langword="null"/> for no
+    /// lower bound.</summary>
+    public double? Minimum { get; }
 
     /// <inheritdoc/>
     public string Name { get; }
@@ -43,7 +51,7 @@ public sealed class NumberPropertyDescriptor : IPropertyDescriptor
 
     /// <inheritdoc/>
     /// <exception cref="FormatException"><paramref name="source"/> is not a finite number in invariant
-    /// culture.</exception>
+    /// culture, or is below <see cref="Minimum"/>.</exception>
     public IPropertyValue Parse(ReadOnlySpan<char> source)
     {
         var trimmed = source.Trim();
@@ -51,6 +59,11 @@ public sealed class NumberPropertyDescriptor : IPropertyDescriptor
         if (!double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || !double.IsFinite(v))
         {
             throw new FormatException($"'{trimmed}' is not a valid number for property '{Name}'.");
+        }
+
+        if (v < Minimum)
+        {
+            throw new FormatException($"'{trimmed}': '{Name}' cannot be less than {Minimum.Value.ToString(CultureInfo.InvariantCulture)}.");
         }
 
         return new NumberValue(v);

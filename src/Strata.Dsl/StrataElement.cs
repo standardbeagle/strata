@@ -87,14 +87,33 @@ public sealed class StrataElement : ITreeNode, IPseudoStateMutable
         => _attributes.TryGetValue(name, out value);
 
     /// <summary>Append <paramref name="child"/> and set its parent to this element, recording an
-    /// insertion in the root's change journal. The child should not already have a parent: it is
-    /// not removed from one.</summary>
+    /// insertion in the root's change journal. A child that already has a parent is moved, as the
+    /// DOM's <c>appendChild</c> does: it is removed from its old parent first (a removal in that
+    /// tree's journal), so it is never listed under two parents. Adding a child of this element
+    /// again moves it to the end.</summary>
     /// <param name="child">The element to append.</param>
     /// <returns>This element, to allow fluent chaining.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="child"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="child"/> is this element or one
+    /// of its ancestors (the tree would become a cycle).</exception>
     public StrataElement Add(StrataElement child)
     {
         ArgumentNullException.ThrowIfNull(child);
+        for (StrataElement? at = this; at is not null; at = at.Parent as StrataElement)
+        {
+            if (ReferenceEquals(at, child))
+            {
+                throw new InvalidOperationException(
+                    $"Cannot add element '{child.Kind}' under itself or one of its descendants.");
+            }
+        }
+
+        if (child.Parent is StrataElement oldParent)
+        {
+            oldParent._children.Remove(child);
+            oldParent.Record(new TreeChange.Removed(child));
+        }
+
         var previous = _children.Count > 0 ? _children[^1] : null;
         child.Parent = this;
 

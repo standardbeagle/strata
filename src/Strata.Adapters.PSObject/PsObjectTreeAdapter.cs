@@ -16,9 +16,11 @@ namespace Strata.Adapters.PSObject;
 /// flat-tree view for simple <c>Get-Process</c>-style pipelines; richer scenarios
 /// (Format-Styled with custom class predicates) override the relevant hooks.</para>
 ///
-/// <para>Thread safety: not thread-safe. Wrap objects and enumerate the resulting nodes'
-/// children from one thread at a time; the hooks are called on the thread that wraps or
-/// enumerates.</para>
+/// <para>Thread safety: <see cref="Wrap"/> and enumerating a node's children may run on several
+/// threads at once, and every thread sees the same wrapper for the same object or position. A
+/// wrapper may be built twice when two threads race for it (one is kept), so the hooks can run
+/// concurrently and more than once per object: they must be thread-safe and free of side
+/// effects. The hooks run on the thread that wraps or enumerates.</para>
 /// </remarks>
 public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management.Automation.PSObject>
 {
@@ -62,6 +64,7 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     private readonly IdSelector _id;
     private readonly ClassSelector _classes;
     private readonly PseudoStateSelector _pseudoStates;
+    private readonly ConditionalWeakTable<global::System.Management.Automation.PSObject, PsObjectNode>.CreateValueCallback _createRoot;
 
     /// <summary>Create an adapter with the supplied selector hooks; <see langword="null"/> for any hook uses the built-in default.</summary>
     /// <param name="childAccessor">Lists a node's children; default: none (a flat list of roots).</param>
@@ -70,8 +73,9 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     /// <param name="classes">Gives a node's classes; default: none.</param>
     /// <param name="pseudoStates">Gives a node's pseudo-states; default: none.</param>
     /// <param name="kindHierarchy">Gives a node's type chain; default <see cref="DefaultKindHierarchy"/>.</param>
-    /// <remarks>Each hook runs once per node, when the node is created; the node keeps the
-    /// results, so a later change to the object is not seen by an existing wrapper.</remarks>
+    /// <remarks>Each hook runs when a node is created (once, unless two threads race to create
+    /// the same node); the node keeps the results, so a later change to the object is not seen by
+    /// an existing wrapper.</remarks>
     public PsObjectTreeAdapter(
         ChildAccessor? childAccessor = null,
         KindSelector? kind = null,
@@ -86,6 +90,7 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
         _id = id ?? DefaultId;
         _classes = classes ?? s_emptyClasses;
         _pseudoStates = pseudoStates ?? s_emptyPseudoStates;
+        _createRoot = source => CreateNode(source, parent: null);
     }
 
     /// <summary>
@@ -136,19 +141,9 @@ public sealed class PsObjectTreeAdapter : ITreeAdapter<global::System.Management
     public ITreeNode Wrap(global::System.Management.Automation.PSObject source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return WrapInternal(source, parent: null);
-    }
-
-    internal PsObjectNode WrapInternal(global::System.Management.Automation.PSObject source, PsObjectNode? parent)
-    {
-        if (_cache.TryGetValue(source, out var existing))
-        {
-            return existing;
-        }
-
-        var node = CreateNode(source, parent);
-        _cache.Add(source, node);
-        return node;
+        // GetValue is atomic: two threads wrapping one object get the same node (one of them may
+        // build a node that is then dropped). TryGetValue followed by Add raced: the loser threw.
+        return _cache.GetValue(source, _createRoot);
     }
 
     /// <summary>

@@ -52,6 +52,7 @@ Strata.Core.Properties.LengthPropertyDescriptor.ValueType.get -> System.Type!
 Strata.Core.Properties.LengthSyntax
 Strata.Core.Properties.LengthSyntax.Fr = 2 -> Strata.Core.Properties.LengthSyntax
 Strata.Core.Properties.LengthSyntax.Negative = 1 -> Strata.Core.Properties.LengthSyntax
+Strata.Core.Properties.LengthSyntax.NoAuto = 8 -> Strata.Core.Properties.LengthSyntax
 Strata.Core.Properties.LengthSyntax.None = 0 -> Strata.Core.Properties.LengthSyntax
 Strata.Core.Properties.LengthSyntax.NoneKeyword = 4 -> Strata.Core.Properties.LengthSyntax
 Strata.Core.Properties.LengthUnit
@@ -73,7 +74,8 @@ Strata.Core.Properties.NumberPropertyDescriptor
 Strata.Core.Properties.NumberPropertyDescriptor.Inherits.get -> bool
 Strata.Core.Properties.NumberPropertyDescriptor.Initial.get -> Strata.IPropertyValue!
 Strata.Core.Properties.NumberPropertyDescriptor.Name.get -> string!
-Strata.Core.Properties.NumberPropertyDescriptor.NumberPropertyDescriptor(string! name, double initial, bool inherits) -> void
+Strata.Core.Properties.NumberPropertyDescriptor.Minimum.get -> double?
+Strata.Core.Properties.NumberPropertyDescriptor.NumberPropertyDescriptor(string! name, double initial, bool inherits, double? minimum = null) -> void
 Strata.Core.Properties.NumberPropertyDescriptor.Parse(System.ReadOnlySpan<char> source) -> Strata.IPropertyValue!
 Strata.Core.Properties.NumberPropertyDescriptor.ValueType.get -> System.Type!
 Strata.Core.Properties.NumberValue

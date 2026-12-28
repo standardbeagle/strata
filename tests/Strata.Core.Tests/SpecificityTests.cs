@@ -42,4 +42,37 @@ public sealed class SpecificityTests
         MatchContext.Empty.Captures.TryGetValue("x", out var v).Should().BeFalse();
         v.Should().BeNull();
     }
+
+    [Theory]
+    [InlineData(int.MinValue, 1)]
+    [InlineData(-2, int.MaxValue)]
+    [InlineData(int.MinValue, int.MaxValue)]
+    public void Compare_does_not_overflow_on_extreme_components(int low, int high)
+    {
+        // low - high overflows to a positive number: subtraction ordered these backwards.
+        foreach (var (x, y) in new[]
+        {
+            (new Specificity(low, 0, 0), new Specificity(high, 0, 0)),
+            (new Specificity(0, low, 0), new Specificity(0, high, 0)),
+            (new Specificity(0, 0, low), new Specificity(0, 0, high)),
+        })
+        {
+            x.CompareTo(y).Should().BeNegative();
+            y.CompareTo(x).Should().BePositive();
+            (x < y).Should().BeTrue();
+            (y > x).Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public void Default_match_context_has_empty_captures_and_equals_empty()
+    {
+        MatchContext context = default;
+
+        context.Captures.Should().NotBeNull().And.BeEmpty();
+        context.Should().Be(MatchContext.Empty);
+        (context == MatchContext.Empty).Should().BeTrue();
+        context.GetHashCode().Should().Be(MatchContext.Empty.GetHashCode());
+        new MatchContext { Captures = null! }.Captures.Should().BeEmpty();
+    }
 }

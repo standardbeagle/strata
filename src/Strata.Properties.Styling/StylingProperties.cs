@@ -181,7 +181,7 @@ public static class StylingProperties
         // padding and margin are shorthands (1 to 4 values, CSS order) for their four sides.
         var zero = new LengthValue(0, LengthUnit.Cells);
         var padding = new[] { PaddingTop, PaddingRight, PaddingBottom, PaddingLeft }
-            .Select(n => new LengthPropertyDescriptor(n, zero, inherits: false, LengthSyntax.None)).ToArray();
+            .Select(n => new LengthPropertyDescriptor(n, zero, inherits: false, LengthSyntax.NoAuto)).ToArray();
         var margin = new[] { MarginTop, MarginRight, MarginBottom, MarginLeft }
             .Select(n => new LengthPropertyDescriptor(n, zero, inherits: false, LengthSyntax.Negative)).ToArray();
         foreach (var side in padding.Concat(margin))

@@ -32,12 +32,12 @@ public static class LayoutProperties
     /// </summary>
     public const string FlexWrap = "flex-wrap";
 
-    /// <summary><c>flex-grow</c>: a flex item's share of the container's free main-axis space, a number
-    /// (initial 0).</summary>
+    /// <summary><c>flex-grow</c>: a flex item's share of the container's free main-axis space, a
+    /// non-negative number (initial 0).</summary>
     public const string FlexGrow = "flex-grow";
 
-    /// <summary><c>flex-shrink</c>: how much a flex item shrinks when the items overflow, a number
-    /// (initial 1).</summary>
+    /// <summary><c>flex-shrink</c>: how much a flex item shrinks when the items overflow, a
+    /// non-negative number (initial 1).</summary>
     public const string FlexShrink = "flex-shrink";
 
     /// <summary><c>flex-basis</c>: a flex item's main-axis size before growing or shrinking, a non-negative
@@ -143,8 +143,9 @@ public static class LayoutProperties
         registry.Register(new EnumPropertyDescriptor(JustifyContent, "flex-start", inherits: false, JustifyContentValues));
         registry.Register(new EnumPropertyDescriptor(Position, "static", inherits: false, PositionValues));
 
-        registry.Register(new NumberPropertyDescriptor(FlexGrow, 0, inherits: false));
-        registry.Register(new NumberPropertyDescriptor(FlexShrink, 1, inherits: false));
+        // CSS Flexbox: flex-grow and flex-shrink take no negative numbers.
+        registry.Register(new NumberPropertyDescriptor(FlexGrow, 0, inherits: false, minimum: 0));
+        registry.Register(new NumberPropertyDescriptor(FlexShrink, 1, inherits: false, minimum: 0));
         registry.Register(new NumberPropertyDescriptor(ZIndex, 0, inherits: false));
 
         // CSS value ranges: sizes, flex-basis, padding and gaps are non-negative; insets (and margin,

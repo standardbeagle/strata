@@ -58,6 +58,8 @@ public sealed class BoxSidesBorderAndWrapTests
     [InlineData("padding: 1 2 3 4 5", "Invalid value for 'padding': 'padding' takes 1 to 4 values, not 5")]
     [InlineData("padding: 1 -1", "Invalid value for 'padding': '-1': 'padding-right' cannot be negative")]
     [InlineData("margin: 1 x", "Invalid value for 'margin': 'x' is not a valid length for property 'margin-right'")]
+    [InlineData("padding: auto", "Invalid value for 'padding': 'auto': 'padding-top' does not take 'auto'")]
+    [InlineData("padding: 1 AUTO", "Invalid value for 'padding': 'AUTO': 'padding-right' does not take 'auto'")]
     public void An_invalid_shorthand_drops_the_whole_declaration(string declaration, string message)
     {
         var registry = StylingProperties.CreateRegistry();
@@ -208,5 +210,33 @@ public sealed class BoxSidesBorderAndWrapTests
         var parsed = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse($"a {{ {declaration}; }}");
 
         parsed.Diagnostics.Should().ContainSingle().Which.Message.Should().StartWith("Invalid value for 'flex-wrap'");
+    }
+
+    [Theory]
+    [InlineData("flex-grow: -1", "flex-grow")]
+    [InlineData("flex-shrink: -0.5", "flex-shrink")]
+    [InlineData("padding-left: auto", "padding-left")]
+    public void A_value_css_does_not_allow_is_invalid(string declaration, string property)
+    {
+        var registry = StylingProperties.CreateRegistry();
+        LayoutProperties.RegisterAll(registry);
+        var parsed = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse($"a {{ {declaration}; }}");
+
+        parsed.Diagnostics.Should().ContainSingle().Which.Message.Should().StartWith($"Invalid value for '{property}'");
+        parsed.Stylesheet.Rules.SelectMany(r => r.Declarations).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("flex-grow: 0")]
+    [InlineData("flex-shrink: 0")]
+    [InlineData("margin: auto")]
+    [InlineData("grid-template-columns: NONE")]
+    public void A_value_css_allows_is_valid(string declaration)
+    {
+        var registry = StylingProperties.CreateRegistry();
+        LayoutProperties.RegisterAll(registry);
+        var parsed = new CssStylesheetParser(new CssSelectorLanguage(), registry).Parse($"a {{ {declaration}; }}");
+
+        parsed.Diagnostics.Should().BeEmpty();
     }
 }

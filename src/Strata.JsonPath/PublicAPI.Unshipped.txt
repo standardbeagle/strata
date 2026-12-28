@@ -8,3 +8,19 @@ Strata.JsonPath.JsonPathSelectorLanguage
 Strata.JsonPath.JsonPathSelectorLanguage.JsonPathSelectorLanguage() -> void
 Strata.JsonPath.JsonPathSelectorLanguage.Name.get -> string!
 Strata.JsonPath.JsonPathSelectorLanguage.Parse(string! source) -> Strata.ISelector!
+const Strata.JsonPath.JsonPathLimits.NestingCeiling = 32 -> int
+Strata.JsonPath.JsonPathLimits
+Strata.JsonPath.JsonPathLimits.JsonPathLimits() -> void
+Strata.JsonPath.JsonPathLimits.MaxDescendantSegments.get -> int
+Strata.JsonPath.JsonPathLimits.MaxDescendantSegments.init -> void
+Strata.JsonPath.JsonPathLimits.MaxFanOut.get -> int
+Strata.JsonPath.JsonPathLimits.MaxFanOut.init -> void
+Strata.JsonPath.JsonPathLimits.MaxLogicalOperators.get -> int
+Strata.JsonPath.JsonPathLimits.MaxLogicalOperators.init -> void
+Strata.JsonPath.JsonPathLimits.MaxNesting.get -> int
+Strata.JsonPath.JsonPathLimits.MaxNesting.init -> void
+Strata.JsonPath.JsonPathLimits.MaxSegments.get -> int
+Strata.JsonPath.JsonPathLimits.MaxSegments.init -> void
+Strata.JsonPath.JsonPathSelectorLanguage.JsonPathSelectorLanguage(Strata.JsonPath.JsonPathLimits! limits) -> void
+Strata.JsonPath.JsonPathSelectorLanguage.Limits.get -> Strata.JsonPath.JsonPathLimits!
+static Strata.JsonPath.JsonPathLimits.Default.get -> Strata.JsonPath.JsonPathLimits!

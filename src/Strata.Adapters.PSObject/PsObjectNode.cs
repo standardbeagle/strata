@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Management.Automation;
 using System.Runtime.CompilerServices;
 
@@ -17,8 +18,9 @@ namespace Strata.Adapters.PSObject;
 /// <see cref="PsObjectTreeAdapter"/> using caller-configured selector delegates; the
 /// node is the immutable cached result of those resolutions.</para>
 ///
-/// <para>Not thread-safe: enumerating <see cref="Children"/> creates and caches child wrappers,
-/// so enumerate a tree from one thread at a time.</para>
+/// <para>Thread-safe: enumerating <see cref="Children"/> creates and caches child wrappers, and
+/// several threads enumerating at once get the same wrappers (see
+/// <see cref="PsObjectTreeAdapter"/> for what that asks of the hooks).</para>
 /// </remarks>
 public sealed class PsObjectNode : ITreeNode, IKindHierarchy
 {
@@ -47,19 +49,20 @@ public sealed class PsObjectNode : ITreeNode, IKindHierarchy
 
     /// <summary>Edges from the root wrapper (the root is 0).</summary>
     internal int Depth { get; }
-    private Dictionary<(global::System.Management.Automation.PSObject Source, int Occurrence), PsObjectNode>? _children;
+    private ConcurrentDictionary<(global::System.Management.Automation.PSObject Source, int Occurrence), PsObjectNode>? _children;
 
     /// <summary>The cached wrapper for the <paramref name="occurrence"/>-th listing of <paramref name="child"/> under this node.</summary>
     internal PsObjectNode ChildWrapper(global::System.Management.Automation.PSObject child, int occurrence, Func<PsObjectNode> create)
     {
-        _children ??= new(ChildKeyComparer.Instance);
-        if (!_children.TryGetValue((child, occurrence), out var node))
+        var children = Volatile.Read(ref _children);
+        if (children is null)
         {
-            node = create();
-            _children[(child, occurrence)] = node;
+            Interlocked.CompareExchange(ref _children, new(ChildKeyComparer.Instance), null);
+            children = _children;
         }
 
-        return node;
+        // GetOrAdd may run create twice on a race; only one result is stored and returned to both.
+        return children.GetOrAdd((child, occurrence), static (_, make) => make(), create);
     }
 
     private sealed class ChildKeyComparer : IEqualityComparer<(global::System.Management.Automation.PSObject Source, int Occurrence)>

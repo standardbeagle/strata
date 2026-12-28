@@ -8,8 +8,9 @@ namespace Strata.Css;
 /// </summary>
 /// <remarks>
 /// Parsing the expression text into an <see cref="ExprNode"/> AST is AOT-clean — the
-/// tokenizer and parser use no reflection. <em>Evaluation</em> needs reflection over the
-/// node's <see cref="ITreeNode.Underlying"/> type, so it is routed through the opt-in
+/// tokenizer and parser use no reflection. <em>Evaluation</em> reads a name from the node's
+/// attributes (<see cref="ITreeNode.TryGetAttribute"/>) and otherwise by reflection over its
+/// <see cref="ITreeNode.Underlying"/> object, so it is routed through the opt-in
 /// <see cref="CssPredicates"/> hook. A stylesheet that uses <c>[expr]</c> without calling
 /// <see cref="CssPredicates.Enable"/> throws a clear error at match time rather than
 /// silently mis-matching.
@@ -30,21 +31,16 @@ internal sealed class TypedPredicate
 
     internal ExprNode Ast { get; }
 
-    /// <summary>Does <paramref name="underlying"/> satisfy the predicate? <see langword="false"/>
+    /// <summary>Does <paramref name="node"/> satisfy the predicate? <see langword="false"/>
     /// when it cannot be evaluated against it (see <see cref="ExprEvaluator"/>).</summary>
-    public bool Evaluate(object? underlying)
+    public bool Evaluate(ITreeNode node)
     {
-        if (underlying is null)
-        {
-            return false;
-        }
-
         var evaluator = CssPredicates.Evaluator
             ?? throw new InvalidOperationException(
                 $"Selector uses a typed predicate '[{Expression}]' but [expr] support is " +
                 "not enabled. Call CssPredicates.Enable() once at startup. " +
                 "(Note: [expr] evaluation uses reflection and is not trim-safe.)");
 
-        return evaluator(Ast, underlying);
+        return evaluator(Ast, node);
     }
 }

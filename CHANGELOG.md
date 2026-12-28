@@ -13,6 +13,10 @@ The public API is tracked and documented ahead of 1.0. Breaking changes are mark
 
 ### Added
 
+- **`JsonPathLimits`**: `new JsonPathSelectorLanguage(limits)` sets the bounds a JSONPath is checked
+  against; the defaults are unchanged.
+- **The `i` and `s` flags of attribute selectors** (`[lang=en i]`); `i` compares ASCII case-insensitively.
+- `LengthSyntax.NoAuto`, and a `minimum` for `NumberPropertyDescriptor`.
 - **Strata.PowerShell on the PowerShell Gallery.** `publish.yml` packs the module with
   `Publish-PSResource`, installs that package and smoke-tests it on PowerShell 7.4, 7.5 and 7.6 (Linux
   and Windows), then pushes it to the Gallery when the `PSGALLERY_API_KEY` secret is set (otherwise it
@@ -50,6 +54,10 @@ The public API is tracked and documented ahead of 1.0. Breaking changes are mark
 
 ### Changed
 
+- `padding` no longer takes `auto`, and `flex-grow`/`flex-shrink` no longer take negative numbers, as in
+  CSS: the declaration is dropped with a diagnostic.
+- `StrataElement` moves a child that already has a parent instead of listing it under both, and refuses
+  to add an element under itself or one of its descendants.
 - CI builds and tests on macOS as well as Linux and Windows, and smoke-tests the module on Windows
   PowerShell 7.6 too. The module smoke jobs now install the Gallery package instead of importing the
   build output.
@@ -90,6 +98,12 @@ from anywhere. Spec §5.6 lists what each API does with any input and every limi
 
 ### Fixed
 
+- **`[expr]` names read the node's attributes** (JSON properties, PowerShell properties, hashtable keys)
+  before the members of the underlying object; NaN counts as false.
+- `Specificity` orders extreme values correctly, a `default(MatchContext)` has empty captures, and a track
+  list takes `none` in any case.
+- `PsObjectTreeAdapter` may wrap and enumerate on several threads at once.
+- The interactive Terminal.Gui host shows the stylesheet's diagnostics instead of dropping them.
 - **An `[expr]` predicate that cannot be evaluated no longer throws out of the cascade.** A member the
   node's type lacks (`MissingMemberException`), a getter that throws, or a value that is not a number
   (`[Cpu > 5]` with `Cpu = "n/a"`) now makes the predicate not match; one selector meets many types.

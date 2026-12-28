@@ -24,5 +24,6 @@
     <PackageReference Include="Terminal.Gui" />
     <!-- Bounded JSONPath parse/evaluation and linear-time match()/search() (hostile input). -->
     <Compile Include="..\Strata.JsonPath\JsonPathGuard.cs" Link="JsonPathGuard.cs" />
+    <InternalsVisibleTo Include="Strata.Dsl.TerminalGui.Tests" />
   </ItemGroup>
 </Project>
