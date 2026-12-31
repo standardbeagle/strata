@@ -17,7 +17,7 @@
 
     <!-- Selector differential tests (test-only): AngleSharp's Selectors 4 matcher is the oracle
          for Strata.Css.Tests. Never referenced by a shipped package. -->
-    <PackageVersion Include="AngleSharp" Version="1.11.3" />
+    <PackageVersion Include="AngleSharp" Version="1.11.4" />
 
     <!-- Selector languages (Phase 1/9) -->
     <PackageVersion Include="ExCSS" Version="4.2.5" />
@@ -40,7 +40,7 @@
     <PackageVersion Include="Wcwidth" Version="5.0.2" />
 
     <!-- Projections (Phase 3/7) -->
-    <PackageVersion Include="Spectre.Console" Version="0.57.2" />
+    <PackageVersion Include="Spectre.Console" Version="0.58.0" />
     <!-- Terminal.Gui 2.6.0: the latest stable v2 on nuget.org (MIT). It targets net10.0 only, so the
          two Terminal.Gui packages (Render.TerminalGui, Dsl.TerminalGui) are net10.0-only. It pulls
          Microsoft.Extensions.* 11.0.0 and, through Microsoft.Extensions.Configuration.Json,

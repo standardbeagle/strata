@@ -189,25 +189,6 @@ public sealed class AngleSharpDifferentialTests
             () => StrataMatches(":first-child", Tree(("a", 0))),
             () => AngleMatches(":first-child", Tree(("a", 0)))),
         new(
-            "has-anchor",
-            "Selectors 4 §4.5 (:has() takes a <relative-selector-list>, anchored at the element) and §3.4 "
-            + "(no leading combinator means the descendant combinator)",
-            "AngleSharp matches a :has() argument of more than one compound with no leading combinator against "
-            + "the whole document, so in b:has(a c) the a may be an ancestor of b. Workaround: the "
-            + "random run gives AngleSharp :has(A B) as the equivalent :is(:has(> A B), :has(> * A B)).",
-            "[]",
-            () => StrataMatches("b:has(a c)", Tree(("a", 0), ("b", 1), ("c", 2))),
-            () => AngleMatches("b:has(a c)", Tree(("a", 0), ("b", 1), ("c", 2)))),
-        new(
-            "has-list",
-            "Selectors 4 §4.5 (each relative selector in the :has() list is anchored at the element)",
-            "When the first relative selector in a :has() list starts with a combinator, AngleSharp matches the "
-            + "others against the parent's whole subtree: a:has(> b, c) matches an a whose sibling is a c. "
-            + "Workaround: the random run gives AngleSharp :has(x, y) as :is(:has(x), :has(y)).",
-            "[]",
-            () => StrataMatches("a:has(> b, c)", Tree(("r", 0), ("a", 1), ("c", 1))),
-            () => AngleMatches("a:has(> b, c)", Tree(("r", 0), ("a", 1), ("c", 1)))),
-        new(
             "has-specificity",
             "Selectors 4 §15 (the specificity of :is(), :not() and :has() is that of the most specific "
             + "complex selector in the argument)",
@@ -481,8 +462,6 @@ public sealed class AngleSharpDifferentialTests
 
     private sealed class Complex(List<Compound> compounds, List<string> combinators) : Sel
     {
-        public int Length => compounds.Count;
-
         public override bool ContainsHas => compounds.Any(c => c.ContainsHas);
 
         public override void Write(StringBuilder sb, bool angle)
@@ -521,50 +500,16 @@ public sealed class AngleSharpDifferentialTests
 
         public override void Write(StringBuilder sb, bool angle)
         {
-            if (!angle)
+            sb.Append(":has(");
+            for (var i = 0; i < args.Count; i++)
             {
-                sb.Append(":has(");
-                for (var i = 0; i < args.Count; i++)
-                {
-                    sb.Append(i == 0 ? string.Empty : ", ");
-                    Relative(sb, args[i].Combinator, args[i].Selector, angle);
-                }
-
-                sb.Append(')');
-                return;
-            }
-
-            // Divergence has-list: one relative selector per :has(), as :is(:has(x), :has(y)).
-            // Divergence has-anchor: :has(A B) as the equivalent :has(> A B), :has(> * A B).
-            var single = new List<(string Combinator, Complex Selector)>();
-            foreach (var (combinator, selector) in args)
-            {
-                if (combinator.Length == 0 && selector.Length > 1)
-                {
-                    single.Add((">", selector));
-                    single.Add(("> *", selector));
-                }
-                else
-                {
-                    single.Add((combinator, selector));
-                }
-            }
-
-            sb.Append(":is(");
-            for (var i = 0; i < single.Count; i++)
-            {
-                sb.Append(i == 0 ? ":has(" : ", :has(");
-                Relative(sb, single[i].Combinator, single[i].Selector, angle);
-                sb.Append(')');
+                var (combinator, selector) = args[i];
+                sb.Append(i == 0 ? string.Empty : ", ");
+                sb.Append(combinator.Length == 0 ? string.Empty : combinator + " ");
+                selector.Write(sb, angle);
             }
 
             sb.Append(')');
-        }
-
-        private static void Relative(StringBuilder sb, string combinator, Complex selector, bool angle)
-        {
-            sb.Append(combinator.Length == 0 ? string.Empty : combinator + " ");
-            selector.Write(sb, angle);
         }
     }
 
